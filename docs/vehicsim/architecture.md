@@ -51,6 +51,7 @@ Hai API phụ cho CARLA chạy ngoài backend, dùng ở trang `/analysis/carla`
 - `POST /runs/{id}/carla-result` — nộp `result.json` của một run **CARLA** đang `PENDING`/`FAILED`
   (`RunService.submitCarlaResult`). Từ chối run động học (luật cứng 9), run đã `COMPLETED`/`RUNNING` (409), run của
   regression test đã chốt (409) và `result.json` không qua `checkResult`; bỏ đường dẫn artifact client gửi.
+  Body tối đa 1 MiB; yêu cầu vượt giới hạn nhận HTTP 413, kể cả khi không có `Content-Length`.
   Cả kết quả upload và kết quả worker phải có seed cùng `source.run_id/scenario_id/scenario_version_id/aeb_version_id/carla_vehicle_model_id`
   khớp run; thiếu hoặc sai trả 400 khi upload. Lưu trong transaction rồi mới phát `RunFinished`, để regression đọc
   kết quả đã commit bằng transaction mới. Test: `CarlaResultSubmissionTest`.
