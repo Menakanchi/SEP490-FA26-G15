@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Loader2, Menu, X } from "lucide-react";
+import { CircleHelp, Loader2, Menu, X } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { VehicSimContextProvider } from "@/components/VehicSimContext";
 import { NotificationBell } from "@/components/NotificationBell";
@@ -88,6 +88,10 @@ function WorkspaceFrame({ children }: { children: React.ReactNode }) {
           <span className={`text-[18px] font-black tracking-tight text-white ${collapsed ? "lg:sr-only" : ""}`}>VehicSim</span>
         </Link>
         <div className="ml-auto flex items-center gap-1 sm:gap-2">
+          <Link href="/huong-dan" aria-label="Hướng dẫn sử dụng" title="Hướng dẫn sử dụng"
+            className="grid size-10 place-items-center rounded-lg border border-slate-700 bg-slate-900 text-slate-200 transition-colors hover:bg-slate-800">
+            <CircleHelp aria-hidden className="size-[18px]" />
+          </Link>
           <WorkspaceChatButton />
           <NotificationBell />
           {/* Chỉ hiện avatar; họ tên và vai trò ở tooltip để header gọn (nhãn "Hồ sơ cá nhân" giữ cho test UI). */}
