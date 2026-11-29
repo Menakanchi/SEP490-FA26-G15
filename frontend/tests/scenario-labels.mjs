@@ -21,7 +21,7 @@ const family = () => ({
   risk_counts: { DANGEROUS: currentVariants.filter(v => v.risk_label === "DANGEROUS").length,
     SAFE: currentVariants.filter(v => v.risk_label === "SAFE").length },
 });
-const browser = await chromium.launch({ headless: true });
+const browser = await chromium.launch({ headless: true, ...(process.env.BROWSER_EXECUTABLE ? { executablePath: process.env.BROWSER_EXECUTABLE } : {}) });
 try {
   const context = await browser.newContext({ viewport: { width: 1366, height: 768 } });
   await context.addInitScript(() => localStorage.setItem("vehicsim_access_token", "fixture-token"));

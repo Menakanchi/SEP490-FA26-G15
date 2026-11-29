@@ -113,10 +113,15 @@ export default function RegressionListPage() {
             options={(Object.keys(REGRESSION_STATUS) as RegressionStatus[]).map((s) => ({ value: s, label: REGRESSION_STATUS[s].label }))}
             onChange={filtered(setStatus)}
           /></div>
-          <div className="w-full sm:w-[220px]"><FilterSelect<string> label={isExperiencer ? "Baseline" : "Bản cơ sở"} value={baseline} options={uniq((data?.items ?? []).map((i) => i.baseline))} onChange={filtered(setBaseline)} /></div>
-          {!isExperiencer && (
-            <div className="w-full sm:w-[220px]"><FilterSelect<string> label="Người tạo" value={author} options={uniq((data?.items ?? []).map((i) => i.created_by))} onChange={filtered(setAuthor)} /></div>
-          )}
+          <details className="w-full sm:w-auto">
+            <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold text-vehicsim-decision">Bộ lọc khác{baseline || author ? " · đang áp dụng" : ""}</summary>
+            <div className="flex flex-wrap gap-2 pt-2">
+              <div className="w-full sm:w-[220px]"><FilterSelect<string> label={isExperiencer ? "Baseline" : "Bản cơ sở"} value={baseline} options={uniq((data?.items ?? []).map((i) => i.baseline))} onChange={filtered(setBaseline)} /></div>
+              {!isExperiencer && (
+                <div className="w-full sm:w-[220px]"><FilterSelect<string> label="Người tạo" value={author} options={uniq((data?.items ?? []).map((i) => i.created_by))} onChange={filtered(setAuthor)} /></div>
+              )}
+            </div>
+          </details>
         </div>
 
 
@@ -139,7 +144,18 @@ export default function RegressionListPage() {
         )}
 
         {shown.length > 0 && (
-          <TableScroll label="Bảng kiểm thử hồi quy" minWidth={1060}>
+          <>
+          <div className="divide-y divide-vehicsim-line sm:hidden">
+            {shown.map(i => <article key={i.id} className="space-y-3 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2"><Link className="font-bold text-vehicsim-decision" href={`/validation/regression/${i.id}`}>{i.code}</Link><StatusBadge status={i.status} /></div>
+              <p className="break-words text-sm text-vehicsim-muted">{vi(i.name)}</p>
+              <p className="break-words text-sm font-semibold">{i.baseline} → {i.candidate}</p>
+              <p className="text-sm text-vehicsim-muted">Kịch bản: {i.status === "RUNNING" || i.status === "PENDING" ? `${i.progress.done}/${i.progress.total}` : i.scenarios ?? i.progress.total} · Sửa / xấu đi: {i.fixed ?? "—"} / {i.regressed ?? "—"}</p>
+              <details><summary className="min-h-11 cursor-pointer py-3 text-sm font-semibold text-vehicsim-decision">Xem thêm</summary><p className="text-sm text-vehicsim-muted">{!isExperiencer && <>Người tạo: {i.created_by ?? "—"} · </>}Ngày: {fmt.date(i.created_at)}</p></details>
+              <div className="flex flex-wrap gap-2"><PillButton href={`/validation/regression/${i.id}`}>Chi tiết</PillButton>{(i.status === "PASSED" || i.status === "FAILED") && <PillButton variant="dark" href={conclusion(i.id)}>{isExperiencer ? "Kết luận" : "Khuyến nghị"}</PillButton>}</div>
+            </article>)}
+          </div>
+          <div className="hidden sm:block"><TableScroll label="Bảng kiểm thử hồi quy" minWidth={1060}>
             <div className="flex h-11 items-center border-y border-solid border-slate-700 bg-slate-800 px-5 text-[12.5px] font-black uppercase tracking-wider text-white">
               <span className="w-[45px] shrink-0 pr-2 text-center font-bold">STT</span>
               <span className="w-[180px] shrink-0 pr-3">Kiểm thử</span>
@@ -214,7 +230,8 @@ export default function RegressionListPage() {
               );
             })}
 
-          </TableScroll>
+          </TableScroll></div>
+          </>
         )}
         {data && <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
           <p className="text-[12px] text-vehicsim-muted">

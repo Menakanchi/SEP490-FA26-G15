@@ -71,8 +71,10 @@ export function AnalysisRunExplorer({ data, loading, hasError, page, size, searc
         <input type="search" aria-label="Tìm trong trang hiện tại" aria-describedby="run-search-scope" placeholder="Mã run, họ, biến thể, seed…" value={search} onChange={e => onSearch(e.target.value)} />
       </label>
       {search && <button className="analysis-button" onClick={() => onSearch("")}>Xóa tìm kiếm</button>}
+      <details className={styles.moreFilters}><summary>Bộ lọc trong trang{collisionFilter || outcomeFilter ? " · đang áp dụng" : ""}</summary><div className={styles.moreFilterFields}>
       <label>Kết quả va chạm<select value={collisionFilter} onChange={e => setCollisionFilter(e.target.value)}><option value="">Tất cả</option><option value="collision">Có va chạm</option><option value="no_collision">Không ghi nhận va chạm</option></select></label>
       <label>Loại kết quả<select value={outcomeFilter} onChange={e => setOutcomeFilter(e.target.value)}><option value="">Tất cả</option><option value="FALSE_BRAKING">Phanh không cần thiết</option><option value="MISSED_BRAKING">Bỏ sót phanh</option><option value="OTHER_FAILURE">Lỗi khác</option></select></label>
+      </div></details>
     </div>
     <p id="run-search-scope" className="analysis-caption">Tìm và lọc áp dụng cho tối đa {size} lượt ở trang này. Một số kết quả chưa xác định được tình trạng va chạm.</p>
     {loading ? <AnalysisLoading /> : hasError ? <div className="analysis-state">Chưa tải được danh sách. Dùng nút “Thử tải lại” phía trên.</div> : data && <>

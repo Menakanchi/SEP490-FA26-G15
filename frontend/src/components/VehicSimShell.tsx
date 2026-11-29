@@ -83,9 +83,9 @@ function WorkspaceFrame({ children }: { children: React.ReactNode }) {
         }} className="sr-only focus:not-sr-only focus:absolute focus:left-3 focus:top-3 focus:z-50 focus:rounded-lg focus:bg-slate-900 focus:p-3 text-white">
           Đến nội dung chính
         </a>
-        <Link href={user?.roleCode === "MANAGER" ? "/workspace" : user?.roleCode === "ADMIN" ? "/admin/users" : "/"} className={`inline-flex min-h-11 shrink-0 items-center gap-2.5 font-bold transition-[width] ${collapsed ? "lg:w-[72px] lg:px-[23px]" : "lg:w-[272px] lg:px-6"}`}>
+        <Link aria-label="VehicSim" href={user?.roleCode === "MANAGER" ? "/workspace" : user?.roleCode === "ADMIN" ? "/admin/users" : "/"} className={`inline-flex min-h-11 shrink-0 items-center gap-2.5 font-bold transition-[width] ${collapsed ? "lg:w-[72px] lg:px-[23px]" : "lg:w-[272px] lg:px-6"}`}>
           <Image src="/vehicsim/logo.svg" alt="" width={26} height={26} />
-          <span className={`text-[18px] font-black tracking-tight text-white ${collapsed ? "lg:sr-only" : ""}`}>VehicSim</span>
+          <span className={`hidden min-[400px]:inline text-[18px] font-black tracking-tight text-white ${collapsed ? "lg:sr-only" : ""}`}>VehicSim</span>
         </Link>
         <div className="ml-auto flex items-center gap-1 sm:gap-2">
           <WorkspaceChatButton />
