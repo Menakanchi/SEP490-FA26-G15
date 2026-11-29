@@ -11,7 +11,7 @@ export const MEMBER_ROLE_LABEL: Record<string, { label: string; tone: Tone }> = 
 };
 
 export const TASK_STATUS_LABEL: Record<TaskStatus, { label: string; tone: Tone }> = {
-  TODO: { label: "Cần làm", tone: "neutral" },
+  TODO: { label: "Chưa làm", tone: "neutral" },
   IN_PROGRESS: { label: "Đang làm", tone: "info" },
   REVIEW: { label: "Chờ kiểm tra", tone: "warn" },
   DONE: { label: "Hoàn thành", tone: "ok" },

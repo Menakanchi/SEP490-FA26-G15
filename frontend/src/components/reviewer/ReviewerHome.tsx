@@ -13,7 +13,7 @@ const QUEUE_ROWS = 5;
 const RECENT_DECISIONS = 4;
 const MY_TASKS = 3;
 const TASK_STATUS: Record<TaskStatus, { label: string; tone: "neutral" | "info" | "warn" | "ok" }> = {
-  TODO: { label: "Cần làm", tone: "neutral" },
+  TODO: { label: "Chưa làm", tone: "neutral" },
   IN_PROGRESS: { label: "Đang làm", tone: "info" },
   REVIEW: { label: "Chờ kiểm tra", tone: "warn" },
   DONE: { label: "Hoàn thành", tone: "ok" },

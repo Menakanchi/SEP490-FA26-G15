@@ -19,7 +19,7 @@ import type {
 } from "@/types/vehicsim";
 
 const STATUS: Record<TaskStatus, { label: string; tone: "neutral" | "info" | "warn" | "ok" }> = {
-  TODO: { label: "Cần làm", tone: "neutral" },
+  TODO: { label: "Chưa làm", tone: "neutral" },
   IN_PROGRESS: { label: "Đang làm", tone: "info" },
   REVIEW: { label: "Chờ kiểm tra", tone: "warn" },
   DONE: { label: "Hoàn thành", tone: "ok" },
@@ -404,28 +404,6 @@ export default function WorkspaceTasksPage() {
                         </option>
                       ))}
                     </select>
-                  </Field>
-                  <Field label="Trạng thái">
-                    <select value={form.status} onChange={(e) => set("status", e.target.value as TaskStatus)} className={inputCls}>
-                      {STATUSES.map((s) => (
-                        <option key={s} value={s}>
-                          {STATUS[s].label}
-                        </option>
-                      ))}
-                    </select>
-                  </Field>
-                  <Field label={`Tiến độ: ${form.status === "DONE" ? 100 : form.progress_pct}%`}>
-                    <input
-                      type="range"
-                      min={0}
-                      max={100}
-                      step={5}
-                      value={form.status === "DONE" ? 100 : form.progress_pct}
-                      disabled={form.status === "DONE"}
-                      onChange={(e) => set("progress_pct", Number(e.target.value))}
-                      className="mt-2 accent-vehicsim-primary"
-                      aria-label="Tiến độ"
-                    />
                   </Field>
                 </div>
                 {editingTask && editingTask.report_count > 0 && (
