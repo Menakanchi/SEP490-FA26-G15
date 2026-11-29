@@ -131,8 +131,11 @@ public class AuthService {
             if (passwordEncoder.upgradeEncoding(user.getPasswordHash())) {
                 user.setPasswordHash(passwordEncoder.encode(rawPassword)); // hash PBKDF2 cũ -> BCrypt
             }
+            // The locked user row serializes successful logins across all backend instances.
+            // Increment only after both factors pass; old JWTs (including legacy tokens) then fail.
+            user.setAuthVersion(Math.addExact(user.getAuthVersion(), 1L));
             user.setLastLoginAt(LocalDateTime.now());
-            User saved = userRepository.save(user);
+            User saved = userRepository.saveAndFlush(user);
             AuditLog.event("auth.login", "success", "user", email, "user_id", saved.getId(), "role", roleOf(saved), "ip", clientIp);
             AuthResponse response = sessionFor(saved);
             success = true;

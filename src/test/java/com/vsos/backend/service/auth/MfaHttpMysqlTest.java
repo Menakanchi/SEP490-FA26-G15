@@ -69,8 +69,47 @@ class MfaHttpMysqlTest {
     @Autowired UserRepository users;
     @Autowired PlatformTransactionManager transactions;
     @Autowired MfaService mfaService;
+    @Autowired com.vsos.backend.security.JwtService jwt;
     @Autowired StringRedisTemplate redis;
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
+
+    @Test void newLoginInvalidatesLegacyAndConcurrentLoginsLeaveOneSession() throws Exception {
+        String password = "Demo-only-2026!";
+        for (long id : new long[]{firstId, secondId}) jdbc.update("INSERT INTO users(id,email,password_hash,role_id,last_name,first_name) SELECT ?,?,?,id,'Demo','User' FROM roles WHERE code='EXPERIENCER'", id, "user" + id + "@example.invalid", encoder.encode(password));
+        var user = users.findByEmail("user" + firstId + "@example.invalid").orElseThrow();
+        String secret = (String) ReflectionTestUtils.getField(jwt, "secretKey");
+        long now = System.currentTimeMillis();
+        String legacy = io.jsonwebtoken.Jwts.builder().subject(user.getEmail()).claim("type", "access")
+                .claim("pwv", jwt.keyedDigest("pwv:" + user.getPasswordHash(), 16))
+                .issuedAt(new java.util.Date(now)).expiration(new java.util.Date(now + 60_000))
+                .signWith(io.jsonwebtoken.security.Keys.hmacShaKeyFor(io.jsonwebtoken.io.Decoders.BASE64.decode(secret))).compact();
+        assertThat(request("GET", "/api/v1/auth/me", legacy, null).statusCode()).isEqualTo(200);
+        String other = login(secondId, password, null);
+        String first = login(firstId, password, null);
+        assertThat(request("GET", "/api/v1/auth/me", legacy, null).statusCode()).isEqualTo(401);
+        assertThat(request("POST", "/api/v1/auth/login", null, Map.of("email", user.getEmail(), "password", "wrong")).statusCode()).isEqualTo(401);
+        assertThat(request("GET", "/api/v1/auth/me", first, null).statusCode()).isEqualTo(200);
+        jdbc.execute("CREATE TRIGGER demo_fail_login BEFORE UPDATE ON users FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'demo update failure'");
+        try {
+            assertThat(request("POST", "/api/v1/auth/login", null, Map.of("email", user.getEmail(), "password", password)).statusCode()).isNotEqualTo(200);
+        } finally {
+            jdbc.execute("DROP TRIGGER demo_fail_login");
+        }
+        assertThat(request("GET", "/api/v1/auth/me", first, null).statusCode()).isEqualTo(200);
+        assertThat(request("GET", "/api/v1/auth/me", other, null).statusCode()).isEqualTo(200);
+        String payload = Json.write(Map.of("email", user.getEmail(), "password", password));
+        var req = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api/v1/auth/login"))
+                .header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString(payload)).build();
+        var a = http.sendAsync(req, HttpResponse.BodyHandlers.ofString());
+        var b = http.sendAsync(req, HttpResponse.BodyHandlers.ofString());
+        var responses = List.of(a.get(), b.get());
+        assertThat(responses).allSatisfy(r -> assertThat(r.statusCode()).isEqualTo(200));
+        var statuses = new java.util.ArrayList<Integer>();
+        for (var response : responses) statuses.add(request("GET", "/api/v1/auth/me", Json.parseMap(response.body()).get("access_token").toString(), null).statusCode());
+        assertThat(statuses).containsExactlyInAnyOrder(200, 401);
+        assertThat(request("GET", "/api/v1/auth/me", first, null).statusCode()).isEqualTo(401);
+        assertThat(request("GET", "/api/v1/auth/me", other, null).statusCode()).isEqualTo(200);
+    }
 
     @AfterEach void cleanupRedisFixtures() {
         for (long id : new long[]{firstId, secondId}) {
@@ -113,16 +152,20 @@ class MfaHttpMysqlTest {
         ReflectionTestUtils.setField(mfaService, "encryptionKey", "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=");
         String recovered = Json.parseMap(responses.stream().filter(r -> r.statusCode() == 200).findFirst().orElseThrow().body()).get("access_token").toString();
         assertThat(request("POST", "/api/v1/auth/login", null, Map.of("email", email, "password", password, "mfa_code", recovery.get(0))).statusCode()).isEqualTo(401);
-        assertThat(request("POST", "/api/v1/auth/logout", recovered, null).statusCode()).isEqualTo(204);
-        assertThat(request("GET", "/api/v1/auth/me", recovered, null).statusCode()).isEqualTo(401);
         assertThat(request("GET", "/api/v1/auth/me", other, null).statusCode()).isEqualTo(200);
-        String stillLoggedIn = ((Map<?, ?>) body.get("session")).get("access_token").toString();
+        String previousSession = ((Map<?, ?>) body.get("session")).get("access_token").toString();
+        assertThat(request("GET", "/api/v1/auth/me", previousSession, null).statusCode()).isEqualTo(401);
+        String stillLoggedIn = recovered;
         var rotated = request("POST", "/api/v1/auth/mfa/recovery", stillLoggedIn, Map.of("password", password, "code", recovery.get(1)));
         assertThat(rotated.statusCode()).isEqualTo(200);
         @SuppressWarnings("unchecked") List<String> newRecovery = (List<String>) Json.parseMap(rotated.body()).get("codes");
         assertThat(newRecovery).hasSize(10).doesNotHaveDuplicates();
         assertThat(request("POST", "/api/v1/auth/mfa/disable", stillLoggedIn, Map.of("password", password, "code", recovery.get(2))).statusCode()).isEqualTo(400);
-        assertThat(request("POST", "/api/v1/auth/mfa/disable", stillLoggedIn, Map.of("password", password, "code", newRecovery.get(0))).statusCode()).isEqualTo(200);
+        var disabled = request("POST", "/api/v1/auth/mfa/disable", stillLoggedIn, Map.of("password", password, "code", newRecovery.get(0)));
+        assertThat(disabled.statusCode()).isEqualTo(200);
+        String renewed = Json.parseMap(disabled.body()).get("access_token").toString();
+        assertThat(request("POST", "/api/v1/auth/logout", renewed, null).statusCode()).isEqualTo(204);
+        assertThat(request("GET", "/api/v1/auth/me", renewed, null).statusCode()).isEqualTo(401);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM auth_mfa_recovery_codes WHERE user_id=?", Integer.class, firstId)).isZero();
         assertThat(login(firstId, password, null)).isNotBlank();
         assertThat(request("GET", "/api/v1/auth/me", other, null).statusCode()).isEqualTo(200);
@@ -135,7 +178,7 @@ class MfaHttpMysqlTest {
             stale.setFirstName("Updated");
             users.saveAndFlush(stale);
         });
-        assertThat(jdbc.queryForObject("SELECT auth_version FROM users WHERE id=?", Long.class, secondId)).isEqualTo(1L);
+        assertThat(jdbc.queryForObject("SELECT auth_version FROM users WHERE id=?", Long.class, secondId)).isEqualTo(2L);
         assertThat(request("GET", "/api/v1/auth/me", other, null).statusCode()).isEqualTo(401);
     }
 
