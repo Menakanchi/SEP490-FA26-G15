@@ -203,7 +203,7 @@ export function WorkspaceChatButton() {
           {workspaces && workspaces.length === 0 && (
             <p className="py-8 text-center text-[13px] text-vehicsim-muted">Bạn chưa thuộc workspace nào để trao đổi.</p>
           )}
-          {current && <WorkspaceChatPanel key={current.id} workspaceId={current.id} writable={current.status === "ACTIVE"} className="flex-1" />}
+          {current && <WorkspaceChatPanel key={current.id} workspaceId={current.id} writable={current.status === "ACTIVE"} onAccessLost={loadWorkspaces} className="flex-1" />}
         </div>
       )}
     </div>

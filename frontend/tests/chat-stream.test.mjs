@@ -29,7 +29,7 @@ async function withClient(response, run) {
   const calls = [];
   globalThis.fetch = async (url, options) => {
     calls.push({ url, headers: new Headers(options.headers), signal: options.signal });
-    return response();
+    return response(options);
   };
   try {
     const api = await import(`data:text/javascript;base64,${Buffer.from(javascript).toString("base64")}#${moduleId++}`);
@@ -86,5 +86,61 @@ test("the abort signal is handed to fetch so leaving the page closes the stream"
   await withClient(() => new Response(streamOf([]), { status: 200 }), async (api, calls) => {
     await api.apiEventStream("/vehicsim/workspaces/1/messages/stream", () => {}, ctrl.signal);
     assert.equal(calls[0].signal, ctrl.signal);
+  });
+});
+
+/** Luồng giả giữ socket "mở": gửi các khối cho trước theo lịch rồi im lặng; lỗi AbortError khi `signal` bị huỷ như fetch thật. */
+function stalledStream(signal, schedule, { closeAfterMs } = {}) {
+  const encoder = new TextEncoder();
+  return new ReadableStream({
+    start(controller) {
+      const timers = schedule.map(([ms, chunk]) => setTimeout(() => { try { controller.enqueue(encoder.encode(chunk)); } catch { /* đã đóng */ } }, ms));
+      if (closeAfterMs !== undefined) timers.push(setTimeout(() => { try { controller.close(); } catch { /* đã đóng */ } }, closeAfterMs));
+      signal?.addEventListener("abort", () => { timers.forEach(clearTimeout); try { controller.error(new DOMException("aborted", "AbortError")); } catch { /* đã đóng */ } });
+    },
+  });
+}
+
+test("a silent stream is dropped after the idle timeout with a reconnectable error, not an abort", async () => {
+  const outer = new AbortController();
+  await withClient((options) => new Response(stalledStream(options.signal, [[0, "event:ready\ndata:ok\n\n"]]), { status: 200 }), async (api) => {
+    const events = [];
+    const started = Date.now();
+    await assert.rejects(
+      api.apiEventStream("/vehicsim/workspaces/1/messages/stream", (event, data) => events.push([event, data]), outer.signal, { idleTimeoutMs: 80 }),
+      (err) => err instanceof api.ApiError && err.status === 0 && /im lặng/.test(err.message),
+    );
+    assert.deepEqual(events, [["ready", "ok"]]);
+    assert.ok(Date.now() - started >= 70, "chờ đủ thời gian im lặng trước khi bỏ kênh");
+    assert.equal(outer.signal.aborted, false, "tín hiệu của người gọi không bị huỷ: nơi gọi biết phải nối lại");
+  });
+});
+
+test("any bytes, including comment pings, keep the stream alive past the idle timeout", async () => {
+  const schedule = [[0, "event:ready\ndata:ok\n\n"], [40, ":ping\n\n"], [80, ":ping\n\n"], [120, ":ping\n\n"], [160, ":ping\n\n"]];
+  await withClient((options) => new Response(stalledStream(options.signal, schedule, { closeAfterMs: 200 }), { status: 200 }), async (api) => {
+    const events = [];
+    await api.apiEventStream("/vehicsim/workspaces/1/messages/stream", (event, data) => events.push([event, data]), new AbortController().signal, { idleTimeoutMs: 100 });
+    assert.deepEqual(events, [["ready", "ok"]], "kênh sống 200 ms dù mỗi khoảng im lặng ngắn hơn 100 ms");
+  });
+});
+
+test("without an idle timeout a quiet stream is left alone and the caller's signal is used as is", async () => {
+  const outer = new AbortController();
+  await withClient((options) => new Response(stalledStream(options.signal, [[0, "event:ready\ndata:ok\n\n"]]), { status: 200 }), async (api, calls) => {
+    const running = api.apiEventStream("/vehicsim/workspaces/1/messages/stream", () => {}, outer.signal);
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    assert.equal(calls[0].signal, outer.signal);
+    outer.abort();
+    await assert.rejects(running, (err) => err.name === "AbortError");
+  });
+});
+
+test("an idle timeout does not hide a refusal: 404 still surfaces as ApiError 404", async () => {
+  await withClient(() => new Response(JSON.stringify({ detail: "Không tìm thấy: workspace" }), { status: 404 }), async (api) => {
+    await assert.rejects(
+      api.apiEventStream("/vehicsim/workspaces/9/messages/stream", () => {}, new AbortController().signal, { idleTimeoutMs: 80 }),
+      (err) => err instanceof api.ApiError && err.status === 404,
+    );
   });
 });

@@ -62,6 +62,9 @@ import type {
   WorkspaceChatMessage,
 } from "@/types/vehicsim";
 
+/** Backend gửi `:ping` mỗi 10 s (WorkspaceChatHub.HEARTBEAT_SECONDS); im lặng quá ba nhịp coi là mất mạng ngầm và nối lại. */
+export const CHAT_STREAM_IDLE_MS = 35_000;
+
 function query(params: object): string {
   const q = new URLSearchParams();
   for (const [key, value] of Object.entries(params)) {
@@ -321,6 +324,7 @@ export const vehicsimApi = {
         else if (event === "message") handlers.onMessage(JSON.parse(data) as WorkspaceChatMessage);
       },
       signal,
+      { idleTimeoutMs: CHAT_STREAM_IDLE_MS },
     ),
   sendWorkspaceMessage: (workspaceId: number, body: SendChatMessageRequest) =>
     apiRequest<WorkspaceChatMessage>(`/vehicsim/workspaces/${workspaceId}/messages`, {

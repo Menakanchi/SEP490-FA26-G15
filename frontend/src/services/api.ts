@@ -251,48 +251,72 @@ async function apiErrorFrom(res: Response, path: string, token: string | null): 
  * Mở một kênh Server-Sent Events có kèm token (EventSource của trình duyệt không gửi được header `Authorization`, còn đặt
  * token lên URL thì lộ vào log). Gọi `onEvent(tên, data)` cho từng sự kiện; promise kết thúc khi server đóng kênh, ném
  * {@link ApiError} khi server từ chối, và dừng khi `signal` bị huỷ. Dòng comment (`:ping`) chỉ giữ kết nối, bị bỏ qua.
+ *
+ * `idleTimeoutMs` > 0: mọi byte nhận được (kể cả `:ping`) đặt lại đồng hồ; im lặng quá mức đó thì huỷ kết nối và ném
+ * {@link ApiError} trạng thái 0 để nơi gọi nối lại. Cần cho mất mạng ngầm (Wi-Fi mất, máy ngủ, NAT hết hạn): socket vẫn "mở"
+ * nhưng không bao giờ có dữ liệu, trình duyệt không tự báo lỗi trong nhiều phút.
  */
 export async function apiEventStream(
   path: string,
   onEvent: (event: string, data: string) => void,
   signal: AbortSignal,
+  options: { idleTimeoutMs?: number } = {},
 ): Promise<void> {
   const token = getStoredToken();
-  const res = await fetch(`${BASE_URL}${path}`, {
-    headers: { Accept: "text/event-stream, application/json", ...authHeaders(path) },
-    cache: "no-store",
-    signal,
-  });
-  if (!res.ok) throw await apiErrorFrom(res, path, token);
-  if (!res.body) throw new ApiError("Trình duyệt không đọc được kênh realtime", 0);
-  const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
-  let buffer = "";
+  const idleMs = options.idleTimeoutMs ?? 0;
+  const idle = idleMs > 0 ? new AbortController() : null;
+  let idleFired = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const arm = () => {
+    if (!idle) return;
+    clearTimeout(timer);
+    timer = setTimeout(() => { idleFired = true; idle.abort(); }, idleMs);
+  };
+  arm();
   try {
-    for (;;) {
-      const { value, done } = await reader.read();
-      if (done) return;
-      buffer += value;
-      buffer = buffer.replace(/\r\n?/g, "\n");
-      let end: number;
-      while ((end = buffer.indexOf("\n\n")) >= 0) {
-        const frame = buffer.slice(0, end);
-        buffer = buffer.slice(end + 2);
-        let event = "message";
-        const data: string[] = [];
-        for (const line of frame.split("\n")) {
-          if (!line || line.startsWith(":")) continue;
-          const colon = line.indexOf(":");
-          const field = colon < 0 ? line : line.slice(0, colon);
-          let val = colon < 0 ? "" : line.slice(colon + 1);
-          if (val.startsWith(" ")) val = val.slice(1);
-          if (field === "event") event = val;
-          else if (field === "data") data.push(val);
+    const res = await fetch(`${BASE_URL}${path}`, {
+      headers: { Accept: "text/event-stream, application/json", ...authHeaders(path) },
+      cache: "no-store",
+      signal: idle ? AbortSignal.any([signal, idle.signal]) : signal,
+    });
+    if (!res.ok) throw await apiErrorFrom(res, path, token);
+    if (!res.body) throw new ApiError("Trình duyệt không đọc được kênh realtime", 0);
+    arm();
+    const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+    let buffer = "";
+    try {
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) return;
+        arm();
+        buffer += value;
+        buffer = buffer.replace(/\r\n?/g, "\n");
+        let end: number;
+        while ((end = buffer.indexOf("\n\n")) >= 0) {
+          const frame = buffer.slice(0, end);
+          buffer = buffer.slice(end + 2);
+          let event = "message";
+          const data: string[] = [];
+          for (const line of frame.split("\n")) {
+            if (!line || line.startsWith(":")) continue;
+            const colon = line.indexOf(":");
+            const field = colon < 0 ? line : line.slice(0, colon);
+            let val = colon < 0 ? "" : line.slice(colon + 1);
+            if (val.startsWith(" ")) val = val.slice(1);
+            if (field === "event") event = val;
+            else if (field === "data") data.push(val);
+          }
+          if (data.length) onEvent(event, data.join("\n"));
         }
-        if (data.length) onEvent(event, data.join("\n"));
       }
+    } finally {
+      reader.cancel().catch(() => undefined);
     }
+  } catch (err) {
+    if (idleFired && !signal.aborted) throw new ApiError("Kênh realtime im lặng quá lâu, đang nối lại", 0);
+    throw err;
   } finally {
-    reader.cancel().catch(() => undefined);
+    clearTimeout(timer);
   }
 }
 

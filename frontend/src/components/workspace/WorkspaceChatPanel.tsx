@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { cx, fmt, initials } from "@/components/VehicSimUi";
 import { useAuth } from "@/context/AuthContext";
 import { ApiError } from "@/services/api";
@@ -9,6 +9,8 @@ import type { WorkspaceChatMessage } from "@/types/vehicsim";
 
 /** Số tin mỗi lần tải (lần mở và mỗi lần bấm "Xem tin cũ hơn"). */
 const CHAT_PAGE = 50;
+/** Số tin tối đa của một lần tải bù khi nối lại kênh (bằng trần của API); đủ 200 thì tải tiếp trang kế. */
+const CATCH_UP_PAGE = 200;
 /** Kênh sống lâu hơn mức này rồi mới đóng = server đóng do hết hạn (10 phút), không phải lỗi: nối lại ngay. */
 const NORMAL_STREAM_MS = 5000;
 /** Chờ trước khi nối lại kênh realtime sau lỗi: 1 s, 2 s, 4 s… tối đa 30 s. */
@@ -32,8 +34,12 @@ function appendMessages(prev: WorkspaceChatMessage[], incoming: WorkspaceChatMes
 /**
  * Kênh trao đổi của một workspace (Manager và thành viên): tải 50 tin gần nhất, nhận tin mới qua SSE (nối lại và tải bù tin
  * bị lỡ khi đứt), tải tin cũ hơn, gửi tin. {@code writable} = workspace đang hoạt động; lưu trữ thì chỉ đọc.
+ * {@code onAccessLost}: người dùng không còn thuộc workspace (kênh hoặc gửi tin trả 403/404); panel giữ thông báo và nút "Chọn workspace khác"
+ * gọi hàm này để nơi gọi tải lại danh sách (không tự chuyển workspace khi người dùng chưa biết mình bị bớt).
  */
-export function WorkspaceChatPanel({ workspaceId, writable = true, className }: { workspaceId: number; writable?: boolean; className?: string }) {
+export function WorkspaceChatPanel({ workspaceId, writable = true, className, onAccessLost }: {
+  workspaceId: number; writable?: boolean; className?: string; onAccessLost?: () => void;
+}) {
   const { user } = useAuth();
   const [messages, setMessages] = useState<WorkspaceChatMessage[]>([]);
   const [loaded, setLoaded] = useState(false);
@@ -41,6 +47,8 @@ export function WorkspaceChatPanel({ workspaceId, writable = true, className }: 
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
   const [link, setLink] = useState<ChatLink>("connecting");
+  const [accessLost, setAccessLost] = useState(false);
+  const onAccessLostRef = useRef(onAccessLost);
   const [hasOlder, setHasOlder] = useState(false);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const boxRef = useRef<HTMLDivElement>(null);
@@ -55,6 +63,18 @@ export function WorkspaceChatPanel({ workspaceId, writable = true, className }: 
   useEffect(() => {
     lastMessageRef.current = lastMessageId;
   }, [lastMessageId]);
+
+  useEffect(() => {
+    onAccessLostRef.current = onAccessLost;
+  }, [onAccessLost]);
+
+  /** Không còn thuộc workspace: bỏ lịch sử đã tải và ô nhập (không cho người đã bị bớt đọc tiếp tin cũ trên màn hình). */
+  const loseAccess = useCallback(() => {
+    setAccessLost(true);
+    setMessages([]);
+    setHasOlder(false);
+    setError(null);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -74,6 +94,17 @@ export function WorkspaceChatPanel({ workspaceId, writable = true, className }: 
         const timer = window.setTimeout(resolve, ms);
         ctrl.signal.addEventListener("abort", () => { window.clearTimeout(timer); resolve(); });
       });
+    // Tải bù theo trang 200 tin cho đến khi hết, để người vắng lâu không bị hở khoảng giữa tin đã có và tin trực tiếp.
+    const catchUp = async () => {
+      let after = lastMessageRef.current;
+      for (;;) {
+        const missed = await vehicsimApi.workspaceMessages(workspaceId, CATCH_UP_PAGE, after);
+        if (ctrl.signal.aborted) return;
+        setMessages((prev) => appendMessages(prev, missed));
+        if (missed.length < CATCH_UP_PAGE) return;
+        after = missed[missed.length - 1].id;
+      }
+    };
     const run = async () => {
       let attempt = 0;
       while (!ctrl.signal.aborted) {
@@ -85,9 +116,7 @@ export function WorkspaceChatPanel({ workspaceId, writable = true, className }: 
               onReady: () => {
                 attempt = 0;
                 setLink("live");
-                vehicsimApi.workspaceMessages(workspaceId, 200, lastMessageRef.current)
-                  .then((missed) => setMessages((prev) => appendMessages(prev, missed)))
-                  .catch(() => undefined);
+                void catchUp().catch(() => undefined);
               },
               onMessage: (m) => setMessages((prev) => appendMessages(prev, [m])),
             },
@@ -96,7 +125,11 @@ export function WorkspaceChatPanel({ workspaceId, writable = true, className }: 
           if (Date.now() - openedAt >= NORMAL_STREAM_MS) { attempt = 0; continue; }
         } catch (err) {
           if (ctrl.signal.aborted) return;
-          if (err instanceof ApiError && [401, 403, 404].includes(err.status)) { setLink("offline"); return; }
+          if (err instanceof ApiError && [401, 403, 404].includes(err.status)) {
+            setLink("offline");
+            if (err.status !== 401) loseAccess();   // 401 = phiên hết hạn, đã có xử lý toàn cục
+            return;
+          }
         }
         if (ctrl.signal.aborted) return;
         setLink(attempt > 2 ? "offline" : "connecting");
@@ -105,7 +138,7 @@ export function WorkspaceChatPanel({ workspaceId, writable = true, className }: 
     };
     void run();
     return () => ctrl.abort();
-  }, [loaded, workspaceId]);
+  }, [loaded, workspaceId, loseAccess]);
 
   useEffect(() => {
     const box = boxRef.current;
@@ -145,7 +178,8 @@ export function WorkspaceChatPanel({ workspaceId, writable = true, className }: 
       setMessages((prev) => appendMessages(prev, [sent]));
       setText("");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Không gửi được tin nhắn");
+      if (err instanceof ApiError && (err.status === 403 || err.status === 404)) loseAccess();
+      else setError(err instanceof Error ? err.message : "Không gửi được tin nhắn");
     } finally {
       setSending(false);
     }
@@ -178,7 +212,7 @@ export function WorkspaceChatPanel({ workspaceId, writable = true, className }: 
           messages.length >= CHAT_PAGE && <p className="self-center text-[12px] text-vehicsim-faint">Đầu cuộc trò chuyện</p>
         )}
         {!loaded && <p role="status" className="py-6 text-center text-[13px] text-vehicsim-faint">Đang tải tin nhắn…</p>}
-        {loaded && messages.length === 0 && (
+        {loaded && !accessLost && messages.length === 0 && (
           <p className="py-6 text-center text-[13px] text-vehicsim-faint">Chưa có tin nhắn nào. Gửi tin đầu tiên để trao đổi với team.</p>
         )}
         {messages.map((msg) => {
@@ -203,8 +237,19 @@ export function WorkspaceChatPanel({ workspaceId, writable = true, className }: 
           );
         })}
       </div>
+      {accessLost && (
+        <div role="alert" className="flex flex-col items-start gap-2 pt-2 text-[13px] text-vehicsim-danger">
+          <p>Bạn không còn thuộc workspace này nên không xem hoặc gửi tin được. Liên hệ Manager nếu đây là nhầm lẫn.</p>
+          {onAccessLost && (
+            <button type="button" onClick={() => onAccessLostRef.current?.()}
+              className="rounded-full border border-vehicsim-line px-3 py-[6px] text-[12px] font-semibold text-vehicsim-ink hover:bg-vehicsim-soft">
+              Chọn workspace khác
+            </button>
+          )}
+        </div>
+      )}
       {error && <p role="alert" className="pt-2 text-[12px] text-vehicsim-danger">{error}</p>}
-      {writable ? (
+      {accessLost ? null : writable ? (
         <form onSubmit={send} className="flex items-center gap-2 pt-3">
           <input
             value={text}
