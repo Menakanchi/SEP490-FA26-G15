@@ -3,7 +3,7 @@
 import { Fragment, useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import { BookOpen, ChevronDown, ChevronRight, FolderOpen, House, PanelLeftClose, PanelLeftOpen, Settings } from "lucide-react";
+import { ChevronDown, ChevronRight, FolderOpen, House, PanelLeftClose, PanelLeftOpen, Settings } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { useVehicSimContext } from "@/components/VehicSimContext";
 import { cx } from "@/components/VehicSimUi";
@@ -717,20 +717,6 @@ export function VehicSimSidebar() {
         </>
       )}
 
-      <div className={cx("border-t border-slate-800 pt-2.5", compact && "w-full")}>
-        <Link
-          href="/huong-dan"
-          aria-label={t("Hướng dẫn sử dụng")}
-          title={t("Hướng dẫn sử dụng")}
-          className={cx(
-            "flex min-h-[44px] w-full items-center gap-2.5 rounded-xl text-[14px] font-bold text-slate-300 transition-colors hover:bg-white/10 hover:text-white",
-            compact ? "justify-center" : "px-3",
-          )}
-        >
-          <BookOpen aria-hidden className="size-4.5 shrink-0" />
-          {!compact && t("Hướng dẫn sử dụng")}
-        </Link>
-      </div>
     </aside>
   );
 }

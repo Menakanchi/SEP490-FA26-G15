@@ -3,9 +3,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { MessageCircle } from "lucide-react";
 import { VehicSimPage } from "@/components/VehicSimPage";
-import { openWorkspaceChat } from "@/components/workspace/WorkspaceChatButton";
 import { Card, CardTitle, EmptyState, ErrorNote, Pagination, PillButton, StatCard, TableScroll, Tag, fmt, initials } from "@/components/VehicSimUi";
 import { WORKSPACE_ROLES, WORKSPACE_MANAGER_ROLES } from "@/components/workspaceAccess";
 import { useVehicSimContext } from "@/components/VehicSimContext";
@@ -619,15 +617,6 @@ export default function WorkspaceDetailPage() {
                 </div>
               )}
             </div>
-          </Card>
-          <Card className="flex flex-wrap items-center justify-between gap-3 p-5">
-            <div>
-              <h2 className="text-[16px] font-bold text-vehicsim-ink">Trao đổi kỹ thuật</h2>
-              <p className="text-[13px] text-vehicsim-muted">Kênh chat của workspace nằm ở biểu tượng tin nhắn trên thanh trên cùng, mở được từ mọi trang.</p>
-            </div>
-            <PillButton variant="dark" onClick={() => openWorkspaceChat(id)}>
-              <MessageCircle aria-hidden className="size-4" /> Mở chat workspace
-            </PillButton>
           </Card>
 
         </>
