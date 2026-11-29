@@ -10,9 +10,9 @@ import { VehicSimContextProvider } from "@/components/VehicSimContext";
 import { NotificationBell } from "@/components/NotificationBell";
 import { WorkspaceChatButton } from "@/components/workspace/WorkspaceChatButton";
 import { VehicSimSidebar } from "@/components/VehicSimSidebar";
+import { UserMenu } from "@/components/UserMenu";
 import { ProjectGate } from "@/components/project/ProjectShell";
 import { ProjectJourneyProvider } from "@/components/project/ProjectJourneyContext";
-import { initials, ROLE_LABELS } from "@/components/VehicSimUi";
 import { jakarta } from "@/components/vehicsimFonts";
 import { useSidebarCollapsed } from "@/components/SidebarCollapse";
 
@@ -53,15 +53,13 @@ export function VehicSimShell({ children }: { children: React.ReactNode }) {
 }
 
 function WorkspaceFrame({ children }: { children: React.ReactNode }) {
-  const { user, role } = useAuth();
+  const { user } = useAuth();
   const pathname = usePathname();
   const [openMenuPath, setOpenMenuPath] = useState<string | null>(null);
   const menuButton = useRef<HTMLButtonElement>(null);
   const analysis = pathname === "/analysis/failures" || pathname.startsWith("/analysis/failures/");
   const menuOpen = openMenuPath === pathname;
   const [collapsed] = useSidebarCollapsed();
-  const name = user?.full_name || user?.name || "";
-  const roleLabel = ROLE_LABELS[role ?? ""];
 
   function onMenuKeyDown(event: KeyboardEvent<HTMLElement>) {
     if (event.key === "Escape" && menuOpen) {
@@ -94,19 +92,8 @@ function WorkspaceFrame({ children }: { children: React.ReactNode }) {
           </Link>
           <WorkspaceChatButton />
           <NotificationBell />
-          {/* Chỉ hiện avatar; họ tên và vai trò ở tooltip để header gọn (nhãn "Hồ sơ cá nhân" giữ cho test UI). */}
-          <Link href="/profile" aria-label="Hồ sơ cá nhân" title={roleLabel ? `${name} · ${roleLabel}` : name} className="flex min-h-10 min-w-10 items-center justify-center rounded-lg px-1.5 text-white transition-colors hover:bg-white/10">
-            {user?.avatar_url ? (
-              // eslint-disable-next-line @next/next/no-img-element -- ảnh đại diện người dùng
-              <img
-                src={user.avatar_url}
-                alt=""
-                className="size-8 shrink-0 rounded-full object-cover ring-1 ring-white/30"
-              />
-            ) : (
-              <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-full bg-emerald-500/20 text-[12px] font-bold text-emerald-400 ring-1 ring-emerald-400/40">{initials(name)}</span>
-            )}
-          </Link>
+          {/* Bấm ảnh đại diện mở menu Hồ sơ / Đăng xuất. */}
+          <UserMenu />
           <button type="button" ref={menuButton} onKeyDown={onMenuKeyDown}
             aria-expanded={menuOpen} aria-controls="vehicsim-navigation"
             onClick={() => setOpenMenuPath(menuOpen ? null : pathname)}

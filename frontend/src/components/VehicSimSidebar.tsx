@@ -2,8 +2,8 @@
 
 import { Fragment, useEffect, useState } from "react";
 import Link from "next/link";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { BookOpen, ChevronDown, ChevronRight, FolderOpen, House, LogOut, PanelLeftClose, PanelLeftOpen, Settings } from "lucide-react";
+import { usePathname, useSearchParams } from "next/navigation";
+import { BookOpen, ChevronDown, ChevronRight, FolderOpen, House, PanelLeftClose, PanelLeftOpen, Settings } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { useVehicSimContext } from "@/components/VehicSimContext";
 import { cx } from "@/components/VehicSimUi";
@@ -657,10 +657,7 @@ function ExperiencerNav() {
 }
 
 export function VehicSimSidebar() {
-  const router = useRouter();
-  const { user, logout } = useAuth();
-  const [loggingOut, setLoggingOut] = useState(false);
-  const [logoutError, setLogoutError] = useState("");
+  const { user } = useAuth();
   const { ctx } = useVehicSimContext();
   const { compact, collapsed, toggle } = useSidebarCompact();
   const toggleLabel = collapsed ? "Mở rộng thanh bên" : "Thu gọn thanh bên";
@@ -718,32 +715,6 @@ export function VehicSimSidebar() {
           <BookOpen aria-hidden className="size-4.5 shrink-0" />
           {!compact && "Hướng dẫn sử dụng"}
         </Link>
-        <button
-          type="button"
-          title="Đăng xuất khỏi phiên làm việc"
-          aria-label="Đăng xuất"
-          disabled={loggingOut}
-          onClick={async () => {
-            setLoggingOut(true);
-            setLogoutError("");
-            try {
-              await logout();
-              router.push("/login");
-            } catch {
-              setLogoutError("Không thể đăng xuất. Hãy kiểm tra kết nối và thử lại.");
-            } finally {
-              setLoggingOut(false);
-            }
-          }}
-          className={cx(
-            "flex min-h-[44px] w-full items-center gap-2.5 rounded-xl text-[14px] font-bold text-slate-300 transition-colors hover:bg-rose-500/20 hover:text-rose-300",
-            compact ? "justify-center" : "px-3",
-          )}
-        >
-          <LogOut aria-hidden className="size-4.5 shrink-0" />
-          {!compact && (loggingOut ? "Đang đăng xuất…" : "Đăng xuất")}
-        </button>
-        {logoutError && <p role="alert" className="px-3 text-sm text-rose-200">{logoutError}</p>}
       </div>
     </aside>
   );
