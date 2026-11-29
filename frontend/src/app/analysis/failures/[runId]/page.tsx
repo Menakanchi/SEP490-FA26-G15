@@ -4,7 +4,8 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
 import { VehicSimPage } from "@/components/VehicSimPage";
-import { ErrorNote, runCode } from "@/components/VehicSimUi";
+import { Play } from "lucide-react";
+import { ErrorNote, PillButton, runCode } from "@/components/VehicSimUi";
 import { vi } from "@/components/vehicsimI18n";
 import { AnalysisScope, AnalysisLoading, analysisError, analysisOrigin, analysisReturn, analysisRunId } from "@/components/analysisUi";
 import { assertInspection, legacyDisagreements } from "@/components/analysis/analysisResultData";
@@ -73,7 +74,11 @@ function Content() {
   const impact = d?.evaluation_valid === true ? formatRunImpact(d.metrics.impact_speed_mps, d) : "—";
   const stopping = d?.evaluation_valid === true && d.status === "COMPLETED" ? formatMeasurement(d.metrics.stopping_distance_m, "m", 2, true) : "—";
   const contact = d?.outcome === "COLLISION" ? d.events.find(event => event.kind === "collision" && typeof event.t === "number" && Number.isFinite(event.t) && event.t >= 0) : undefined;
-  return <VehicSimPage step={origin.testId !== null ? 5 : 3} title={id === null ? "Lượt chạy không hợp lệ" : `Kết quả ${runCode(id)}`} crumbs={[...origin.crumbs, { label: id === null ? "Mã không hợp lệ" : `Lượt chạy ${runCode(id)}` }]}>
+  // Phát lại là thao tác chính của trang: đặt ở thanh tiêu đề thay vì cuối trang để người dùng không bỏ sót.
+  const replay = d && run?.status === "COMPLETED" && run.trace_available
+    ? <PillButton variant="dark" href={`/analysis/failures/${runId}/playback?${playbackQuery}`}><Play aria-hidden className="size-4 fill-current" />Phát lại mô phỏng</PillButton>
+    : null;
+  return <VehicSimPage step={origin.testId !== null ? 5 : 3} title={id === null ? "Lượt chạy không hợp lệ" : `Kết quả ${runCode(id)}`} crumbs={[...origin.crumbs, { label: id === null ? "Mã không hợp lệ" : `Lượt chạy ${runCode(id)}` }]} actions={replay}>
     <div><Link className="text-[13px] font-semibold text-vehicsim-decision" href={returnTo}>{origin.back}</Link></div>
     <ErrorNote message={error} />{error && id !== null && <div><button className="analysis-button" onClick={() => setRefresh(n => n + 1)}>Thử lại</button></div>}
     {loading && <AnalysisLoading />}
@@ -96,7 +101,6 @@ function Content() {
         {stopping !== "—" && <div className={styles.row}><dt>Quãng đường dừng</dt><dd>{stopping} <small>(có thể ngoại suy)</small></dd></div>}
       </dl></section>}
       {!isReference && <section className="analysis-panel"><h2>Nguyên nhân và hướng kiểm tra</h2><p>{hasConfirmedCause ? `Nguyên nhân được xác nhận theo báo cáo: ${causeLabels[String(cause.value)] ?? "chưa hỗ trợ hiển thị tên nguyên nhân"}.` : diagnostic ? "Chưa có nguyên nhân được xác nhận trong báo cáo." : "Chưa có báo cáo chẩn đoán bổ sung."}</p>{state?.trusted && d.recorded_cause && <p>Nhận định theo kết quả đã lưu: {vi(d.recorded_cause)} Cần kiểm chứng thêm nguyên nhân.</p>}{hypotheses.length > 0 && <ul>{hypotheses.map((item, i) => <li key={`${item.type}-${i}`}>{item.label} · {item.status}</li>)}</ul>}</section>}
-      {run?.status === "COMPLETED" && run.trace_available && <div><Link className="analysis-button" href={`/analysis/failures/${runId}/playback?${playbackQuery}`}>Phát lại mô phỏng</Link></div>}
     </div>}
   </VehicSimPage>;
 }
