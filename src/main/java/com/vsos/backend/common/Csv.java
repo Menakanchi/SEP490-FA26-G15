@@ -23,9 +23,9 @@ public final class Csv {
             return "";
         }
         String s = value instanceof Boolean b ? (b ? "True" : "False") : String.valueOf(value);
-        // CSV injection: ô chữ bắt đầu bằng = + - @ (hoặc tab / CR) bị Excel hiểu là công thức. Tên họ kịch bản do người dùng đặt.
+        // CSV injection: ô chữ bắt đầu bằng dấu công thức, ký tự điều khiển hoặc biến thể toàn chiều rộng.
         // Chỉ chuỗi mới bị chặn; số âm (vd. -0.5) là Number nên giữ nguyên.
-        if (value instanceof String && !s.isEmpty() && "=+-@\t\r".indexOf(s.charAt(0)) >= 0) {
+        if (value instanceof String && !s.isEmpty() && "=+-@\t\r\n＝＋－＠".indexOf(s.charAt(0)) >= 0) {
             s = "'" + s;
         }
         return s.contains(",") || s.contains("\"") || s.contains("\n") || s.contains("\r") ? "\"" + s.replace("\"", "\"\"") + "\"" : s;

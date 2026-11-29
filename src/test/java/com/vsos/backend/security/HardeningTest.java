@@ -22,6 +22,11 @@ class HardeningTest {
         assertThat(Csv.cell("-2+3")).isEqualTo("'-2+3");
         assertThat(Csv.cell("@SUM(A1)")).isEqualTo("'@SUM(A1)");
         assertThat(Csv.cell("\t=cmd")).isEqualTo("'\t=cmd");
+        assertThat(Csv.cell("\n=1+1")).isEqualTo("\"'\n=1+1\"");
+        for (String prefix : List.of("＝", "＋", "－", "＠")) {
+            assertThat(Csv.cell(prefix + "1")).isEqualTo("'" + prefix + "1");
+        }
+        assertThat(Csv.cell("value,\"=1+1")).isEqualTo("\"value,\"\"=1+1\"");
     }
 
     @Test
