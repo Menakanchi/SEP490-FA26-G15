@@ -591,8 +591,6 @@ export default function AebMoboStudioPage() {
         {/* TAB 3: LỊCH SỬ CÁC ĐỢT CHẠY */}
         {activeTab === "runs" && (
           <div className="overflow-hidden rounded-xl border border-solid border-vehicsim-line bg-vehicsim-surface shadow-sm">
-            {runs === null && <p role="status" className="p-5">{error ? "Chưa tải được đợt tối ưu." : "Đang tải đợt tối ưu…"}</p>}
-            {runs?.length === 0 && <EmptyState title="Chưa có đợt tối ưu">Khởi tạo đợt mới để bắt đầu.</EmptyState>}
             <div className="overflow-x-auto">
               <table className="w-full min-w-[960px] text-left text-[13px]">
                 <thead className="border-b border-solid border-slate-700 bg-slate-800 text-[12.5px] font-black uppercase tracking-wider text-white">
@@ -689,6 +687,16 @@ export default function AebMoboStudioPage() {
                 </tbody>
               </table>
             </div>
+            {/* Trạng thái tải / trống nằm ngay dưới tiêu đề cột, ngoài vùng cuộn ngang để màn nhỏ vẫn đọc được. */}
+            {runs === null && <p role="status" className="p-5">{error ? "Chưa tải được đợt tối ưu." : "Đang tải đợt tối ưu…"}</p>}
+            {runs?.length === 0 && (
+              <EmptyState
+                title="Chưa có đợt tối ưu"
+                action={canWrite ? <PillButton variant="dark" href={newCampaignHref}>Bắt đầu đợt tối ưu</PillButton> : undefined}
+              >
+                Khởi tạo đợt mới để bắt đầu.
+              </EmptyState>
+            )}
             {runsPages > 1 && (
               <div className="flex flex-wrap items-center justify-between gap-3 border-t border-solid border-vehicsim-line px-5 py-3.5">
                 <span className="text-[12px] font-medium text-vehicsim-muted">
