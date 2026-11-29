@@ -4,6 +4,10 @@ import com.vsos.backend.common.audit.AuditLog;
 import com.vsos.backend.dto.workspace.WorkspaceDtos.ChatMessage;
 import com.vsos.backend.dto.workspace.WorkspaceDtos.MemberCandidate;
 import com.vsos.backend.dto.workspace.WorkspaceDtos.MemberItem;
+import com.vsos.backend.dto.workspace.WorkspaceDtos.MemberProfile;
+import com.vsos.backend.dto.workspace.WorkspaceDtos.MemberProject;
+import com.vsos.backend.dto.workspace.WorkspaceDtos.MemberTask;
+import com.vsos.backend.repository.common.Row;
 import com.vsos.backend.dto.workspace.WorkspaceDtos.RemoveMemberResult;
 import com.vsos.backend.dto.workspace.WorkspaceDtos.UserRef;
 import com.vsos.backend.dto.workspace.WorkspaceDtos.WorkspaceDetail;
@@ -16,6 +20,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
+import java.time.LocalDate;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -66,6 +72,41 @@ public class WorkspaceService {
     public List<MemberItem> members(long userId, long workspaceId) {
         requireMemberOrManager(userId, workspaceId);
         return repo.membersOf(workspaceId);
+    }
+
+    /**
+     * Hồ sơ một thành viên (ADR-074). Chỉ Manager được gán của workspace hoặc ADMIN; thành viên khác và người ngoài nhận 404 như
+     * mọi route workspace (không lộ workspace / người dùng). Người không ở workspace này cũng 404.
+     */
+    public MemberProfile memberProfile(long userId, String role, long workspaceId, long memberUserId) {
+        requireAccessible(userId, role, workspaceId);
+        Row u = repo.memberProfile(workspaceId, memberUserId);
+        if (u == null) {
+            throw new NotFoundException("thành viên");
+        }
+        List<MemberProject> projects = repo.memberProjects(workspaceId, memberUserId).stream()
+                .map(p -> new MemberProject(p.lng("id"), p.str("name"), p.str("status"), p.bool("owner"))).toList();
+        Map<String, Integer> taskCounts = new LinkedHashMap<>();
+        for (String s : List.of("TODO", "IN_PROGRESS", "REVIEW", "DONE")) taskCounts.put(s, 0);
+        repo.memberTaskCounts(workspaceId, memberUserId).forEach(r -> taskCounts.put(r.str("status"), (int) r.lng("n")));
+        List<MemberTask> tasks = repo.memberRecentTasks(workspaceId, memberUserId, 10).stream()
+                .map(t -> new MemberTask(t.lng("id"), t.str("title"), t.str("status"), t.str("priority"), (int) t.lng("progress_pct"),
+                        toDate(t.get("due_date")), t.bool("overdue"))).toList();
+        Map<String, Integer> reportCounts = new LinkedHashMap<>();
+        for (String s : List.of("SUBMITTED", "APPROVED", "REJECTED")) reportCounts.put(s, 0);
+        repo.memberReportCounts(workspaceId, memberUserId).forEach(r -> reportCounts.put(r.str("status"), (int) r.lng("n")));
+        AuditLog.event("workspace.member_view", "success", "workspace_id", workspaceId, "user_id", memberUserId, "by", userId);
+        return new MemberProfile(u.lng("user_id"), u.str("full_name"), u.str("email"), u.str("role"), u.bool("is_active"),
+                u.str("phone_number"), u.str("gender"), u.str("bio"), u.str("avatar_url"), u.ts("last_login_at"),
+                u.ts("account_created_at"), u.ts("joined_at"),
+                u.isNull("added_by_id") ? null : new UserRef(u.lng("added_by_id"), u.str("added_by_name"), u.str("added_by_email")),
+                projects, taskCounts, tasks, reportCounts);
+    }
+
+    private static LocalDate toDate(Object value) {
+        if (value == null) return null;
+        if (value instanceof LocalDate d) return d;
+        return ((java.sql.Date) value).toLocalDate();
     }
 
     /**

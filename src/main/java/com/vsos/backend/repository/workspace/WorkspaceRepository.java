@@ -108,6 +108,59 @@ public class WorkspaceRepository {
                 .toList();
     }
 
+    /** Thông tin tài khoản + ngày vào workspace của một thành viên (ADR-074); null nếu người này không ở workspace. */
+    public Row memberProfile(long workspaceId, long userId) {
+        return db.first("""
+                SELECT u.id AS user_id, %s AS full_name, u.email, r.code AS role, u.is_active, u.phone_number, u.gender, u.bio,
+                       u.avatar_url, u.last_login_at, u.created_date AS account_created_at, wm.joined_at,
+                       a.id AS added_by_id, %s AS added_by_name, a.email AS added_by_email
+                  FROM workspace_members wm
+                  JOIN users u ON u.id = wm.user_id
+                  JOIN roles r ON r.id = u.role_id
+                  LEFT JOIN users a ON a.id = wm.added_by_user_id
+                 WHERE wm.workspace_id = ? AND wm.user_id = ?
+                """.formatted(FULL_NAME.formatted("u"), FULL_NAME.formatted("a")), workspaceId, userId);
+    }
+
+    /** Project của workspace mà người này là thành viên hoặc người tạo. */
+    public List<Row> memberProjects(long workspaceId, long userId) {
+        return db.list("""
+                SELECT p.id, p.name, p.status, (p.created_by_user_id = ?) AS owner
+                  FROM projects p
+                 WHERE p.workspace_id = ?
+                   AND (p.created_by_user_id = ? OR EXISTS (SELECT 1 FROM project_members pm WHERE pm.project_id = p.id AND pm.user_id = ?))
+                 ORDER BY p.status, p.id DESC
+                """, userId, workspaceId, userId, userId);
+    }
+
+    /** Số task giao cho người này trong workspace, theo trạng thái. */
+    public List<Row> memberTaskCounts(long workspaceId, long userId) {
+        return db.list("SELECT t.status, COUNT(*) AS n FROM workspace_tasks t WHERE t.workspace_id = ? AND t.assigned_to_user_id = ? GROUP BY t.status",
+                workspaceId, userId);
+    }
+
+    /** Task giao cho người này trong workspace, mới cập nhật trước. */
+    public List<Row> memberRecentTasks(long workspaceId, long userId, int limit) {
+        return db.list("""
+                SELECT t.id, t.title, t.status, t.priority, t.progress_pct, t.due_date,
+                       (t.due_date IS NOT NULL AND t.due_date < CURDATE() AND t.status <> 'DONE') AS overdue
+                  FROM workspace_tasks t
+                 WHERE t.workspace_id = ? AND t.assigned_to_user_id = ?
+                 ORDER BY t.updated_at DESC, t.id DESC
+                 LIMIT ?
+                """, workspaceId, userId, limit);
+    }
+
+    /** Số báo cáo người này nộp cho các project của workspace, theo trạng thái. */
+    public List<Row> memberReportCounts(long workspaceId, long userId) {
+        return db.list("""
+                SELECT r.status, COUNT(*) AS n
+                  FROM task_reports r JOIN projects p ON p.id = r.project_id
+                 WHERE p.workspace_id = ? AND r.submitted_by_user_id = ?
+                 GROUP BY r.status
+                """, workspaceId, userId);
+    }
+
     /**
      * Người thêm được: tài khoản tự đăng ký (EXPERIENCER) đang hoạt động, chưa ở workspace này (ADR-045), có email TRÙNG KHỚP
      * HOÀN TOÀN với {@code email} (không phân biệt hoa thường). Không khớp một phần: Manager không liệt kê hay dò danh sách
