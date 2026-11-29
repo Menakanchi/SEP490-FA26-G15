@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { useParams } from "next/navigation";
 import { MessageCircle } from "lucide-react";
 import { VehicSimPage } from "@/components/VehicSimPage";
@@ -330,6 +331,7 @@ export default function WorkspaceDetailPage() {
               aside={
                 <span className="flex items-center gap-3">
                   <span className="text-[12px] text-vehicsim-faint">{members ? `${members.length} người` : "…"}</span>
+                  {isManagerOrAdmin && <PillButton href={`/workspace/${workspaceId}/members`} className="px-4 py-2">Quản lý thành viên</PillButton>}
                   {isManagerOrAdmin && (
                     <PillButton
                       variant={adding ? "light" : "dark"}
@@ -452,7 +454,7 @@ export default function WorkspaceDetailPage() {
                         )}
                         <span className="flex min-w-0 flex-1 flex-col gap-[2px]">
                           <span className="flex items-center gap-2 truncate text-[13px] font-bold text-vehicsim-ink">
-                            {m.full_name}
+                            {isManagerOrAdmin ? <Link href={`/workspace/${workspaceId}/members/${m.user_id}`} className="truncate hover:underline" title="Xem hồ sơ thành viên">{m.full_name}</Link> : m.full_name}
                             {isSelf && <span className="rounded bg-vehicsim-primary-bg px-1.5 py-0.5 text-[10px] font-bold text-vehicsim-primary">Bạn</span>}
                             {!m.is_active && <Tag tone="danger">Đã khoá</Tag>}
                           </span>

@@ -10,6 +10,7 @@ import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Body và kết quả của các route quản lý workspace (Manager — M1…M9): xem workspace mình quản lý, thành viên, thêm / bớt
@@ -78,6 +79,42 @@ public final class WorkspaceDtos {
             @JsonProperty("project_count") int projectCount,
             @JsonProperty("owned_project_count") int ownedProjectCount,
             @JsonProperty("open_task_count") int openTaskCount) {
+    }
+
+    /**
+     * Hồ sơ một thành viên cho Manager của workspace (ADR-074): liên hệ, hoạt động và công việc trong workspace này.
+     * Không có ngày sinh / địa chỉ (không cần cho quản lý nhóm). {@code task_counts} theo trạng thái task, {@code report_counts}
+     * theo trạng thái báo cáo; {@code recent_tasks} tối đa 10 task mới cập nhật nhất.
+     */
+    public record MemberProfile(
+            @JsonProperty("user_id") long userId,
+            @JsonProperty("full_name") String fullName,
+            String email,
+            String role,
+            @JsonProperty("is_active") boolean isActive,
+            @JsonProperty("phone_number") String phoneNumber,
+            String gender,
+            String bio,
+            @JsonProperty("avatar_url") String avatarUrl,
+            @JsonProperty("last_login_at") LocalDateTime lastLoginAt,
+            @JsonProperty("account_created_at") LocalDateTime accountCreatedAt,
+            @JsonProperty("joined_at") LocalDateTime joinedAt,
+            @JsonProperty("added_by") UserRef addedBy,
+            List<MemberProject> projects,
+            @JsonProperty("task_counts") Map<String, Integer> taskCounts,
+            @JsonProperty("recent_tasks") List<MemberTask> recentTasks,
+            @JsonProperty("report_counts") Map<String, Integer> reportCounts) {
+    }
+
+    /** Project trong workspace mà thành viên tham gia; {@code owner} = người tạo project. */
+    public record MemberProject(long id, String name, String status, boolean owner) {
+    }
+
+    /** Task giao cho thành viên trong workspace. */
+    public record MemberTask(long id, String title, String status, String priority,
+                             @JsonProperty("progress_pct") int progressPct,
+                             @JsonProperty("due_date") LocalDate dueDate,
+                             boolean overdue) {
     }
 
     /** Người có thể thêm vào workspace (M4): tài khoản EXPERIENCER đang hoạt động, chưa là thành viên; role cấp lúc thêm. */
