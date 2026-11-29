@@ -88,20 +88,18 @@ function WorkspaceFrame({ children }: { children: React.ReactNode }) {
         </Link>
         <div className="ml-auto flex items-center gap-2">
           <NotificationBell />
-          <Link href="/profile" aria-label="Hồ sơ cá nhân" title={name} className="flex min-h-10 min-w-10 items-center justify-center gap-2 rounded-lg px-2 text-white hover:bg-white/10 transition-colors sm:px-2.5">
+          {/* Chỉ hiện avatar; họ tên và vai trò ở tooltip để header gọn (nhãn "Hồ sơ cá nhân" giữ cho test UI). */}
+          <Link href="/profile" aria-label="Hồ sơ cá nhân" title={roleLabel ? `${name} · ${roleLabel}` : name} className="flex min-h-10 min-w-10 items-center justify-center rounded-lg px-1.5 text-white transition-colors hover:bg-white/10">
             {user?.avatar_url ? (
               // eslint-disable-next-line @next/next/no-img-element -- ảnh đại diện người dùng
               <img
                 src={user.avatar_url}
                 alt=""
-                className="size-7 shrink-0 rounded-full object-cover ring-1 ring-white/30"
+                className="size-8 shrink-0 rounded-full object-cover ring-1 ring-white/30"
               />
             ) : (
-              <span aria-hidden className="grid size-7 shrink-0 place-items-center rounded-full bg-emerald-500/20 text-[11px] font-bold text-emerald-400 ring-1 ring-emerald-400/40">{initials(name)}</span>
+              <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-full bg-emerald-500/20 text-[12px] font-bold text-emerald-400 ring-1 ring-emerald-400/40">{initials(name)}</span>
             )}
-            <span className="hidden text-[13px] font-bold text-slate-200 sm:block">
-              {roleLabel ? `${roleLabel} ${name}` : name}
-            </span>
           </Link>
           <button type="button" ref={menuButton} onKeyDown={onMenuKeyDown}
             aria-expanded={menuOpen} aria-controls="vehicsim-navigation"
