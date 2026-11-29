@@ -64,6 +64,16 @@ public class WorkspaceRepository {
         return row != null && "ACTIVE".equals(row.str("status"));
     }
 
+    /**
+     * Như {@link #lockActiveWorkspace} nhưng khoá độc quyền, dùng khi gửi tin chat: các người gửi cùng workspace chạy tuần tự nên id
+     * tự tăng commit đúng thứ tự gửi. Nếu không, tin id nhỏ commit sau tin id lớn sẽ không bao giờ được con trỏ {@code after=<id đã thấy>}
+     * của việc tải bù lấy về.
+     */
+    public boolean lockActiveWorkspaceForMessage(long workspaceId) {
+        Row row = db.first("SELECT status FROM workspaces WHERE id = ? FOR UPDATE", workspaceId);
+        return row != null && "ACTIVE".equals(row.str("status"));
+    }
+
     /** Project thuộc workspace, kèm chủ project và số thành viên workspace được truy cập. */
     public List<ProjectItem> projectsOf(long workspaceId) {
         return db.list("""

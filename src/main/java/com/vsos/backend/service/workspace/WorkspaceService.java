@@ -303,7 +303,11 @@ public class WorkspaceService {
     @Transactional
     public ChatMessage sendMessage(long userId, long workspaceId, String messageText) {
         WorkspaceSummary ws = requireMemberOrManager(userId, workspaceId);
-        requireActiveForWrite(repo, ws);
+        requireActive(ws);
+        // Khoá độc quyền: người gửi cùng workspace tuần tự để id tự tăng commit đúng thứ tự (xem lockActiveWorkspaceForMessage).
+        if (!repo.lockActiveWorkspaceForMessage(ws.id())) {
+            throw new InvalidRequestException("Workspace đã lưu trữ, không thay đổi được");
+        }
         String text = messageText == null ? "" : messageText.trim();
         if (text.isEmpty()) {
             throw new InvalidRequestException("Nội dung tin nhắn không được để trống");

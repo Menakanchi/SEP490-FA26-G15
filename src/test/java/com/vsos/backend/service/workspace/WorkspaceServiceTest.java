@@ -60,6 +60,7 @@ class WorkspaceServiceTest {
         service = new WorkspaceService(repo, notifications, chat);
         when(repo.find(WS)).thenReturn(workspace("ACTIVE"));
         when(repo.lockActiveWorkspace(WS)).thenReturn(true);
+        when(repo.lockActiveWorkspaceForMessage(WS)).thenReturn(true);
     }
 
     private static WorkspaceSummary workspace(String status) {
@@ -152,6 +153,20 @@ class WorkspaceServiceTest {
                 && "Đã chạy xong baseline".equals(m.messageText())));
         assertThatThrownBy(() -> service.sendMessage(ENGINEER, WS, " ")).isInstanceOf(InvalidRequestException.class);
         verify(chat, times(1)).publish(any());
+    }
+
+    @Test
+    void messagesAreSentUnderAnExclusiveWorkspaceLockSoIdsCommitInOrderAndArchivedWorkspacesRefuse() {
+        when(repo.isMember(WS, ENGINEER)).thenReturn(true);
+        when(repo.insertMessage(WS, ENGINEER, "một")).thenReturn(1L);
+
+        service.sendMessage(ENGINEER, WS, "một");
+        verify(repo).lockActiveWorkspaceForMessage(WS);
+        verify(repo, never()).lockActiveWorkspace(WS);
+
+        when(repo.lockActiveWorkspaceForMessage(WS)).thenReturn(false);   // lưu trữ xen vào giữa lúc chờ khoá
+        assertThatThrownBy(() -> service.sendMessage(ENGINEER, WS, "hai")).isInstanceOf(InvalidRequestException.class).hasMessageContaining("lưu trữ");
+        verify(repo, times(1)).insertMessage(anyLong(), anyLong(), any());
     }
 
     @Test
