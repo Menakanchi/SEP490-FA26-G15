@@ -15,6 +15,9 @@ import java.util.regex.Pattern;
 
 /** Metadata only; records an HTTP result, not proof that the client received all bytes. */
 public final class ExportAuditFilter extends OncePerRequestFilter {
+    private final ExportAlertService alerts;
+    public ExportAuditFilter() { this(null); }
+    public ExportAuditFilter(ExportAlertService alerts) { this.alerts = alerts; }
     static final String VERIFIED_PROJECT = ExportAuditFilter.class.getName() + ".project";
     private static final String ROOT = "/api/v1/vehicsim";
     private static final Pattern RESOURCE = Pattern.compile("/api/v1/vehicsim/(?:runs|families|variants|regression)/([0-9]+)/.*|/api/v1/vehicsim/analysis/v3/(?:sources|reports|handoffs)/([0-9a-fA-F-]{1,64})(?:/download)?");
@@ -50,6 +53,8 @@ public final class ExportAuditFilter extends OncePerRequestFilter {
                 AuditLog.event("data.export", completed ? "response" : "exception", "user_id", user.getUser().getId(),
                         "project_id", project instanceof Long ? project : null, "kind", kind, "requested_id", resourceId(request),
                         "status", completed ? response.getStatus() : null);
+                if (alerts != null && completed) alerts.observe(user.getUser().getId(), project instanceof Long p ? p : null,
+                        kind, resourceId(request), response.getStatus());
             }
         }
     }

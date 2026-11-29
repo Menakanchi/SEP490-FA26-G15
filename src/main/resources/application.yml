@@ -60,6 +60,11 @@ springdoc:
 # Giữ tên biến và mặc định của backend Python cũ (src_python_backup/config.py).
 app:
   env: ${APP_ENV:development}
+  dlp:
+    export-alert:
+      enabled: ${DLP_EXPORT_ALERT_ENABLED:false}
+      threshold: ${DLP_EXPORT_ALERT_THRESHOLD:20}
+      window-seconds: ${DLP_EXPORT_ALERT_WINDOW_SECONDS:300}
   auth:
     mfa-encryption-key: ${MFA_ENCRYPTION_KEY:}
     access-token-ttl-minutes: ${ACCESS_TOKEN_TTL_MINUTES:60}

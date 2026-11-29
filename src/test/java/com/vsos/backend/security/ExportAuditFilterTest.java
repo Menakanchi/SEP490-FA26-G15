@@ -82,6 +82,16 @@ class ExportAuditFilterTest {
         assertThat(req.getAttribute(ExportAuditFilter.VERIFIED_PROJECT)).isEqualTo(5L);
     }
 
+    @Test void advisoryReceivesOnlyVerifiedProjectAndResponseStatus() throws Exception {
+        var user = new CustomUserDetails(User.builder().id(77L).email("a@example.invalid").passwordHash("hash").build());
+        SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(user, null, java.util.List.of()));
+        var alerts = org.mockito.Mockito.mock(ExportAlertService.class);
+        var req = request("GET", "/api/v1/vehicsim/runs/42/bundle");
+        req.addHeader("X-VehicSim-Project", "999");
+        new ExportAuditFilter(alerts).doFilter(req, new MockHttpServletResponse(), (r, response) -> r.setAttribute(ExportAuditFilter.VERIFIED_PROJECT, 5L));
+        org.mockito.Mockito.verify(alerts).observe(77L, 5L, "run_bundle", "42", 200);
+    }
+
     private static MockHttpServletRequest request(String method, String path) {
         var req = new MockHttpServletRequest(method, path); req.setServletPath(path); return req;
     }

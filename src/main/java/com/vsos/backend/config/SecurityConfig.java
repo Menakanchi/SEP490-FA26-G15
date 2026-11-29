@@ -2,6 +2,8 @@ package com.vsos.backend.config;
 
 import com.vsos.backend.security.JwtAuthenticationFilter;
 import com.vsos.backend.security.ExportAuditFilter;
+import com.vsos.backend.security.ExportAlertService;
+import org.springframework.beans.factory.ObjectProvider;
 import com.vsos.backend.security.LegacyAwarePasswordEncoder;
 import com.vsos.backend.security.ProjectScope;
 import jakarta.servlet.http.HttpServletResponse;
@@ -40,6 +42,7 @@ public class SecurityConfig {
 
     private final JwtAuthenticationFilter jwtAuthFilter;
     private final UserDetailsService userDetailsService;
+    private final ObjectProvider<ExportAlertService> exportAlerts;
 
     /** Origin của frontend được gọi API; không dùng "*" (xem {@code app.cors.allowed-origins}). */
     @Value("${app.cors.allowed-origins:http://localhost:3000,http://127.0.0.1:3000}")
@@ -94,7 +97,7 @@ public class SecurityConfig {
                 .sessionManagement(sess -> sess.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authenticationProvider(authenticationProvider())
                 .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class)
-                .addFilterAfter(new ExportAuditFilter(), JwtAuthenticationFilter.class);
+                .addFilterAfter(new ExportAuditFilter(exportAlerts.getIfAvailable()), JwtAuthenticationFilter.class);
 
         return http.build();
     }
