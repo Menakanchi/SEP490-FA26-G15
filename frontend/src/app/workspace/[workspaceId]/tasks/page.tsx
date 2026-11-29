@@ -111,6 +111,8 @@ export default function WorkspaceTasksPage() {
 
   // null = đóng form; "new" = giao task mới; số = id task đang sửa.
   const [editing, setEditing] = useState<"new" | number | null>(null);
+  /** Quản lý / Admin: tab "Quản lý task" (danh sách, lọc, sửa) và "Giao task" (form tạo mới); thành viên chỉ có danh sách. */
+  const [tab, setTab] = useState<"manage" | "assign">("manage");
   const [form, setForm] = useState<WorkspaceTaskRequest>(EMPTY);
 
   const loadTasks = useCallback(async () => {
@@ -155,12 +157,14 @@ export default function WorkspaceTasksPage() {
   const startNew = () => {
     setForm(EMPTY);
     setEditing("new");
+    setTab("assign");
     setNotice(null);
     setError(null);
   };
   const startEdit = (t: WorkspaceTask) => {
     setForm(toRequest(t));
     setEditing(t.id);
+    setTab("manage");
     setNotice(null);
     setError(null);
   };
@@ -180,6 +184,7 @@ export default function WorkspaceTasksPage() {
         setNotice(`Đã cập nhật task “${t.title}”.`);
       }
       setEditing(null);
+      setTab("manage");
       await loadTasks();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Không lưu được task");
@@ -273,13 +278,7 @@ export default function WorkspaceTasksPage() {
       ]}
       title="Task"
       badges={ws && !active && <Tag tone="neutral">Workspace đã lưu trữ — chỉ xem</Tag>}
-      actions={
-        allowed && active && editing === null && isManagerOrAdmin ? (
-          <PillButton variant="dark" onClick={startNew}>
-            + Giao task
-          </PillButton>
-        ) : undefined
-      }
+      actions={undefined}
     >
       {!allowed ? (
         <EmptyState title="Chỉ Quản lý, Kỹ sư và Người duyệt trong workspace được vào màn này. Quản trị viên sử dụng mục Quản trị → Workspace." />
@@ -293,7 +292,31 @@ export default function WorkspaceTasksPage() {
             </div>
           )}
 
-          <div className="grid w-full grid-cols-2 gap-3 xl:grid-cols-5">
+          {isManagerOrAdmin && active && (
+            <div role="tablist" aria-label="Task của workspace" className="flex gap-1 border-b border-vehicsim-line">
+              {([["manage", "Quản lý task"], ["assign", "Giao task"]] as const).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === key}
+                  onClick={() => {
+                    if (key === tab) return;
+                    if (key === "assign") startNew();
+                    else { setEditing(null); setTab("manage"); }
+                  }}
+                  className={cx(
+                    "-mb-px border-b-2 px-4 py-2.5 text-[14px] font-bold transition-colors",
+                    tab === key ? "border-vehicsim-primary text-vehicsim-primary" : "border-transparent text-vehicsim-muted hover:text-vehicsim-ink",
+                  )}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {tab === "manage" && <div className="grid w-full grid-cols-2 gap-3 xl:grid-cols-5">
             <StatCard label="Đang mở" value={tasks ? open.length : "…"} note="chưa hoàn thành" />
             <StatCard
               label="Quá hạn"
@@ -305,7 +328,7 @@ export default function WorkspaceTasksPage() {
             <StatCard label="Chờ kiểm tra" value={tasks ? open.filter((t) => t.status === "REVIEW").length : "…"} tone="warn" />
             <StatCard label="Chưa giao ai" value={tasks ? open.filter((t) => !t.assignee).length : "…"} tone="info" />
             <StatCard label="Hoàn thành" value={tasks ? tasks.length - open.length : "…"} tone="ok" />
-          </div>
+          </div>}
 
           {editing !== null && (
             <Card className="p-5">
@@ -410,7 +433,7 @@ export default function WorkspaceTasksPage() {
                   <PillButton type="submit" variant="dark" disabled={busy || !form.title.trim()}>
                     {busy ? "Đang lưu…" : editing === "new" ? "Giao task" : "Lưu thay đổi"}
                   </PillButton>
-                  <PillButton onClick={() => setEditing(null)} disabled={busy}>
+                  <PillButton onClick={() => { setEditing(null); setTab("manage"); }} disabled={busy}>
                     Huỷ
                   </PillButton>
                 </div>
@@ -418,6 +441,7 @@ export default function WorkspaceTasksPage() {
             </Card>
           )}
 
+          {tab === "manage" && <>
           <section className="overflow-hidden rounded-xl border border-solid border-vehicsim-line bg-vehicsim-surface">
             <div className="flex flex-wrap items-center gap-2 px-5 py-4">
               <span className="mr-2 whitespace-nowrap text-[15px] font-bold text-vehicsim-ink">{tasks ? `${visible.length} task` : "…"}</span>
@@ -449,7 +473,7 @@ export default function WorkspaceTasksPage() {
             </div>
             {tasks && visible.length === 0 && (
               <EmptyState title={tasks.length ? "Không có task nào khớp bộ lọc" : "Chưa có task"}>
-                {active && !tasks.length ? (isManagerOrAdmin ? "Bấm “Giao task” để giao việc đầu tiên cho thành viên." : "Chưa có task nào được giao cho bạn.") : undefined}
+                {active && !tasks.length ? (isManagerOrAdmin ? "Mở tab “Giao task” để giao việc đầu tiên cho thành viên." : "Chưa có task nào được giao cho bạn.") : undefined}
               </EmptyState>
             )}
             {visible.length > 0 && (
@@ -573,6 +597,7 @@ export default function WorkspaceTasksPage() {
           <p className="text-[12px] text-vehicsim-faint">
             Kỹ sư và người được giao có thể chọn trạng thái và cập nhật tiến độ task của mình.
           </p>
+          </>}
 
           {statusModalTask && (
             <Modal title={`Cập nhật tiến độ task #${statusModalTask.id}`} onClose={() => setStatusModalTask(null)} busy={modalSaving}>
