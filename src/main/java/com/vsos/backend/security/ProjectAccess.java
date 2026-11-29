@@ -99,6 +99,7 @@ public class ProjectAccess {
 
     public List<Row> reviewerProjects() {
         var user = user();
-        return isWorkspaceScoped(VehicSimAccess.roleOf(user)) ? reviewerScope.projects(VehicSimAccess.userId(user)) : List.of();
+        // ADR-075: danh sách chọn project của workspace theo vai trò tài khoản, kể cả khi đang mở project cá nhân.
+        return isWorkspaceScoped(VehicSimAccess.accountRoleOf(user)) ? reviewerScope.projects(VehicSimAccess.userId(user)) : List.of();
     }
 }

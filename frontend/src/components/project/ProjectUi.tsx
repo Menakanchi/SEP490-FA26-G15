@@ -249,8 +249,9 @@ export function Term({ children, tip }: { children: React.ReactNode; tip: string
 }
 
 export function OpenProjectCard({ project, purpose }: { project: ProjectItem; purpose: string }) {
-  const { openProject, isExperiencer } = useVehicSimContext();
-  if (!isExperiencer) {
+  const { openProject } = useVehicSimContext();
+  // ADR-075: chủ project cá nhân vẫn mở được dù tài khoản đã được nâng role; chỉ project của workspace mới đi luồng khác.
+  if (project.workspace_id != null) {
     return <Card className="p-5"><p className="text-[14px] text-vehicsim-muted">Project cá nhân chỉ có thể xem thông tin tổng quan với vai trò hiện tại.</p></Card>;
   }
   // Project lưu trữ không mở được; trang đã báo "đang lưu trữ", không mời mở thêm.

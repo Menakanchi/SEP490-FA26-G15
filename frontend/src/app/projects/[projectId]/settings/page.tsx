@@ -16,7 +16,7 @@ export default function ProjectSettingsPage() {
   const { projectId } = useParams<{ projectId: string }>();
   const id = Number(projectId);
   const router = useRouter();
-  const { ctx, refresh, isExperiencer } = useVehicSimContext();
+  const { ctx, refresh } = useVehicSimContext();
   const [loaded, setLoaded] = useState<{ project: ProjectItem; vehicles: VehicleOption[] } | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -76,7 +76,7 @@ export default function ProjectSettingsPage() {
         {loaded && project && (
           <>
             <ProjectSummary project={project} />
-            {isExperiencer ? <>
+            {project.workspace_id == null ? <>
             <ProjectSettingsForm
               initial={{ name: project.name, ...splitDescription(project.description), vehicleId: project.vehicle_id }}
               vehicles={loaded.vehicles}

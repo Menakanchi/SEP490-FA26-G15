@@ -58,7 +58,7 @@ function PersonalProjectDetail() {
   const { projectId } = useParams<{ projectId: string }>();
   const id = Number(projectId);
   const router = useRouter();
-  const { openProject, isExperiencer } = useVehicSimContext();
+  const { openProject } = useVehicSimContext();
   const { project, opened, error, reload } = useProjectItem(id);
   const shared = useJourney();
   const own = useProjectJourney(opened ? null : id);
@@ -67,7 +67,10 @@ function PersonalProjectDetail() {
   const actions = useProjectActions(reload, { leaveAfterDelete: "/projects" });
 
   const active = project?.status === "ACTIVE";
-  const workable = active && isExperiencer;
+  // ADR-075: project cá nhân (không thuộc workspace) chỉ trả về cho chính chủ, kể cả khi chủ đã được nâng thành Kỹ sư / Người duyệt;
+  // chủ project vẫn làm việc như EXPERIENCER. Project của workspace mở theo quyền workspace ở luồng khác.
+  const owner = project != null && project.workspace_id == null;
+  const workable = active && owner;
   const brief = splitDescription(project?.description);
   const go = (href: string) => (opened ? router.push(href) : openProject(id, href));
 
@@ -92,7 +95,7 @@ function PersonalProjectDetail() {
                 Mở project
               </PillButton>
             )}
-            {isExperiencer && <ProjectMenu project={project} onAction={(kind) => actions.start(kind, project)} />}
+            {owner && <ProjectMenu project={project} onAction={(kind) => actions.start(kind, project)} />}
           </>
         )
       }
@@ -100,13 +103,7 @@ function PersonalProjectDetail() {
       <ErrorNote message={error ?? journeyError} />
       {actions.view}
 
-      {project && !isExperiencer && (
-        <Card className="p-5">
-          <p className="text-[14px] leading-[1.55] text-vehicsim-muted">Tài khoản đã đổi role nên project cá nhân chỉ xem được, không mở để làm việc.</p>
-        </Card>
-      )}
-
-      {project && isExperiencer && !active && (
+      {project && owner && !active && (
         <Card className="flex items-center justify-between gap-4 p-5">
           <p className="text-[14px] leading-[1.55] text-vehicsim-muted">
             Project đang lưu trữ nên không mở để làm việc được. Bỏ lưu trữ để tiếp tục hành trình.
@@ -121,7 +118,7 @@ function PersonalProjectDetail() {
         <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
           <div className="flex min-w-0 flex-col gap-4">
             <Card className="flex flex-col gap-4 p-5">
-              <CardTitle aside={isExperiencer ? <Link href={`/projects/${id}/results`} className="text-right text-[13px] font-semibold text-vehicsim-primary hover:underline">Xem kết quả</Link> : undefined}>
+              <CardTitle aside={owner ? <Link href={`/projects/${id}/results`} className="text-right text-[13px] font-semibold text-vehicsim-primary hover:underline">Xem kết quả</Link> : undefined}>
                 Kết quả bản cơ sở
               </CardTitle>
               {journey.counts.baseline_completed > 0 ? (
@@ -161,7 +158,7 @@ function PersonalProjectDetail() {
               journey={journey}
               onGo={go}
               showNextAction={workable}
-              disabled={!isExperiencer ? "Chỉ xem: tài khoản không còn là Experiencer" : active ? undefined : "Bỏ lưu trữ để mở các bước"}
+              disabled={!owner ? "Chỉ xem: project của workspace" : active ? undefined : "Bỏ lưu trữ để mở các bước"}
             />
             {workable && <NextStepCard journey={journey} opened={opened} onGo={go} />}
           </div>

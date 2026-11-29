@@ -147,8 +147,9 @@ export default function ListProjectPage() {
               <ProjectCard
                 key={p.id}
                 project={p}
-                opened={isExperiencer && ctx?.project.id === p.id}
-                readOnly={!isExperiencer}
+                opened={ctx?.project.id === p.id}
+                // ADR-075: project cá nhân luôn là của chính người xem, kể cả khi tài khoản đã được nâng role.
+                readOnly={p.workspace_id != null}
                 onContinue={(href) => go(p.id, href)}
                 onAction={(kind) => actions.start(kind, p)}
               />
