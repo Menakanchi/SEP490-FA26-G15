@@ -23,6 +23,8 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDateTime;
@@ -136,8 +138,15 @@ public class AuthService {
             user.setAuthVersion(Math.addExact(user.getAuthVersion(), 1L));
             user.setLastLoginAt(LocalDateTime.now());
             User saved = userRepository.saveAndFlush(user);
-            AuditLog.event("auth.login", "success", "user", email, "user_id", saved.getId(), "role", roleOf(saved), "ip", clientIp);
             AuthResponse response = sessionFor(saved);
+            long userId = saved.getId();
+            String role = roleOf(saved);
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override public void afterCompletion(int status) {
+                    AuditLog.event("auth.login", status == STATUS_COMMITTED ? "success" : "unconfirmed",
+                            "user", email, "user_id", userId, "role", role, "ip", clientIp);
+                }
+            });
             success = true;
             return response;
         } finally {

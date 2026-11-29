@@ -188,6 +188,7 @@ class ProjectCleanupNetworkMysqlTest {
     static final class WireProxy implements AutoCloseable {
         final ServerSocket listener = new ServerSocket(0, 50, java.net.InetAddress.getLoopbackAddress());
         final AtomicBoolean drop = new AtomicBoolean();
+        final AtomicBoolean dropRequest = new AtomicBoolean();
         volatile CountDownLatch lostCommit = new CountDownLatch(1);
         final int upstreamPort;
         WireProxy(int upstreamPort) throws IOException {
@@ -203,6 +204,7 @@ class ProjectCleanupNetworkMysqlTest {
         }
         int port() { return listener.getLocalPort(); }
         void dropNextCommitResponse() { lostCommit = new CountDownLatch(1); drop.set(true); }
+        void dropNextCommitRequest() { lostCommit = new CountDownLatch(1); dropRequest.set(true); }
         void attach(Socket client) throws IOException {
             Socket upstream = new Socket("127.0.0.1", upstreamPort);
             AtomicBoolean discardResponse = new AtomicBoolean();
@@ -221,8 +223,14 @@ class ProjectCleanupNetworkMysqlTest {
                     byte[] payload = in.readNBytes(size);
                     if (payload.length != size) return;
                     if (clientToServer && size > 1 && payload[0] == 3 &&
-                            new String(payload, 1, size - 1, StandardCharsets.UTF_8).replaceFirst("^[\\x00-\\x1f]*", "").strip().equalsIgnoreCase("commit") && drop.compareAndSet(true, false)) {
-                        discardResponse.set(true);
+                            new String(payload, 1, size - 1, StandardCharsets.UTF_8).replaceFirst("^[\\x00-\\x1f]*", "").strip().equalsIgnoreCase("commit")) {
+                        if (dropRequest.compareAndSet(true, false)) {
+                            to.setSoLinger(true, 0);
+                            to.close();
+                            lostCommit.countDown();
+                            return;
+                        }
+                        if (drop.compareAndSet(true, false)) discardResponse.set(true);
                     }
                     if (!clientToServer && discardResponse.compareAndSet(true, false)) {
                         if (size == 0 || payload[0] != 0) throw new IOException("COMMIT did not return OK");
