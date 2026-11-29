@@ -425,10 +425,11 @@ export async function getMe(): Promise<ApiUser> {
   return request<ApiUser>("/auth/me");
 }
 
-export async function updateMyProfile(fullName: string): Promise<ApiUser> {
+/** `username`: `undefined` = giữ nguyên tên tài khoản; chuỗi rỗng = bỏ (chỉ đăng nhập bằng email). */
+export async function updateMyProfile(fullName: string, username?: string): Promise<ApiUser> {
   return request<ApiUser>("/auth/me", {
     method: "PUT",
-    body: JSON.stringify({ full_name: fullName }),
+    body: JSON.stringify(username === undefined ? { full_name: fullName } : { full_name: fullName, username: username.trim() }),
   });
 }
 

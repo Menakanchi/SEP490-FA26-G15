@@ -68,6 +68,7 @@ function toUser(api: ApiUser): User {
     full_name: api.full_name,
     email: api.email,
     username: api.email,
+    account_name: api.username ?? null,
     roleCode: api.role,
     role: toRole(api.role),
     avatar_url: readAvatar(api.id),
@@ -167,8 +168,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [applySession],
   );
 
-  const updateProfile = useCallback(async (fullName: string, avatarUrl?: string) => {
-    const apiUser = await updateMyProfile(fullName.trim());
+  const updateProfile = useCallback(async (fullName: string, avatarUrl?: string, accountName?: string) => {
+    const apiUser = await updateMyProfile(fullName.trim(), accountName);
     writeAvatar(apiUser.id, avatarUrl);
     const nextUser = toUser(apiUser);
     setUser(nextUser);

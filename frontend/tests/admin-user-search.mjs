@@ -106,7 +106,7 @@ try{
   const submit=async value=>{await input.fill(value);await input.press("Enter");await ready();};
   const settle=()=>page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
   const checkFocus=async()=>assert.equal(await input.evaluate(el=>el===document.activeElement),true,"Search keeps input focus");
-  await page.goto(base+"/login");await page.getByLabel("Email",{exact:true}).fill(actor.email);await page.getByLabel("Mật khẩu",{exact:true}).fill("Fixture-browser-only-12");
+  await page.goto(base+"/login");await page.getByLabel("Email hoặc tên tài khoản",{exact:true}).fill(actor.email);await page.getByLabel("Mật khẩu",{exact:true}).fill("Fixture-browser-only-12");
   await page.getByRole("button",{name:"Đăng nhập",exact:true}).click();await ready();
 
   // Collect both original failures in one baseline run before exercising the passing flows.

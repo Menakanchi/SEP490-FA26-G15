@@ -99,7 +99,7 @@ try{
   const release=kind=>{const item=pending.find(item=>item.kind===kind);assert.ok(item);pending.splice(pending.indexOf(item),1);item.resolve();};
   const query=()=>Object.fromEntries(new URL(page.url()).searchParams);
 
-  await page.goto(base+"/login");await page.getByLabel("Email",{exact:true}).fill(actor.email);await page.getByLabel("Mật khẩu",{exact:true}).fill("Fixture-browser-only-12");
+  await page.goto(base+"/login");await page.getByLabel("Email hoặc tên tài khoản",{exact:true}).fill(actor.email);await page.getByLabel("Mật khẩu",{exact:true}).fill("Fixture-browser-only-12");
   await page.getByRole("button",{name:"Đăng nhập",exact:true}).click();await ready();
   assert.equal(readCount(),1);assert.equal(lastRead().query.page_size,"20");assert.equal(await rowButtons().count(),20);
   assert.equal(await frame.getByText("61 kết quả · Trang 1/4",{exact:true}).count(),1);

@@ -138,7 +138,7 @@ try {
   const open = () => snapshotPanel.getByRole("button", { name: "Mở module tối ưu →", exact: true });
   const ready = () => rows.first().waitFor();
   const goto = async (query = "page_size=50") => { await page.goto(base + "/analysis/failures?" + query); await ready(); };
-  const login = async () => { await page.goto(base + "/login"); await page.getByLabel("Email", { exact: true }).fill(actor.email); await page.getByLabel("Mật khẩu", { exact: true }).fill("Fixture-password-only"); await page.getByRole("button", { name: "Đăng nhập", exact: true }).click(); await page.waitForURL(u => u.pathname !== "/login"); };
+  const login = async () => { await page.goto(base + "/login"); await page.getByLabel("Email hoặc tên tài khoản", { exact: true }).fill(actor.email); await page.getByLabel("Mật khẩu", { exact: true }).fill("Fixture-password-only"); await page.getByRole("button", { name: "Đăng nhập", exact: true }).click(); await page.waitForURL(u => u.pathname !== "/login"); };
   const draftKey = (who = actor.id, project = context.project.id) => `vehicsim.analysis.selection.v1:${who}:${project}`;
   const draft = key => page.evaluate(key => JSON.parse(sessionStorage.getItem(key) || "{}"), key);
   const capture = async name => {

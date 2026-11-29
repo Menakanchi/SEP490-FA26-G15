@@ -20,14 +20,18 @@ export interface User {
   role: Role;
   /** Mã role gốc từ backend (ADMIN / MANAGER / ENGINEER / REVIEWER / EXPERIENCER). */
   roleCode?: string;
-  /** Tên hiển thị dự phòng. Tài khoản VehicSim không có username riêng nên đây chính là email. */
+  /** Tên hiển thị dự phòng (giữ là email để không đổi các chỗ đang dùng). */
   username: string;
+  /** Tên tài khoản để đăng nhập thay email (migration 031); `null` = chưa đặt. */
+  account_name?: string | null;
 }
 
 /** Hình dạng user mà backend `/auth/*` trả về. */
 export interface ApiUser {
   id: number;
   email: string;
+  /** Tên tài khoản (migration 031); `null` = chưa đặt. */
+  username?: string | null;
   full_name: string;
   role: string;
 }
@@ -53,6 +57,7 @@ export interface AuthContextType {
   registerWithCode: (payload: { email: string; code: string; full_name: string; password: string }) => Promise<User>;
   /** Đổi mật khẩu khi đang đăng nhập; backend cấp phiên mới vì phiên cũ hết hiệu lực. */
   changePassword: (oldPassword: string, newPassword: string) => Promise<void>;
-  updateProfile: (fullName: string, avatarUrl?: string) => Promise<User>;
+  /** `accountName`: `undefined` = giữ nguyên, chuỗi rỗng = bỏ tên tài khoản. */
+  updateProfile: (fullName: string, avatarUrl?: string, accountName?: string) => Promise<User>;
   logout: () => Promise<void>;
 }

@@ -63,7 +63,14 @@ public final class AuthRequests {
             @JsonProperty("full_name")
             @NotBlank(message = "Họ và tên không được để trống")
             @Size(max = 150, message = "Họ và tên tối đa 150 ký tự")
-            String fullName) {
+            String fullName,
+            /** Tên tài khoản (migration 031): {@code null} = giữ nguyên, chuỗi rỗng = bỏ tên tài khoản. */
+            @Size(max = 30, message = "Tên tài khoản tối đa 30 ký tự")
+            String username) {
+        /** Client cũ chỉ gửi họ tên. */
+        public ProfileUpdateRequest(String fullName) {
+            this(fullName, null);
+        }
     }
 
     public record MfaPasswordRequest(

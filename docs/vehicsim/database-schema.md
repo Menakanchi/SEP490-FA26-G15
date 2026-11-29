@@ -305,6 +305,7 @@ Tài khoản. Mỗi người **đúng một role** (`role_id`). Tự đăng ký 
 |---|---|---|---|---|---|
 | `id` | BIGINT UNSIGNED | ✓ |  | PK; AI | Khoá chính. |
 | `email` | VARCHAR(255) | ✓ |  | UQ | Email đăng nhập, đã chuẩn hoá (bỏ khoảng trắng, chữ thường) trước khi ghi — `users.normalize_email`. |
+| `username` | VARCHAR(30) |  |  | UQ | Tên tài khoản tuỳ chọn (migration 031): 3–30 ký tự chữ thường, số, `.`, `_`; người dùng tự đặt ở trang Hồ sơ và dùng thay email khi đăng nhập. `NULL` = chưa đặt. |
 | `password_hash` | VARCHAR(255) | ✓ |  |  | Hash mật khẩu (`salt:hash`), không bao giờ trả ra API. |
 | `role_id` | INT UNSIGNED | ✓ |  | FK → `roles` | Role duy nhất của người này. _Mỗi người đúng 1 role; tự đăng ký = EXPERIENCER_ |
 | `is_active` | BOOLEAN | ✓ | `TRUE` |  | `FALSE` = Admin vô hiệu hoá: không đăng nhập được, dữ liệu giữ nguyên. _ADMIN khóa/mở user; không xóa cứng để giữ lịch sử_ |

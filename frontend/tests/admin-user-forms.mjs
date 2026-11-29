@@ -84,7 +84,7 @@ try{
  const confirmEdit=async()=>{await dialog().getByRole("button",{name:"Lưu thay đổi",exact:true}).click();await dialog().getByRole("heading",{name:"Xác nhận thay đổi",exact:true}).waitFor();};
  const discard=async()=>{await dialog().getByRole("button",{name:"Hủy",exact:true}).click();await dialog().getByRole("button",{name:"Bỏ thay đổi",exact:true}).click();await dialog().waitFor({state:"hidden"});};
 
- await page.goto(base+"/login");await page.getByLabel("Email",{exact:true}).fill(actor.email);await page.getByLabel("Mật khẩu",{exact:true}).fill("Fixture-browser-only-12");await page.getByRole("button",{name:"Đăng nhập",exact:true}).click();await ready();
+ await page.goto(base+"/login");await page.getByLabel("Email hoặc tên tài khoản",{exact:true}).fill(actor.email);await page.getByLabel("Mật khẩu",{exact:true}).fill("Fixture-browser-only-12");await page.getByRole("button",{name:"Đăng nhập",exact:true}).click();await ready();
  for(const action of ["Hủy","Đóng biểu mẫu","Escape"]){
   await add();assert.equal(await dialog().getByRole("alert").count(),0,"Pristine form has no validation errors");
   if(action==="Hủy"){await page.mouse.click(5,5);assert.equal(await dialog().isVisible(),true,"Backdrop does not discard a form through an unsupported close path");}

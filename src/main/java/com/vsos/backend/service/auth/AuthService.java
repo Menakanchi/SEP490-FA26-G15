@@ -104,7 +104,9 @@ public class AuthService {
             AuditLog.event("auth.login", "blocked", "reason", "rate_limited_ip", "ip", clientIp);
             throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, RATE_LIMITED);
         }
-        String email = normalize(request.getEmail());
+        // Ô đăng nhập nhận email hoặc tên tài khoản (migration 031). Tên tài khoản quy về email trước khi giữ lượt, để giới hạn theo
+        // tài khoản không né được bằng cách xen kẽ hai cách nhập; tên không tồn tại vẫn đi tiếp nhánh "sai thông tin" như email lạ.
+        String email = loginEmail(request.getEmail());
         // Reserve before checking the password, so concurrent requests cannot all pass the limit.
         String attempt = otpService.reserveLogin(email, props.loginAttemptsPerAccount());
         if (attempt == null) {
@@ -296,12 +298,49 @@ public class AuthService {
     /** {@code PUT /auth/me}: đổi họ tên (frontend gửi một chuỗi {@code full_name}). */
     @Transactional
     public UserDto updateProfile(String email, String fullName) {
+        return updateProfile(email, fullName, null);
+    }
+
+    /** Định dạng tên tài khoản: 3–30 ký tự chữ thường, số, dấu chấm, gạch dưới; bắt đầu và kết thúc bằng chữ hoặc số. */
+    static final java.util.regex.Pattern USERNAME = java.util.regex.Pattern.compile("^[a-z0-9](?:[a-z0-9._]{1,28})[a-z0-9]$");
+
+    /**
+     * {@code PUT /auth/me}: đổi họ tên và (tuỳ chọn) tên tài khoản. {@code username == null}: giữ nguyên; chuỗi rỗng: bỏ tên tài khoản
+     * (chỉ đăng nhập bằng email); còn lại phải đúng {@link #USERNAME} và chưa ai dùng.
+     */
+    @Transactional
+    public UserDto updateProfile(String email, String fullName, String username) {
         User user = requireUser(email);
         String[] names = splitFullName(fullName);
         user.setLastName(names[0]);
         user.setMiddleName(names[1]);
         user.setFirstName(names[2]);
+        if (username != null) {
+            String clean = username.trim().toLowerCase(java.util.Locale.ROOT);
+            if (clean.isEmpty()) {
+                user.setUsername(null);
+            } else {
+                if (!USERNAME.matcher(clean).matches() || clean.contains("..")) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                            "Tên tài khoản gồm 3–30 ký tự: chữ thường, số, dấu chấm hoặc gạch dưới; bắt đầu và kết thúc bằng chữ hoặc số");
+                }
+                if (userRepository.existsByUsernameAndIdNot(clean, user.getId())) {
+                    throw new ResponseStatusException(HttpStatus.CONFLICT, "Tên tài khoản đã có người dùng");
+                }
+                if (!clean.equals(user.getUsername())) {
+                    AuditLog.event("auth.username_change", "success", "user_id", user.getId());
+                }
+                user.setUsername(clean);
+            }
+        }
         return UserDto.fromEntity(userRepository.save(user));
+    }
+
+    /** Email dùng để đăng nhập: chuỗi có {@code @} là email; còn lại tra theo tên tài khoản, không thấy thì giữ nguyên (sẽ thành sai thông tin). */
+    String loginEmail(String identifier) {
+        String clean = normalize(identifier);
+        if (clean.contains("@")) return clean;
+        return userRepository.findByUsername(clean).map(User::getEmail).orElse(clean);
     }
 
     /**
