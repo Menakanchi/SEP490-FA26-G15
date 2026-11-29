@@ -43,6 +43,53 @@ html {
   scroll-behavior: smooth;
 }
 
+/* Chế độ tối (menu tài khoản → Giao diện): cùng tên biến, chỉ đổi giá trị nên mọi class bg-vehicsim-* / text-vehicsim-* tự theo. */
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --color-vehicsim-bg: #12161b;
+  --color-vehicsim-surface: #1a2027;
+  --color-vehicsim-ink: #e4e9e5;
+  --color-vehicsim-primary: #3f7a5e;
+  --color-vehicsim-primary-hover: #4d8c6d;
+  --color-vehicsim-primary-bg: #1f3329;
+  --color-vehicsim-muted: #a9b2ab;
+  --color-vehicsim-faint: #8d968f;
+  --color-vehicsim-line: #2c343c;
+  --color-vehicsim-line-strong: #3f4952;
+  --color-vehicsim-check: #4a5560;
+  --color-vehicsim-soft: #222930;
+  --color-vehicsim-row: #1d2329;
+  --color-vehicsim-avatar: #1f3329;
+  --color-vehicsim-perception: #a78bfa;
+  --color-vehicsim-perception-bg: #2a2140;
+  --color-vehicsim-decision: #8db4e8;
+  --color-vehicsim-decision-bg: #1c2a3d;
+  --color-vehicsim-control: #fb923c;
+  --color-vehicsim-control-bg: #3a2414;
+  --color-vehicsim-dynamics: #2dd4bf;
+  --color-vehicsim-dynamics-bg: #12302d;
+  --color-vehicsim-danger: #f08a7e;
+  --color-vehicsim-danger-bg: #3a1f1d;
+  --color-vehicsim-warn: #f5b04a;
+  --color-vehicsim-warn-bg: #3a2c14;
+  --color-vehicsim-ok: #6cc59a;
+  --color-vehicsim-ok-bg: #173326;
+  --color-vehicsim-fail-card: #2a1d1d;
+  --color-vehicsim-road: #2a3038;
+  --color-vehicsim-lane: #3a414b;
+  --color-vehicsim-zebra: #333a43;
+  --shadow-vehicsim-card: 0 8px 24px rgb(0 0 0 / .45);
+}
+
+/* Chế độ tối: một số màn còn dùng màu Tailwind cứng (chữ slate đậm, nền trắng) thay vì biến vehicsim; quy về bộ màu tối để vẫn đọc được.
+   Thanh trên cùng và sidebar vốn nền tối, dùng slate-200…400 nên không bị ảnh hưởng. */
+html[data-theme="dark"] :is(.text-slate-950, .text-slate-900, .text-slate-800, .text-gray-900, .text-gray-800, .text-black) { color: var(--color-vehicsim-ink); }
+html[data-theme="dark"] :is(.text-slate-700, .text-slate-600, .text-gray-700, .text-gray-600) { color: var(--color-vehicsim-muted); }
+html[data-theme="dark"] main :is(.text-slate-500, .text-gray-500) { color: var(--color-vehicsim-faint); }
+html[data-theme="dark"] :is(.bg-white, .bg-slate-50, .bg-gray-50) { background-color: var(--color-vehicsim-surface); }
+html[data-theme="dark"] :is(.bg-slate-100, .bg-gray-100) { background-color: var(--color-vehicsim-soft); }
+html[data-theme="dark"] :is(.border-slate-200, .border-slate-100, .border-gray-200, .border-gray-100) { border-color: var(--color-vehicsim-line); }
+
 :is(a, button, input, select, textarea, summary):focus-visible {
   outline: 2px solid var(--color-vehicsim-primary);
   outline-offset: 2px;

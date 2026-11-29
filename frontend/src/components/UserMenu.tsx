@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { LogOut, UserRound } from "lucide-react";
+import { Languages, LogOut, Moon, Sun, UserRound } from "lucide-react";
+import { usePreferences, useT, type Lang, type Theme } from "@/components/Preferences";
 import { useAuth } from "@/context/AuthContext";
 import { initials, ROLE_LABELS } from "@/components/VehicSimUi";
 
@@ -12,12 +13,14 @@ export function UserMenu() {
   const router = useRouter();
   const { user, role, logout } = useAuth();
   const [open, setOpen] = useState(false);
+  const { lang, theme, setLang, setTheme } = usePreferences();
+  const t = useT();
   const [loggingOut, setLoggingOut] = useState(false);
   const [error, setError] = useState("");
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const name = user?.full_name || user?.name || user?.email || "Tài khoản";
-  const roleLabel = ROLE_LABELS[role ?? ""] ?? "";
+  const roleLabel = t(ROLE_LABELS[role ?? ""] ?? "");
 
   useEffect(() => {
     if (!open) return;
@@ -39,7 +42,7 @@ export function UserMenu() {
       await logout();
       router.push("/login");
     } catch {
-      setError("Không thể đăng xuất. Hãy kiểm tra kết nối và thử lại.");
+      setError(t("Không thể đăng xuất. Hãy kiểm tra kết nối và thử lại."));
     } finally {
       setLoggingOut(false);
     }
@@ -50,7 +53,7 @@ export function UserMenu() {
       <button
         ref={button}
         type="button"
-        aria-label="Tài khoản"
+        aria-label={t("Tài khoản")}
         aria-haspopup="menu"
         aria-expanded={open}
         title={roleLabel ? `${name} · ${roleLabel}` : name}
@@ -65,7 +68,7 @@ export function UserMenu() {
         )}
       </button>
       {open && (
-        <div role="menu" aria-label="Tài khoản" className="absolute right-0 top-full z-50 mt-2 w-64 overflow-hidden rounded-xl border border-vehicsim-line bg-vehicsim-surface text-vehicsim-ink shadow-xl">
+        <div role="menu" aria-label={t("Tài khoản")} className="absolute right-0 top-full z-50 mt-2 w-72 overflow-hidden rounded-xl border border-vehicsim-line bg-vehicsim-surface text-vehicsim-ink shadow-xl">
           <div className="border-b border-vehicsim-line px-4 py-3">
             <p className="truncate text-[14px] font-bold">{name}</p>
             {user?.email && <p className="truncate text-[12px] text-vehicsim-muted">{user.email}</p>}
@@ -75,12 +78,26 @@ export function UserMenu() {
             <Link
               href="/profile"
               role="menuitem"
-              aria-label="Hồ sơ cá nhân"
+              aria-label={t("Hồ sơ cá nhân")}
               onClick={() => setOpen(false)}
               className="flex min-h-10 items-center gap-2.5 rounded-lg px-3 text-[14px] font-semibold hover:bg-vehicsim-soft"
             >
-              <UserRound aria-hidden className="size-4" />Hồ sơ cá nhân
+              <UserRound aria-hidden className="size-4" />{t("Hồ sơ cá nhân")}
             </Link>
+            <PreferenceRow
+              icon={<Languages aria-hidden className="size-4" />}
+              label={t("Ngôn ngữ")}
+              value={lang}
+              options={[["vi", "Tiếng Việt"], ["en", "English"]] as [Lang, string][]}
+              onChange={setLang}
+            />
+            <PreferenceRow
+              icon={theme === "dark" ? <Moon aria-hidden className="size-4" /> : <Sun aria-hidden className="size-4" />}
+              label={t("Giao diện")}
+              value={theme}
+              options={[["light", t("Sáng")], ["dark", t("Tối")]] as [Theme, string][]}
+              onChange={setTheme}
+            />
             <button
               type="button"
               role="menuitem"
@@ -88,12 +105,39 @@ export function UserMenu() {
               onClick={() => void signOut()}
               className="flex min-h-10 w-full items-center gap-2.5 rounded-lg px-3 text-left text-[14px] font-semibold text-vehicsim-danger hover:bg-vehicsim-danger-bg disabled:opacity-50"
             >
-              <LogOut aria-hidden className="size-4" />{loggingOut ? "Đang đăng xuất…" : "Đăng xuất"}
+              <LogOut aria-hidden className="size-4" />{loggingOut ? t("Đang đăng xuất…") : t("Đăng xuất")}
             </button>
             {error && <p role="alert" className="px-3 py-1 text-[12px] text-vehicsim-danger">{error}</p>}
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+/** Một dòng trong menu: nhãn bên trái, nhóm nút chọn bên phải (đang chọn thì tô màu). */
+function PreferenceRow<T extends string>({ icon, label, value, options, onChange }: {
+  icon: React.ReactNode; label: string; value: T; options: [T, string][]; onChange: (value: T) => void;
+}) {
+  return (
+    <div role="group" aria-label={label} className="flex min-h-10 items-center justify-between gap-2 rounded-lg px-3 text-[14px] font-semibold">
+      <span className="flex items-center gap-2.5">{icon}{label}</span>
+      <span className="flex rounded-lg border border-vehicsim-line p-0.5">
+        {options.map(([key, text]) => (
+          <button
+            key={key}
+            type="button"
+            role="menuitemradio"
+            aria-checked={value === key}
+            onClick={() => onChange(key)}
+            className={value === key
+              ? "whitespace-nowrap rounded-md bg-vehicsim-primary px-2 py-0.5 text-[12px] font-bold text-white"
+              : "whitespace-nowrap rounded-md px-2 py-0.5 text-[12px] font-semibold text-vehicsim-muted hover:bg-vehicsim-soft"}
+          >
+            {text}
+          </button>
+        ))}
+      </span>
     </div>
   );
 }

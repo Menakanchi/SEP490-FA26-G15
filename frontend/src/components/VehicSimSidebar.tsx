@@ -12,6 +12,7 @@ import { JOURNEY_STEPS, isVerifyEvidence, stepSummary, statusOf } from "@/compon
 import { useJourney } from "@/components/project/ProjectJourneyContext";
 import { ProjectSwitcher } from "@/components/project/ProjectShell";
 import { PROJECT_CONTEXT_CLASS, ProjectAvatar, ProjectIdentity, StepStatusIcon } from "@/components/project/ProjectUi";
+import { useT } from "@/components/Preferences";
 import { useSidebarCompact } from "@/components/SidebarCollapse";
 import { teamJourneyLinks } from "@/components/vehicsimFlow";
 import { vehicsimApi } from "@/services/vehicsim";
@@ -244,7 +245,20 @@ function NavGroups({ groups, sections }: NavGroupsProps) {
   const [expandedKeys, setExpandedKeys] = useState<Record<string, boolean>>({});
   const { compact } = useSidebarCompact();
 
-  const navSections: NavSection[] = sections ?? (groups ? [{ id: "default", groups }] : []);
+  const t = useT();
+  // Dịch nhãn khi người dùng chọn English; khớp đường dẫn vẫn theo href nên không ảnh hưởng mục đang chọn.
+  const translate = (g: Group): Group => ({
+    ...g,
+    label: t(g.label),
+    note: g.note && t(g.note),
+    hint: g.hint && t(g.hint),
+    children: g.children?.map((c) => ({ ...c, label: t(c.label), note: c.note && t(c.note) })),
+  });
+  const navSections: NavSection[] = (sections ?? (groups ? [{ id: "default", groups }] : [])).map((s) => ({
+    ...s,
+    title: s.title && t(s.title),
+    groups: s.groups.map(translate),
+  }));
   const allGroups = navSections.flatMap((s) => s.groups);
 
   // Tìm child có điểm khớp cao nhất trong tất cả các nhóm
@@ -660,7 +674,8 @@ export function VehicSimSidebar() {
   const { user } = useAuth();
   const { ctx } = useVehicSimContext();
   const { compact, collapsed, toggle } = useSidebarCompact();
-  const toggleLabel = collapsed ? "Mở rộng thanh bên" : "Thu gọn thanh bên";
+  const t = useT();
+  const toggleLabel = t(collapsed ? "Mở rộng thanh bên" : "Thu gọn thanh bên");
 
   return (
     <aside className={cx("flex flex-col gap-4 py-4 lg:sticky lg:top-0 lg:max-h-dvh lg:overflow-y-auto", compact ? "items-center px-2" : "px-3.5")}>
@@ -677,7 +692,7 @@ export function VehicSimSidebar() {
         )}
       >
         {collapsed ? <PanelLeftOpen aria-hidden className="size-5" /> : <PanelLeftClose aria-hidden className="size-4" />}
-        {!compact && "Thu gọn"}
+        {!compact && t("Thu gọn")}
       </button>
       {compact ? (
         <>
@@ -705,15 +720,15 @@ export function VehicSimSidebar() {
       <div className={cx("border-t border-slate-800 pt-2.5", compact && "w-full")}>
         <Link
           href="/huong-dan"
-          aria-label="Hướng dẫn sử dụng"
-          title="Hướng dẫn sử dụng"
+          aria-label={t("Hướng dẫn sử dụng")}
+          title={t("Hướng dẫn sử dụng")}
           className={cx(
             "flex min-h-[44px] w-full items-center gap-2.5 rounded-xl text-[14px] font-bold text-slate-300 transition-colors hover:bg-white/10 hover:text-white",
             compact ? "justify-center" : "px-3",
           )}
         >
           <BookOpen aria-hidden className="size-4.5 shrink-0" />
-          {!compact && "Hướng dẫn sử dụng"}
+          {!compact && t("Hướng dẫn sử dụng")}
         </Link>
       </div>
     </aside>

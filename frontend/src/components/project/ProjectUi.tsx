@@ -1,5 +1,6 @@
 "use client";
 
+import { useT } from "@/components/Preferences";
 import React, { useCallback, useEffect, useId, useRef, useState, type RefObject } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -40,12 +41,13 @@ export function ProjectIdentity({ project, label, fallback }: {
   label: string;
   fallback: string;
 }) {
+  const t = useT();
   return (
     <>
       {project && <ProjectAvatar name={project.name} />}
       <span className="flex min-w-0 flex-1 flex-col">
-        <span className="text-[11.5px] font-extrabold tracking-wider text-emerald-400 uppercase">{label}</span>
-        <span className="line-clamp-2 break-words text-[14.5px] font-black text-white" title={project?.name}>{project?.name ?? fallback}</span>
+        <span className="text-[11.5px] font-extrabold tracking-wider text-emerald-400 uppercase">{t(label)}</span>
+        <span className="line-clamp-2 break-words text-[14.5px] font-black text-white" title={project?.name}>{project?.name ?? t(fallback)}</span>
       </span>
     </>
   );

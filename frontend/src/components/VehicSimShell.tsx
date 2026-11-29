@@ -11,6 +11,7 @@ import { NotificationBell } from "@/components/NotificationBell";
 import { WorkspaceChatButton } from "@/components/workspace/WorkspaceChatButton";
 import { VehicSimSidebar } from "@/components/VehicSimSidebar";
 import { UserMenu } from "@/components/UserMenu";
+import { useT } from "@/components/Preferences";
 import { ProjectGate } from "@/components/project/ProjectShell";
 import { ProjectJourneyProvider } from "@/components/project/ProjectJourneyContext";
 import { jakarta } from "@/components/vehicsimFonts";
@@ -54,6 +55,7 @@ export function VehicSimShell({ children }: { children: React.ReactNode }) {
 
 function WorkspaceFrame({ children }: { children: React.ReactNode }) {
   const { user } = useAuth();
+  const t = useT();
   const pathname = usePathname();
   const [openMenuPath, setOpenMenuPath] = useState<string | null>(null);
   const menuButton = useRef<HTMLButtonElement>(null);
@@ -86,7 +88,7 @@ function WorkspaceFrame({ children }: { children: React.ReactNode }) {
           <span className={`text-[18px] font-black tracking-tight text-white ${collapsed ? "lg:sr-only" : ""}`}>VehicSim</span>
         </Link>
         <div className="ml-auto flex items-center gap-1 sm:gap-2">
-          <Link href="/huong-dan" aria-label="Hướng dẫn sử dụng" title="Hướng dẫn sử dụng"
+          <Link href="/huong-dan" aria-label={t("Hướng dẫn sử dụng")} title={t("Hướng dẫn sử dụng")}
             className="grid size-10 place-items-center rounded-lg border border-slate-700 bg-slate-900 text-slate-200 transition-colors hover:bg-slate-800">
             <CircleHelp aria-hidden className="size-[18px]" />
           </Link>
