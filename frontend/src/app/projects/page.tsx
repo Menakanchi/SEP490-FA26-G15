@@ -67,6 +67,7 @@ export default function ListProjectPage() {
   return (
     <VehicSimPage
       crumbs={[{ label: "Project của tôi" }]}
+      showContext={false}
       hideMissingProjectError
       actions={
         (isExperiencer || engineer) && (
