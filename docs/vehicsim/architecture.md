@@ -318,7 +318,8 @@ không được đưa lại vào API hiện tại. CPLA/TURNING/CUT_IN chưa tri
 - Nhật ký thao tác (`AuditLog`, logger `audit`): `auth.login`, `auth.register`, `auth.password_reset`, `auth.password_change`,
   `regression.decide`, mỗi sự kiện một dòng `event=… outcome=… user=… ip=…`; không bao giờ có mật khẩu, mã OTP hay token.
   `data.export` ghi metadata của một số đường xuất/tải: user ID, loại, ID yêu cầu, mã HTTP và project do server xác định khi có;
-  không ghi nội dung, query hay URL ký số. Đây là kết quả request, không chứng minh client đã nhận đủ byte; chưa có cảnh báo DLP tự động.
+  không ghi nội dung, query hay URL ký số. Đây là kết quả request, không chứng minh client đã nhận đủ byte. Tín hiệu
+  `data.export_alert` tùy chọn mặc định tắt, chỉ để xem xét chứ không chặn hay kết luận rò rỉ; xem [kế hoạch DLP](../exec-plans/active/2026-11-29-bao-ve-ro-ri-du-lieu.md).
 - Mật khẩu 8–72 ký tự và tối đa 72 byte (BCrypt chỉ dùng 72 byte đầu).
 - CORS chỉ cho các origin trong `CORS_ORIGINS` (không `*`); Swagger UI / OpenAPI bị chặn ở production; frontend gửi header
   bảo mật (CSP `frame-ancestors 'none'`, `X-Frame-Options`, …) và tự đăng xuất khi backend trả 401 giữa phiên.
