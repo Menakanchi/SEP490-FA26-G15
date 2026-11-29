@@ -6,7 +6,7 @@ import Link from "next/link";
 import { Loader2, Search } from "lucide-react";
 import { VehicSimPage } from "@/components/VehicSimPage";
 import { useVehicSimContext } from "@/components/VehicSimContext";
-import { EmptyState, ErrorNote, Pagination, PillButton, cx } from "@/components/VehicSimUi";
+import { EmptyState, ErrorNote, Pagination, PillButton, Tag, cx } from "@/components/VehicSimUi";
 import { ProjectCard } from "@/components/project/ProjectHome";
 import { Welcome } from "@/components/project/ProjectShell";
 import { useProjectActions } from "@/components/project/ProjectUi";
@@ -67,6 +67,7 @@ export default function ListProjectPage() {
   return (
     <VehicSimPage
       crumbs={[{ label: "Project của tôi" }]}
+      showContext={false}
       hideMissingProjectError
       actions={
         (isExperiencer || engineer) && (
@@ -126,7 +127,7 @@ export default function ListProjectPage() {
             {list.items.map((p) => engineer && p.workspace_id != null ? (
               <div key={p.id} className="flex flex-col gap-3 rounded-xl border border-vehicsim-line bg-vehicsim-surface p-5">
                 <strong>{p.name}</strong>
-                <span className="text-sm text-vehicsim-muted">{p.vehicle_name ?? "Chưa chọn xe"} · {p.status === "ACTIVE" ? "Đang hoạt động" : "Lưu trữ"}</span>
+                <span className="flex flex-wrap items-center gap-2 text-sm text-vehicsim-muted">{p.vehicle_name ?? "Chưa chọn xe"}<Tag withIcon tone={p.status === "ACTIVE" ? "ok" : "neutral"}>{p.status === "ACTIVE" ? "Đang hoạt động" : "Lưu trữ"}</Tag></span>
                 <div className="flex flex-wrap gap-2"><PillButton onClick={() => go(p.id, "/")}>Mở project</PillButton>{p.workspace_status === "ACTIVE" && String(p.created_by_user_id) === user?.id && <Link className="analysis-button" href={`/projects/${p.id}/settings`}>Quản lý project</Link>}</div>
               </div>
             ) : (

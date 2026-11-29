@@ -259,8 +259,8 @@ export default function ScenarioFamiliesPage() {
           {(focused.runs.PENDING ?? 0) + (focused.runs.RUNNING ?? 0) > 0
             ? "các lượt chạy cơ sở đang chạy — số liệu tự cập nhật bên dưới."
             : (focused.runs.COMPLETED ?? 0) > 0
-              ? "đã có kết quả chạy cơ sở — bấm “Chạy baseline” hoặc “Phân tích”."
-              : "chưa chạy cơ sở — bấm “Chạy baseline” để thực thi thử nghiệm."}
+              ? "đã có kết quả chạy cơ sở — bấm “Chạy CARLA” hoặc “Phân tích”."
+              : "chưa chạy cơ sở — bấm “Chạy CARLA” để thực thi thử nghiệm."}
         </p>
       )}
       {!isNew && focusId && items && !focused && (
@@ -481,7 +481,7 @@ export default function ScenarioFamiliesPage() {
                   <div className="grid w-[215px] shrink-0 grid-cols-2 gap-1.5">
                     {canWrite && <Link
                       href={`/scenarios/run?scenario_id=${f.id}`}
-                      title="Chuyển sang màn Chạy baseline với họ kịch bản này"
+                      title="Chuyển sang màn Chạy CARLA với họ kịch bản này"
                       className="inline-flex h-7 w-full items-center justify-center gap-1 rounded-md bg-vehicsim-primary px-1.5 text-[11.5px] font-bold text-white hover:bg-vehicsim-primary-hover transition shadow-xs"
                     >
                       <Play className="size-2.5 fill-current shrink-0" />
@@ -746,7 +746,7 @@ function ActiveRuns({
 /** Tách lượt đang chạy khỏi lượt đang chờ (PENDING/QUEUED, PAUSED), mỗi loại một dòng để cột hẹp không cắt chữ. */
 /** Đã có biến thể chạy xong với bản cơ sở hiện hành (mọi bộ mô phỏng) chưa; backend chỉ đếm lượt baseline AEB bật của xe đang dùng. */
 function baselineRan(f: FamilyItem): boolean {
-  return Object.values(f.baseline_progress ?? {}).some((p) => p.completed_variants > 0);
+  return Object.values(f.baseline_progress ?? {}).some((p) => (p.completed_any_variants ?? p.completed_variants) > 0);
 }
 
 function waitingRunsLines(runs: Record<string, number>): string[] {

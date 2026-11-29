@@ -69,27 +69,40 @@ public class ScenarioViewService {
         return runStats;
     }
 
-    /** Tiến độ baseline của bộ biến thể, xe và bản AEB hiện hành, tách theo danh tính bộ mô phỏng. */
+    /**
+     * Tiến độ baseline của bộ biến thể, xe và bản AEB hiện hành, tách theo danh tính bộ mô phỏng.
+     * {@code completed_variants} / {@code failed_runs} chỉ xét lượt mới nhất của mỗi biến thể và chế độ AEB (cùng quy tắc với
+     * hành trình project ở sidebar, {@code ProjectService#count}), nên khi chạy lại toàn bộ, tiến độ quay về 0 rồi tăng dần thay vì
+     * cộng kết quả cũ. {@code completed_any_variants}: số biến thể từng có lượt AEB bật hoàn thành — dùng để biết đã có kết quả để phân tích.
+     */
     private Map<String, Object> baselineProgressOf(long scenarioId, long baseVersionId, Row baseline, Row project) {
         Map<String, Object> progress = new LinkedHashMap<>();
         Long vehicleId = project.getLong("carla_vehicle_model_id");
         if (baseline == null || vehicleId == null) return progress;
         for (Row r : db.list("""
                 SELECT r.simulator_version,
-                       COUNT(DISTINCT CASE WHEN r.status = 'COMPLETED' AND r.aeb_mode = 'ON' THEN r.scenario_version_id END) AS completed_variants,
-                       SUM(CASE WHEN r.status IN ('PENDING', 'RUNNING') THEN 1 ELSE 0 END) AS active_runs,
-                       SUM(CASE WHEN r.status = 'FAILED' THEN 1 ELSE 0 END) AS failed_runs
+                       COUNT(DISTINCT CASE WHEN r.status = 'COMPLETED' AND r.aeb_mode = 'ON' THEN r.scenario_version_id END) AS completed_any_variants,
+                       SUM(CASE WHEN r.status = 'COMPLETED' AND r.aeb_mode = 'ON' AND r.id = (%1$s) THEN 1 ELSE 0 END) AS completed_variants,
+                       SUM(CASE WHEN r.status IN ('PENDING', 'RUNNING', 'PAUSED') THEN 1 ELSE 0 END) AS active_runs,
+                       SUM(CASE WHEN r.status IN ('FAILED', 'STOPPED') AND r.id = (%1$s) THEN 1 ELSE 0 END) AS failed_runs
                   FROM simulation_runs r JOIN scenario_versions v ON v.id = r.scenario_version_id
                  WHERE r.scenario_id = ? AND v.parent_version_id = ? AND r.purpose = 'BASELINE'
                    AND r.aeb_version_id = ? AND r.carla_vehicle_model_id = ?
                    AND r.regression_test_id IS NULL AND r.optimization_trial_id IS NULL
                  GROUP BY r.simulator_version
-                """, scenarioId, baseVersionId, baseline.lng("id"), vehicleId)) {
+                """.formatted(LATEST_BASELINE_RUN), scenarioId, baseVersionId, baseline.lng("id"), vehicleId)) {
             progress.put(r.str("simulator_version"), Json.obj("completed_variants", r.lng("completed_variants"),
+                    "completed_any_variants", r.lng("completed_any_variants"),
                     "active_runs", r.lng("active_runs"), "failed_runs", r.lng("failed_runs")));
         }
         return progress;
     }
+
+    /** Lượt baseline mới nhất cùng biến thể, chế độ AEB, bản AEB, xe và bộ mô phỏng với lượt {@code r} đang xét. */
+    private static final String LATEST_BASELINE_RUN = "SELECT MAX(x.id) FROM simulation_runs x WHERE x.scenario_version_id = r.scenario_version_id"
+            + " AND x.purpose = 'BASELINE' AND x.aeb_mode = r.aeb_mode AND x.aeb_version_id = r.aeb_version_id"
+            + " AND x.carla_vehicle_model_id = r.carla_vehicle_model_id AND x.simulator_version = r.simulator_version"
+            + " AND x.regression_test_id IS NULL AND x.optimization_trial_id IS NULL";
 
     /** Lịch sử bản của một họ (task 4): v1, v2… với không gian tham số, số biến thể và lượt chạy của từng bản; bản cuối là hiện hành. */
     public List<Map<String, Object>> familyVersions(long scenarioId) {

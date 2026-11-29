@@ -123,13 +123,15 @@ export default function ScenarioRunPage() {
     router.replace(`/scenarios/run?${params.toString()}`);
   };
 
+  // Tiến độ theo lượt mới nhất của mỗi biến thể (khớp sidebar); hasResults: đã từng có kết quả để phân tích, kể cả khi đang chạy lại.
   const completed = progress?.completed_variants ?? 0;
+  const hasResults = (progress?.completed_any_variants ?? completed) > 0;
   const failed = progress?.failed_runs ?? 0;
 
   return (
     <VehicSimPage
       step={2}
-      crumbs={[{ label: "Mô phỏng", href: "/scenarios/run" }, { label: "Chạy baseline" }]}
+      crumbs={[{ label: "Mô phỏng", href: "/scenarios/run" }, { label: "Chạy CARLA" }]}
       actions={
         <PillButton href="/scenarios" variant="light">
           <ArrowLeft aria-hidden className="size-4" /> Danh sách kịch bản
@@ -254,7 +256,7 @@ export default function ScenarioRunPage() {
                   ? "Chưa tải được tiến độ cho cấu hình hiện tại."
                   : pending > 0
                   ? "Hệ thống đang thực thi mô phỏng trong hàng đợi nền..."
-                  : completed > 0
+                  : hasResults
                   ? "Đã có kết quả baseline. Bạn có thể xem phân tích hoặc chạy lại nếu cần."
                   : "Chưa có lượt chạy nào. Bấm nút bên dưới để bắt đầu."}
               </p>
@@ -293,7 +295,7 @@ export default function ScenarioRunPage() {
           {pending > 0 && canOperate && <p className="text-[13px] text-vehicsim-muted">Hủy sẽ dừng các lượt độc lập đang chờ hoặc chạy của họ trong cùng loại mô phỏng, kể cả các cấu hình cũ.</p>}
 
           <div className="flex flex-col gap-3 border-t border-solid border-vehicsim-line pt-4">
-            {completed > 0 && (
+            {hasResults && (
               <PillButton href={`/analysis/failures?scenario_id=${selectedFamily.id}`} variant="dark" className="w-full">
                 Xem phân tích kết quả <ArrowRight aria-hidden className="size-4 shrink-0" />
               </PillButton>
@@ -316,7 +318,7 @@ export default function ScenarioRunPage() {
                 className={cx("flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-[13px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vehicsim-primary disabled:cursor-not-allowed disabled:opacity-50", completed > 0 ? "border border-vehicsim-line-strong text-vehicsim-ink hover:bg-vehicsim-soft" : "bg-vehicsim-primary text-white hover:bg-vehicsim-primary-hover")}
               >
                 <Play className="size-4 fill-current shrink-0" />
-                {busy ? "Đang khởi chạy..." : completed > 0 ? "Chạy lại toàn bộ baseline" : "Khởi chạy baseline"}
+                {busy ? "Đang khởi chạy..." : hasResults ? "Chạy lại toàn bộ baseline" : "Khởi chạy baseline"}
               </button>
             )}
 

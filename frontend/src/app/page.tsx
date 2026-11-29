@@ -250,7 +250,7 @@ function buildSteps(
         : baselineDone
           ? `Bản cơ sở AEB ${baselineLabel ?? ""} đã chạy xong`
           : "Chưa chạy cơ sở",
-      actions: [{ label: queued ? "Xem tiến độ baseline" : "Chạy baseline", href: s3.href, primary: true }],
+      actions: [{ label: queued ? "Xem tiến độ CARLA" : "Chạy CARLA", href: s3.href, primary: true }],
     },
     {
       step: s4,

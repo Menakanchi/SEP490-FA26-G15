@@ -505,7 +505,7 @@ export default function WorkspaceTasksPage() {
                           ))}
                         </select>
                       ) : (
-                        <Tag tone={STATUS[t.status].tone}>{STATUS[t.status].label}</Tag>
+                        <Tag withIcon tone={STATUS[t.status].tone}>{STATUS[t.status].label}</Tag>
                       )}
                     </span>
                     <span className="flex w-[125px] shrink-0 items-center gap-2 pr-3">

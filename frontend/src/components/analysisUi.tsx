@@ -6,6 +6,7 @@ import { useVehicSimContext } from "@/components/VehicSimContext";
 import { VehicSimPage } from "@/components/VehicSimPage";
 import { ApiError } from "@/services/api";
 import { vi } from "@/components/vehicsimI18n";
+import { ToneIcon } from "@/components/VehicSimUi";
 import type { AnalysisRun } from "@/types/vehicsim";
 
 export { analysisRunId } from "./analysis/analysisRouteTitles";
@@ -47,11 +48,12 @@ export function analysisError(error: unknown) {
   return vi(error instanceof Error ? error.message : "Không tải được dữ liệu. Kiểm tra kết nối và thử lại.");
 }
 export function AnalysisBadge({ value }: { value: string }) {
-  const tone = value === "SAFE" || value === "COMPLETED" ? "bg-vehicsim-ok-bg text-vehicsim-ok"
-    : ["COLLISION", "ERROR", "FAILED"].includes(value) ? "bg-vehicsim-danger-bg text-vehicsim-danger"
-    : ["FALSE_BRAKING", "NEAR_MISS", "MISSED_BRAKING", "TIMEOUT", "INCOMPLETE"].includes(value) ? "bg-vehicsim-warn-bg text-vehicsim-warn"
-    : "bg-vehicsim-soft text-vehicsim-muted";
-  return <span className={`inline-flex rounded-md px-2 py-1 text-[11px] font-semibold ${tone}`}>{analysisLabel(value)}</span>;
+  const kind = value === "SAFE" || value === "COMPLETED" ? "ok"
+    : ["COLLISION", "ERROR", "FAILED"].includes(value) ? "danger"
+    : ["FALSE_BRAKING", "NEAR_MISS", "MISSED_BRAKING", "TIMEOUT", "INCOMPLETE"].includes(value) ? "warn"
+    : "neutral";
+  const tone = { ok: "bg-vehicsim-ok-bg text-vehicsim-ok", danger: "bg-vehicsim-danger-bg text-vehicsim-danger", warn: "bg-vehicsim-warn-bg text-vehicsim-warn", neutral: "bg-vehicsim-soft text-vehicsim-muted" }[kind];
+  return <span className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-semibold ${tone}`}><ToneIcon tone={kind} />{analysisLabel(value)}</span>;
 }
 export function AnalysisLoading() {
   return <div role="status" className="analysis-state"><span aria-hidden="true" className="analysis-loading-spinner inline-block size-5 animate-spin rounded-full border-2 border-vehicsim-line-strong border-t-vehicsim-decision" /><p>Đang tải dữ liệu phân tích…</p></div>;

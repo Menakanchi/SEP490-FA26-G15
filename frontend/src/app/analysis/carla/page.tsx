@@ -63,7 +63,7 @@ export default function CarlaDataPage() {
   const canSubmitResult = ctx !== null && canWrite && !archivedWorkspace;
   return (
     <VehicSimPage
-      crumbs={[{ label: "Chạy baseline" }, { label: "Dữ liệu CARLA" }]}
+      crumbs={[{ label: "Chạy CARLA" }, { label: "Dữ liệu CARLA" }]}
       title="Dữ liệu CARLA"
       subtitle="Chạy kịch bản và xem video, số đo cảm biến từ CARLA."
     >

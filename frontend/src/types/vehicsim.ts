@@ -219,7 +219,8 @@ export interface FamilyItem {
   parameter_space: Record<string, (number | boolean | string)[]>;
   runs: Record<string, number>;
   /** Baseline của xe, AEB và bộ biến thể hiện hành, theo phiên bản bộ mô phỏng. */
-  baseline_progress?: Record<string, { completed_variants: number; active_runs: number; failed_runs: number }>;
+  /** completed_variants / failed_runs: theo lượt mới nhất của mỗi biến thể (khớp sidebar); completed_any_variants: từng có lượt AEB bật hoàn thành. */
+  baseline_progress?: Record<string, { completed_variants: number; completed_any_variants?: number; active_runs: number; failed_runs: number }>;
   /** Số biến thể có lỗi ở run baseline mới nhất của `baseline` (không tính run regression). */
   failures: number;
   baseline: string | null;
