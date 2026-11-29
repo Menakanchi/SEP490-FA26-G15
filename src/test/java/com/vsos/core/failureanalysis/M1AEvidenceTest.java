@@ -143,6 +143,14 @@ class M1AEvidenceTest {
         var codes = new EvidenceValidator().validate(read()).stream().map(Issue::code).toList();
         assertThat(codes).contains("CLOCK_MISMATCH", "CLOCK_ALIGNMENT_UNKNOWN");
     }
+    @Test void recorderClockJoinsEquivalentDecimalFrameIds() throws Exception {
+        write(root.resolve(dir + "/sensors/ground_truth.csv"), "frame,sim_time_s,actor_id,role\n010,0.5,100,ego\n");
+        assertThat(new EvidenceValidator().validate(read())).extracting(Issue::code).contains("CLOCK_MISMATCH");
+    }
+    @Test void collisionTimeAcceptsEquivalentDecimalFrameIds() throws Exception {
+        writeJson(root.resolve(dir + "/sensors/collisions.json"), List.of(obj("frame", "011", "sim_time_s", .01, "other_actor_id", 101L)));
+        assertThat(EvidenceValidator.contactTime(read(), 0).status()).isEqualTo(Status.OBSERVED);
+    }
     @Test void clockBackwardsAndDuplicateContentAreDetected() throws Exception {
         write(root.resolve(dir + "/sensors/frames.csv"), "frame,sim_time_s\n10,1.0\n10,0.5\n");
         assertThat(new EvidenceValidator().validate(read())).extracting(Issue::code).contains("TIMESTAMP_NON_MONOTONIC", "DUPLICATE_FRAME_DISAGREEMENT");

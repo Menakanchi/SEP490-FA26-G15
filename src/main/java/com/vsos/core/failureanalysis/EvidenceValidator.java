@@ -130,11 +130,13 @@ public final class EvidenceValidator {
         if (!(frames instanceof List<?> fs) || !(gt instanceof List<?> gs)) return;
         for (Object row : fs) {
             Double t = number(at(row, "/sim_time_s"));
-            if (at(row, "/frame") != null && t != null) times.put(at(row, "/frame").toString(), t);
+            String frame = decimalId(at(row, "/frame"));
+            if (frame != null && t != null) times.put(frame, t);
         }
         for (int i = 0; i < gs.size(); i++) {
             Object row = gs.get(i);
-            Double t = number(at(row, "/sim_time_s")), f = times.get(Objects.toString(at(row, "/frame"), ""));
+            String frame = decimalId(at(row, "/frame"));
+            Double t = number(at(row, "/sim_time_s")), f = frame == null ? null : times.get(frame);
             if (t != null && f != null && Math.abs(t - f) > 1e-9) {
                 add(issues, r, "ground_truth", "/" + i + "/sim_time_s", Status.CONFLICTING, "CLOCK_MISMATCH", "Same recorder frame has different timestamps");
                 break;
@@ -307,7 +309,7 @@ public final class EvidenceValidator {
                 : value(null, Status.UNKNOWN, "s", "recorder", refs, "COLLISION_EVENT_EPISODE_COVERAGE_UNPROVEN");
     }
 
-    static String decimalId(Object x) { return x != null && x.toString().matches("\\d+") ? x.toString() : null; }
+    static String decimalId(Object x) { return x != null && x.toString().matches("\\d+") ? normalizeDecimalId(x.toString()) : null; }
     static boolean collisionEventInvalid(Run r, List<Issue> issues, int index) {
         String loc = r.ref("collisions","/" + index).locator();
         return issues.stream().anyMatch(i -> i.source().artifactId().equals(r.artifact("collisions").id())
