@@ -1,16 +1,18 @@
 "use client";
 
-import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
+import { MessageCircle } from "lucide-react";
 import { VehicSimPage } from "@/components/VehicSimPage";
-import { Card, CardTitle, EmptyState, ErrorNote, Pagination, PillButton, StatCard, TableScroll, Tag, fmt, cx, initials } from "@/components/VehicSimUi";
+import { openWorkspaceChat } from "@/components/workspace/WorkspaceChatButton";
+import { Card, CardTitle, EmptyState, ErrorNote, Pagination, PillButton, StatCard, TableScroll, Tag, fmt, initials } from "@/components/VehicSimUi";
 import { WORKSPACE_ROLES, WORKSPACE_MANAGER_ROLES } from "@/components/workspaceAccess";
 import { useVehicSimContext } from "@/components/VehicSimContext";
 import { useAuth } from "@/context/AuthContext";
-import { ApiError, selectReviewerProject } from "@/services/api";
+import { selectReviewerProject } from "@/services/api";
 import { vehicsimApi } from "@/services/vehicsim";
-import type { VehicleOption, WorkspaceDetail, WorkspaceMember, WorkspaceMemberCandidate, WorkspaceMemberRole, WorkspaceChatMessage } from "@/types/vehicsim";
+import type { VehicleOption, WorkspaceDetail, WorkspaceMember, WorkspaceMemberCandidate, WorkspaceMemberRole } from "@/types/vehicsim";
 
 const MEMBER_ROLE: Record<WorkspaceMemberRole, { label: string; tone: "info" | "warn" }> = {
   ENGINEER: { label: "Kỹ sư", tone: "info" },
@@ -20,30 +22,6 @@ const MEMBER_ROLE: Record<WorkspaceMemberRole, { label: string; tone: "info" | "
 function RoleTag({ role }: { role: WorkspaceMemberRole }) {
   const r = MEMBER_ROLE[role] ?? { label: role, tone: "info" as const };
   return <Tag tone={r.tone}>{r.label}</Tag>;
-}
-
-/** Số tin mỗi lần tải (lần mở trang và mỗi lần bấm "Xem tin cũ hơn"). */
-const CHAT_PAGE = 50;
-/** Kênh sống lâu hơn mức này rồi mới đóng = server đóng do hết hạn (10 phút), không phải lỗi: nối lại ngay. */
-const NORMAL_STREAM_MS = 5000;
-
-/** Chờ trước khi nối lại kênh realtime sau lỗi: 1 s, 2 s, 4 s… tối đa 30 s. */
-const reconnectDelay = (attempt: number) => Math.min(30_000, 1000 * 2 ** attempt);
-
-type ChatLink = "connecting" | "live" | "offline";
-
-const CHAT_LINK: Record<ChatLink, { label: string; dot: string }> = {
-  connecting: { label: "Đang kết nối…", dot: "bg-vehicsim-warn" },
-  live: { label: "Trực tiếp", dot: "bg-vehicsim-ok" },
-  offline: { label: "Mất kết nối", dot: "bg-vehicsim-danger" },
-};
-
-/** Ghép tin mới vào cuối, bỏ tin đã có (tin vừa gửi có thể về lại qua lần hỏi định kỳ). */
-function appendMessages(prev: WorkspaceChatMessage[], incoming: WorkspaceChatMessage[]): WorkspaceChatMessage[] {
-  if (incoming.length === 0) return prev;
-  const seen = new Set(prev.map((m) => m.id));
-  const fresh = incoming.filter((m) => !seen.has(m.id));
-  return fresh.length ? [...prev, ...fresh].sort((a, b) => a.id - b.id) : prev;
 }
 
 /**
@@ -57,21 +35,6 @@ export default function WorkspaceDetailPage() {
   const allowed = WORKSPACE_ROLES.includes(user?.roleCode ?? "");
   const isManagerOrAdmin = WORKSPACE_MANAGER_ROLES.includes(user?.roleCode ?? "");
 
-  const [messages, setMessages] = useState<WorkspaceChatMessage[]>([]);
-  const [chatText, setChatText] = useState("");
-  const [sendingChat, setSendingChat] = useState(false);
-  const chatBoxRef = useRef<HTMLDivElement>(null);
-  const lastMessageId = messages.length ? messages[messages.length - 1].id : undefined;
-  const lastMessageRef = useRef<number | undefined>(undefined);
-  const [chatLink, setChatLink] = useState<ChatLink>("connecting");
-  const [hasOlder, setHasOlder] = useState(false);
-  const [loadingOlder, setLoadingOlder] = useState(false);
-  const chatLoadedRef = useRef(false);
-  /** Vị trí cuộn trước khi chèn tin cũ lên đầu, để khung chat không nhảy. */
-  const keepScrollRef = useRef<{ height: number; top: number } | null>(null);
-  /** Người dùng đang ở cuối khung chat (tin mới thì cuộn theo); đang đọc tin cũ thì không kéo xuống. */
-  const atBottomRef = useRef(true);
-  const lastIsMine = messages.length > 0 && String(messages[messages.length - 1].sender.id) === String(user?.id);
 
   const [editing, setEditing] = useState(false);
   const [editName, setEditName] = useState("");
@@ -114,19 +77,9 @@ export default function WorkspaceDetailPage() {
 
   const load = useCallback(async () => {
     try {
-      const [d, m, msgs] = await Promise.all([
-        vehicsimApi.workspace(id),
-        vehicsimApi.workspaceMembers(id),
-        vehicsimApi.workspaceMessages(id, CHAT_PAGE).catch(() => [] as WorkspaceChatMessage[])
-      ]);
+      const [d, m] = await Promise.all([vehicsimApi.workspace(id), vehicsimApi.workspaceMembers(id)]);
       setDetail(d);
       setMembers(m);
-      // Tải lại sau khi thêm / bớt thành viên thì ghép vào, không xoá tin cũ người dùng đã mở xem.
-      setMessages((prev) => (prev.length ? appendMessages(prev, msgs) : msgs));
-      if (!chatLoadedRef.current) {
-        chatLoadedRef.current = true;
-        setHasOlder(msgs.length >= CHAT_PAGE);
-      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Không tải được workspace");
     }
@@ -186,97 +139,6 @@ export default function WorkspaceDetailPage() {
     setCandidates(null);
   };
 
-  useEffect(() => {
-    lastMessageRef.current = lastMessageId;
-  }, [lastMessageId]);
-
-  // Chat realtime (SSE): tin mới tới ngay khi có người gửi. Mỗi lần nối (kể cả nối lại sau khi kênh hết hạn / mạng rớt)
-  // tải bù các tin gửi sau tin cuối đang có, nên không mất tin trong lúc đứt. 401/403/404 = không còn quyền: dừng hẳn.
-  const loaded = detail !== null;
-  useEffect(() => {
-    if (!allowed || !loaded) return;
-    const ctrl = new AbortController();
-    const wait = (ms: number) =>
-      new Promise<void>((resolve) => {
-        const timer = window.setTimeout(resolve, ms);
-        ctrl.signal.addEventListener("abort", () => {
-          window.clearTimeout(timer);
-          resolve();
-        });
-      });
-    const run = async () => {
-      let attempt = 0;
-      while (!ctrl.signal.aborted) {
-        const openedAt = Date.now();
-        try {
-          await vehicsimApi.streamWorkspaceMessages(
-            id,
-            {
-              onReady: () => {
-                attempt = 0;
-                setChatLink("live");
-                vehicsimApi
-                  .workspaceMessages(id, 200, lastMessageRef.current)
-                  .then((missed) => setMessages((prev) => appendMessages(prev, missed)))
-                  .catch(() => undefined);
-              },
-              onMessage: (m) => setMessages((prev) => appendMessages(prev, [m])),
-            },
-            ctrl.signal,
-          );
-          // Server đóng kênh vì hết hạn (kiểm lại quyền định kỳ): nối lại ngay, vẫn là "Trực tiếp", không chớp trạng thái.
-          if (Date.now() - openedAt >= NORMAL_STREAM_MS) {
-            attempt = 0;
-            continue;
-          }
-        } catch (err) {
-          if (ctrl.signal.aborted) return;
-          if (err instanceof ApiError && [401, 403, 404].includes(err.status)) {
-            setChatLink("offline");
-            return;
-          }
-        }
-        if (ctrl.signal.aborted) return;
-        setChatLink(attempt > 2 ? "offline" : "connecting");
-        await wait(reconnectDelay(attempt++));
-      }
-    };
-    void run();
-    return () => ctrl.abort();
-  }, [allowed, loaded, id]);
-
-  // Có tin mới thì cuộn xuống cuối nếu đang ở cuối hoặc tin do mình gửi; đang đọc tin cũ thì giữ nguyên.
-  useEffect(() => {
-    const box = chatBoxRef.current;
-    if (box && (atBottomRef.current || lastIsMine)) box.scrollTop = box.scrollHeight;
-  }, [lastMessageId, lastIsMine]);
-
-  // Chèn tin cũ lên đầu: bù phần chiều cao mới để tin đang đọc đứng yên.
-  useLayoutEffect(() => {
-    const box = chatBoxRef.current;
-    const keep = keepScrollRef.current;
-    if (box && keep) {
-      box.scrollTop = box.scrollHeight - keep.height + keep.top;
-      keepScrollRef.current = null;
-    }
-  }, [messages]);
-
-  const loadOlder = async () => {
-    const first = messages[0];
-    if (!first || loadingOlder) return;
-    setLoadingOlder(true);
-    try {
-      const older = await vehicsimApi.workspaceMessages(id, CHAT_PAGE, undefined, first.id);
-      const box = chatBoxRef.current;
-      if (box) keepScrollRef.current = { height: box.scrollHeight, top: box.scrollTop };
-      setMessages((prev) => appendMessages(prev, older));
-      setHasOlder(older.length >= CHAT_PAGE);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Không tải được tin nhắn cũ");
-    } finally {
-      setLoadingOlder(false);
-    }
-  };
 
   const startEdit = () => {
     setEditName(detail?.workspace.name ?? "");
@@ -305,20 +167,6 @@ export default function WorkspaceDetailPage() {
     }
   };
 
-  const handleSendChat = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!chatText.trim() || sendingChat) return;
-    setSendingChat(true);
-    try {
-      const sent = await vehicsimApi.sendWorkspaceMessage(id, { message: chatText.trim() });
-      setMessages((prev) => appendMessages(prev, [sent]));
-      setChatText("");
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Không gửi được tin nhắn");
-    } finally {
-      setSendingChat(false);
-    }
-  };
 
   const remove = async (m: WorkspaceMember) => {
     const ok = window.confirm(
@@ -756,101 +604,14 @@ export default function WorkspaceDetailPage() {
               )}
             </div>
           </Card>
-          <Card className="flex flex-col gap-4 p-5">
-            <CardTitle
-              aside={
-                <span className="flex items-center gap-3 text-[12px] text-vehicsim-faint">
-                  <span className="flex items-center gap-[6px]" role="status" aria-label={`Kênh chat: ${CHAT_LINK[chatLink].label}`}>
-                    <span className={cx("inline-block h-2 w-2 rounded-full", CHAT_LINK[chatLink].dot)} />
-                    {CHAT_LINK[chatLink].label}
-                  </span>
-                  <span>{messages.length} trao đổi</span>
-                </span>
-              }
-            >
-              Trao đổi kỹ thuật (Workspace Chat)
-            </CardTitle>
-            <div className="flex flex-col gap-3 rounded-[14px] border border-solid border-vehicsim-line bg-vehicsim-soft p-4">
-              <div
-                ref={chatBoxRef}
-                aria-live="polite"
-                onScroll={(e) => {
-                  const box = e.currentTarget;
-                  atBottomRef.current = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
-                }}
-                className="flex max-h-[360px] min-h-[140px] flex-col gap-3 overflow-y-auto pr-1"
-              >
-                {hasOlder ? (
-                  <button
-                    type="button"
-                    onClick={loadOlder}
-                    disabled={loadingOlder}
-                    className="self-center rounded-full px-3 py-[6px] text-[12px] font-semibold text-vehicsim-decision hover:bg-vehicsim-surface disabled:opacity-50"
-                  >
-                    {loadingOlder ? "Đang tải…" : "Xem tin cũ hơn"}
-                  </button>
-                ) : (
-                  messages.length >= CHAT_PAGE && <p className="self-center text-[12px] text-vehicsim-faint">Đầu cuộc trò chuyện</p>
-                )}
-                {messages.length === 0 ? (
-                  <p className="text-center text-[13px] text-vehicsim-faint py-6">
-                    Chưa có tin nhắn nào trong kênh. Hãy gửi tin nhắn để bắt đầu trao đổi kỹ thuật với team.
-                  </p>
-                ) : (
-                  messages.map((msg) => {
-                    const isMe = String(msg.sender.id) === String(user?.id);
-                    const msgAvatar = isMe ? user?.avatar_url : (typeof window !== "undefined" ? localStorage.getItem(`vehicsim_avatar_${msg.sender.id}`) || undefined : undefined);
-                    return (
-                      <div
-                        key={msg.id}
-                        className={cx(
-                          "flex gap-2.5 max-w-[85%]",
-                          isMe ? "self-end flex-row-reverse" : "self-start flex-row"
-                        )}
-                      >
-                        {msgAvatar ? (
-                          // eslint-disable-next-line @next/next/no-img-element -- ảnh đại diện người chat
-                          <img src={msgAvatar} alt="" className="size-7 shrink-0 rounded-full object-cover ring-1 ring-vehicsim-line-strong mt-0.5" />
-                        ) : (
-                          <span className="grid size-7 shrink-0 place-items-center rounded-full bg-vehicsim-primary-bg text-[10px] font-bold text-vehicsim-primary mt-0.5">
-                            {initials(msg.sender.full_name)}
-                          </span>
-                        )}
-                        <div
-                          className={cx(
-                            "flex flex-col rounded-[12px] p-3",
-                            isMe
-                              ? "bg-vehicsim-decision/10 border border-vehicsim-decision/30 text-vehicsim-ink"
-                              : "bg-vehicsim-surface border border-vehicsim-line text-vehicsim-ink"
-                          )}
-                        >
-                          <div className="flex items-center gap-2 text-[11px] text-vehicsim-muted font-medium mb-1">
-                            <span className="font-bold text-vehicsim-ink">{msg.sender.full_name}</span>
-                            <span>·</span>
-                            <span>{fmt.date(msg.created_date)}</span>
-                          </div>
-                          <p className="whitespace-pre-wrap text-[13px] leading-relaxed">{msg.message_text}</p>
-                        </div>
-                      </div>
-                    );
-                  })
-                )}
-              </div>
-              {active && (
-                <form onSubmit={handleSendChat} className="flex items-center gap-2 pt-2 border-t border-solid border-vehicsim-line">
-                  <input
-                    value={chatText}
-                    onChange={(e) => setChatText(e.target.value)}
-                    maxLength={2000}
-                    placeholder="Nhập nội dung trao đổi kỹ thuật (kịch bản, kết quả CARLA, tối ưu AEB...)..."
-                    className="flex-1 rounded-full border border-solid border-vehicsim-line bg-vehicsim-surface px-4 py-2 text-[13px] text-vehicsim-ink placeholder:text-vehicsim-faint focus:outline-none focus:ring-2 focus:ring-vehicsim-line-strong"
-                  />
-                  <PillButton type="submit" variant="dark" disabled={sendingChat || !chatText.trim()}>
-                    {sendingChat ? "Đang gửi…" : "Gửi"}
-                  </PillButton>
-                </form>
-              )}
+          <Card className="flex flex-wrap items-center justify-between gap-3 p-5">
+            <div>
+              <h2 className="text-[16px] font-bold text-vehicsim-ink">Trao đổi kỹ thuật</h2>
+              <p className="text-[13px] text-vehicsim-muted">Kênh chat của workspace nằm ở biểu tượng tin nhắn trên thanh trên cùng, mở được từ mọi trang.</p>
             </div>
+            <PillButton variant="dark" onClick={() => openWorkspaceChat(id)}>
+              <MessageCircle aria-hidden className="size-4" /> Mở chat workspace
+            </PillButton>
           </Card>
 
         </>
