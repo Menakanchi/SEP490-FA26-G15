@@ -402,3 +402,22 @@ export function paramValue(value: number | undefined, unit: string): string {
 
 export { VehicSimSelect } from "./VehicSimSelect";
 export type { SelectOption } from "./VehicSimSelect";
+
+/** Công tắc ON/OFF chỉ đọc cho chế độ AEB của một lượt chạy; chữ "Bật"/"Tắt" vẫn có cho trình đọc màn hình và tìm kiếm. */
+export function AebSwitch({ on }: { on: boolean }) {
+  return (
+    <span
+      role="img"
+      aria-label={on ? "AEB bật" : "AEB tắt"}
+      title={on ? "AEB bật" : "AEB tắt"}
+      className={cx(
+        "relative inline-flex h-[22px] w-[52px] shrink-0 items-center rounded-full border text-[10px] font-black tracking-wide",
+        on ? "border-emerald-500 bg-emerald-500 text-white" : "border-vehicsim-line-strong bg-vehicsim-soft text-vehicsim-muted",
+      )}
+    >
+      <span aria-hidden className={cx("absolute", on ? "left-[7px]" : "right-[6px]")}>{on ? "ON" : "OFF"}</span>
+      <span aria-hidden className={cx("absolute size-4 rounded-full bg-white shadow-sm", on ? "right-[2px]" : "left-[2px] ring-1 ring-vehicsim-line-strong")} />
+      <span className="sr-only">{on ? "Bật" : "Tắt"}</span>
+    </span>
+  );
+}
