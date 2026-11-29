@@ -9,6 +9,8 @@ const ctl = async (command) => (await fetch(CTL + command)).text();
 const mgr = await login(A, "chat-manager@example.invalid");
 const eng5 = await login(A, "chat-eng5@example.invalid");   // ENGINEER thuộc cả WS1 và WS2
 const tag = "B" + Date.now();
+const only = process.env.LAB_ONLY;   // vd. LAB_ONLY=B4 chạy riêng một kịch bản
+const wants = (id) => !only || only === id;
 const browser = await chromium.launch(browserOptions());
 
 async function openPanel(api) {
@@ -42,9 +44,9 @@ async function timeUntilNot(page, state, ms) {
 
 try {
   // B1: gửi khi không có mạng (yêu cầu mới thất bại), nội dung được giữ lại để gửi lại
-  {
+  if (wants("B1")) {
     const { context, page } = await openPanel(A);
-    await waitLabel(page, "Trực tiếp", 20);
+    await waitLabel(page, "Trực tiếp", 20000);
     await context.setOffline(true);
     await page.getByLabel("Nội dung tin nhắn").fill(tag + "-typed-offline");
     await page.getByRole("button", { name: "Gửi", exact: true }).click(); await sleep(1500);
@@ -56,13 +58,13 @@ try {
     await context.close();
   }
   // B2: mất mạng ngầm (socket không đóng) qua proxy; sau đó mạng đứt hẳn rồi nối lại
-  {
+  if (wants("B2")) {
     const { context, page } = await openPanel(PROXY);
-    await waitLabel(page, "Trực tiếp", 20);
+    await waitLabel(page, "Trực tiếp", 20000);
     await ctl("drop");
     await post(A, mgr, 1, tag + "-during-silent");
     const detected = await timeUntilNot(page, "Trực tiếp", 90000);
-    check("B2.1", "mất mạng ngầm: giao diện thôi báo 'Trực tiếp' trong 30 s", true, detected !== null && detected <= 30);
+    check("B2.1", "mất mạng ngầm: giao diện thôi báo 'Trực tiếp' trong 45 s (đồng hồ canh 35 s)", true, detected !== null && detected <= 45);
     console.log(`     (phát hiện sau ${detected === null ? ">90" : detected.toFixed(1)} s)`);
     await ctl("pass"); await ctl("kill");
     // Nhãn vẫn là 'Trực tiếp' (chưa bao giờ rời) nên chỉ có thể đo qua việc tin gửi lúc đứt xuất hiện nhờ tải bù khi nối lại.
@@ -71,10 +73,10 @@ try {
     await context.close();
   }
   // B3: đổi workspace liên tục trong popup
-  {
+  if (wants("B3")) {
     await sleep(60000); // chờ kênh ma của phép thử trước được dọn
     const { context, page } = await openPanel(A);
-    await waitLabel(page, "Trực tiếp", 20);
+    await waitLabel(page, "Trực tiếp", 20000);
     const select = page.getByLabel("Chọn workspace");
     for (let i = 0; i < 10; i++) { await select.selectOption(i % 2 ? "1" : "2"); await sleep(250); }
     const live = await waitLabel(page, "Trực tiếp", 90000);
@@ -83,18 +85,23 @@ try {
     await context.close();
   }
   // B4: Manager bớt người dùng khi họ đang mở chat
-  {
+  if (wants("B4")) {
     await sleep(60000);
+    await post(A, mgr, 1, tag + "-history-before-removal");
     const { context, page } = await openPanel(A);
-    await waitLabel(page, "Trực tiếp", 20);
+    await waitLabel(page, "Trực tiếp", 20000);
+    await page.getByText(tag + "-history-before-removal").waitFor({ timeout: 10000 });
     const removed = await fetch(`${A}/api/v1/vehicsim/workspaces/1/members/8`, { method: "DELETE", headers: { Authorization: "Bearer " + mgr } });
-    const offline = await waitLabel(page, "Mất kết nối", 30000);
-    await page.getByLabel("Nội dung tin nhắn").fill(tag + "-after-removed");
-    await page.getByRole("button", { name: "Gửi", exact: true }).click(); await sleep(1500);
-    const message = (await page.getByRole("alert").first().innerText().catch(() => "")).trim();
-    check("B4.1", "bị bớt khỏi workspace: panel báo mất kết nối trong 10 s", [200, true], [removed.status, offline !== null && offline <= 10]);
-    check("B4.2", "bị bớt khỏi workspace: thông báo lỗi khi gửi nói rõ không còn thuộc workspace", true, /không còn|bị bớt|không thuộc/i.test(message));
-    console.log(`     (thông báo hiện tại: "${message.slice(0, 80)}")`);
+    const start = Date.now();
+    const notice = page.getByText("Bạn không còn thuộc workspace này");
+    const shown = await notice.waitFor({ timeout: 30000 }).then(() => (Date.now() - start) / 1000).catch(() => null);
+    check("B4.1", "bị bớt khỏi workspace: panel báo rõ 'không còn thuộc workspace' trong 15 s", [200, true], [removed.status, shown !== null && shown <= 15]);
+    check("B4.2", "bị bớt khỏi workspace: lịch sử tin cũ và ô nhập bị gỡ khỏi màn hình",
+      [0, 0], [await page.getByText(tag + "-history-before-removal").count(), await page.getByLabel("Nội dung tin nhắn").count()]);
+    await page.getByRole("button", { name: "Chọn workspace khác" }).click();
+    await page.getByRole("dialog").getByText("Chat lab WS2").first().waitFor({ timeout: 15000 }).catch(() => undefined);
+    const moved = await waitLabel(page, "Trực tiếp", 20000);
+    check("B4.3", "bấm 'Chọn workspace khác': chuyển sang workspace còn lại, hết thông báo", [true, 0], [moved !== null, await notice.count()]);
     await context.close();
   }
 } finally {

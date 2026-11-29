@@ -4,7 +4,6 @@ export const A = process.env.VSOS_CHAT_LAB_A ?? "http://127.0.0.1:8201";
 export const B = process.env.VSOS_CHAT_LAB_B ?? "http://127.0.0.1:8202";
 export const PROXY = process.env.VSOS_CHAT_LAB_PROXY ?? "http://127.0.0.1:8301";
 export const CTL = process.env.VSOS_CHAT_LAB_CTL ?? "http://127.0.0.1:8399/";
-export const MYSQL = process.env.VSOS_CHAT_LAB_MYSQL ?? "vsos-chat-lab-mysql";
 
 for (const url of [A, B, PROXY, CTL]) {
   if (!/^http:\/\/127\.0\.0\.1:\d+\/?$/.test(url)) throw new Error("Bộ lab chat chỉ chạy với địa chỉ loopback: " + url);

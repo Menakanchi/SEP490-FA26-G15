@@ -3,6 +3,8 @@
 Tiếp theo [kiểm chat với MySQL cách ly](2026-11-29-kiem-chat-mysql.md), vốn ghi rõ chưa kiểm nhiều backend, đứt mạng và quá năm tab.
 Mục tiêu: tìm lỗi thực tế của luồng chat sau các thay đổi 57b88c26, 7a2f85fa, f44e0d7e, 93d3c07f, không suy ra từ tài liệu.
 
+> **Cập nhật 29/11/2026:** TD-70, TD-71, TD-72, TD-74, TD-75 đã sửa, xem [kết quả sửa](2026-11-29-sua-chat-thu-hoi-phien-kenh-ma-mat-mang.md). Còn TD-55 và TD-73.
+
 ## Cách kiểm
 
 - Bộ lab `scripts/chat-lab.ps1` dựng MySQL 8.4 và Redis 7.4 trong container riêng (bind `127.0.0.1`, MySQL dùng tmpfs, Redis không lưu đĩa), nạp schema hiện hành vào schema `vsos_chat_demo`, rồi bật **hai backend** (`:8201`, `:8202`) dùng chung DB demo đó. Backend không nạp `.env`, không phục hồi run, không chạm database dev. Tài khoản demo dùng đuôi `@example.invalid`.

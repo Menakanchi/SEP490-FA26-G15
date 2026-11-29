@@ -1,7 +1,6 @@
 // Kịch bản API của bộ lab chat (nhiều backend, đổi quyền, thu hồi phiên, kênh ma, mất phản hồi). Chạy bằng: .\scripts\chat-lab.ps1 run
 // Cần môi trường do scripts/chat-lab.ps1 dựng và seed. Dữ liệu chỉ nằm trong MySQL demo tạm.
-import { execFileSync, spawn } from "node:child_process";
-import { A, B, PW, PROXY, CTL, MYSQL, admin, check, finish, got, list, login, openStream, post, sleep } from "./lab.mjs";
+import { A, B, PW, PROXY, CTL, admin, check, finish, got, list, login, openStream, post, sleep } from "./lab.mjs";
 
 const tag = "L" + Date.now();
 const ctl = async (command) => (await fetch(CTL + command)).text();
@@ -46,11 +45,17 @@ const removeMember = (workspace, userId) => fetch(`${A}/api/v1/vehicsim/workspac
 {
   const eng2 = await login(A, "chat-eng2@example.invalid");
   const stream = await openStream(A, eng2, 1);
-  await login(B, "chat-eng2@example.invalid");                       // đăng nhập nơi khác -> token cũ bị thu hồi
+  await login(A, "chat-eng2@example.invalid");                       // đăng nhập lần nữa (cùng backend) -> token cũ bị thu hồi
   check("S4.0", "REST với token đã thu hồi bị 401", 401, (await list(A, eng2, 1, "limit=1")).status);
   await post(A, mgr, 1, tag + "-after-relogin"); await sleep(1500);
-  check("S4.1", "kênh SSE mở bằng token đã thu hồi (đăng nhập nơi khác) bị đóng, không nhận tin", [true, false], [stream.closed, got(stream, tag + "-after-relogin")]);
+  check("S4.1", "kênh SSE mở bằng token đã thu hồi (đăng nhập lại cùng backend) bị đóng, không nhận tin", [true, false], [stream.closed, got(stream, tag + "-after-relogin")]);
   stream.close();
+  const remote = await login(A, "chat-eng2@example.invalid");
+  const remoteStream = await openStream(A, remote, 1);
+  await login(B, "chat-eng2@example.invalid");                       // đăng nhập ở backend KHÁC: sự kiện thu hồi chỉ tới hub của backend đó
+  await post(A, mgr, 1, tag + "-after-relogin-remote"); await sleep(1500);
+  check("S4.1b", "kênh SSE bị thu hồi bởi đăng nhập ở backend khác cũng bị đóng, không nhận tin", [true, false], [remoteStream.closed, got(remoteStream, tag + "-after-relogin-remote")]);
+  remoteStream.close();
   const eng2b = await login(A, "chat-eng2@example.invalid");
   const s2 = await openStream(A, eng2b, 1);
   await fetch(A + "/api/v1/auth/logout", { method: "POST", headers: { Authorization: "Bearer " + eng2b } });
@@ -112,20 +117,28 @@ const removeMember = (workspace, userId) => fetch(`${A}/api/v1/vehicsim/workspac
   check("S9", "mất phản hồi POST rồi gửi lại: chỉ có đúng 1 tin", [true, 1], [clientError !== null, copies]);
 }
 
-// ---- S10: con trỏ after=<id lớn nhất> có bỏ sót tin commit sau không (id tự tăng, khoá FOR SHARE)
-try {
-  const sql = (q) => execFileSync("docker", ["exec", MYSQL, "mysql", "-uroot", "-pchat-demo-only", "-N", "vsos_chat_demo", "-e", q], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
-  const base = Number(sql("select coalesce(max(id),0) from workspace_messages"));
-  const slow = spawn("docker", ["exec", MYSQL, "mysql", "-uroot", "-pchat-demo-only", "vsos_chat_demo", "-e",
-    "begin; insert into workspace_messages(workspace_id,sender_id,message_text) values (1,1,'race-slow'); select sleep(4); commit;"], { stdio: "ignore" });
-  await sleep(1500);
-  sql("insert into workspace_messages(workspace_id,sender_id,message_text) values (1,1,'race-fast')");
-  const lastSeen = Number(sql(`select max(id) from workspace_messages where id>${base}`));
-  await new Promise((resolve) => slow.on("close", resolve));
-  const missed = sql(`select count(*) from workspace_messages where workspace_id=1 and id>${lastSeen}`);
-  check("S10", "tin commit chậm hơn nhưng id nhỏ hơn vẫn được con trỏ after=<id đã thấy> lấy về", true, Number(missed) >= 1);
-} catch (e) {
-  console.log("S10 bỏ qua (cần docker và container MySQL của lab):", String(e.message).slice(0, 80));
+// ---- S10: nhiều người gửi đồng thời qua hai backend; thăm dò bằng con trỏ after=<id lớn nhất đã thấy> có bỏ sót tin nào không (TD-74)
+{
+  const eng2 = await login(A, "chat-eng2@example.invalid");
+  const sent = [];
+  const seen = new Set();
+  let sending = true;
+  let cursor = (await list(A, eng2, 1, "limit=1")).messages.at(-1)?.id ?? 0;
+  const poller = (async () => {
+    while (sending) {
+      const page = await list(A, eng2, 1, `limit=200&after=${cursor}`);
+      for (const m of page.messages) { seen.add(m.id); cursor = Math.max(cursor, m.id); }
+      await sleep(5);
+    }
+  })();
+  for (let wave = 0; wave < 5; wave++) {
+    const batch = await Promise.all(Array.from({ length: 12 }, (_, i) => post(i % 2 ? A : B, mgr, 1, `${tag}-race-${wave}-${i}`)));
+    batch.forEach((r) => { if (r.status === 201) sent.push(JSON.parse(r.body).id); });
+  }
+  sending = false;
+  await poller;
+  (await list(A, eng2, 1, `limit=200&after=${cursor}`)).messages.forEach((m) => seen.add(m.id));
+  check("S10", "60 tin gửi đồng thời (hai backend): thăm dò bằng con trỏ after thấy đủ, không bỏ sót tin nào", [60, 0], [sent.length, sent.filter((id) => !seen.has(id)).length]);
 }
 
 finish();
