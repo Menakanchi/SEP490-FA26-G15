@@ -7,6 +7,7 @@ import { Pencil, Play, Trash2, X } from "lucide-react";
 import { VehicSimPage } from "@/components/VehicSimPage";
 import { useVehicSimContext } from "@/components/VehicSimContext";
 import { FamilyForm } from "@/components/FamilyForm";
+import { Modal } from "@/components/project/ProjectUi";
 import { EmptyState, ErrorNote, Pagination, PillButton, Tag, cx, fmt, simulatorLabel, TableScroll, VehicSimSelect } from "@/components/VehicSimUi";
 import { vi, viSummary, viTime, viWeather } from "@/components/vehicsimI18n";
 import { vehicsimApi } from "@/services/vehicsim";
@@ -141,6 +142,9 @@ export default function ScenarioFamiliesPage() {
       setLabelBusy(null);
     }
   };
+
+  // Chi tiết họ kịch bản: thao tác sửa / xóa chỉ hiện trong hộp thoại này, không đặt ở từng dòng.
+  const [detailFamily, setDetailFamily] = useState<FamilyItem | null>(null);
 
   const startEdit = (f: FamilyItem) => {
     setFormOpen(false);
@@ -513,27 +517,15 @@ export default function ScenarioFamiliesPage() {
                       <span>{openVariants === f.id ? "Đóng" : "Biến thể"}</span>
                     </button>
 
-                    {canWrite && <button
+                    <button
                       type="button"
-                      disabled={busy !== null || !canWrite}
-                      onClick={() => startEdit(f)}
-                      title="Tạo phiên bản mới cho họ kịch bản này"
-                      className="inline-flex h-7 w-full items-center justify-center gap-1 rounded-md border border-solid border-vehicsim-line-strong bg-vehicsim-surface px-1.5 text-[11px] font-semibold text-vehicsim-ink hover:bg-vehicsim-soft disabled:opacity-40"
+                      onClick={() => setDetailFamily(f)}
+                      title="Xem chi tiết họ kịch bản; sửa / xóa nằm trong chi tiết"
+                      aria-label={`Xem chi tiết họ kịch bản ${f.code} · ${f.name}`}
+                      className="col-span-2 inline-flex h-7 w-full items-center justify-center rounded-md border border-solid border-vehicsim-line-strong bg-vehicsim-surface px-1.5 text-[11px] font-semibold text-vehicsim-ink hover:bg-vehicsim-soft"
                     >
-                      <Pencil className="size-2.5 shrink-0" />
-                      <span>Sửa v{f.version + 1}</span>
-                    </button>}
-                    {canWrite && <button
-                      type="button"
-                      disabled={busy !== null || !canWrite}
-                      onClick={() => void deleteFamily(f)}
-                      title={canWrite ? "Xóa họ kịch bản chưa có dữ liệu liên quan" : "Tài khoản chỉ có quyền xem"}
-                      aria-label={`Xóa họ kịch bản ${f.code} · ${f.name}`}
-                      className="col-span-2 inline-flex h-7 w-full items-center justify-center gap-1 rounded-md border border-solid border-vehicsim-danger/40 bg-vehicsim-surface px-1.5 text-[11px] font-semibold text-vehicsim-danger hover:bg-red-50 disabled:opacity-40"
-                    >
-                      <Trash2 className="size-3 shrink-0" />
-                      {busy === f.id ? "Đang xóa…" : "Xóa"}
-                    </button>}
+                      Chi tiết
+                    </button>
                   </div>
                 </div>
                 {openRuns === f.id && !old && (
@@ -567,6 +559,58 @@ export default function ScenarioFamiliesPage() {
           </div>
         )}
       </section>
+      )}
+      {detailFamily && (
+        <Modal title={`${detailFamily.code} · ${detailFamily.name}`} onClose={() => setDetailFamily(null)} busy={busy === detailFamily.id}>
+          <div className="flex flex-col gap-4">
+            <p className="whitespace-pre-line text-[13px] leading-[1.6] text-vehicsim-muted">{detailFamily.description || "Không có mô tả"}</p>
+            <dl className="grid grid-cols-2 gap-x-6 gap-y-3 rounded-xl border border-solid border-vehicsim-line bg-vehicsim-soft p-4 text-[13px]">
+              {([
+                ["Phiên bản hiện hành", `v${detailFamily.version}`],
+                ["Số phiên bản", String(detailFamily.version_count)],
+                ["Biến thể", String(detailFamily.variants)],
+                ["Lượt chạy đã xong", String(detailFamily.runs.COMPLETED ?? 0)],
+                ["Ca lỗi (baseline mới nhất)", String(detailFamily.failures)],
+                ["Ngày tạo", fmt.date(detailFamily.created_at)],
+              ] as const).map(([label, value]) => (
+                <div key={label} className="flex flex-col gap-[2px]">
+                  <dt className="text-[12px] text-vehicsim-muted">{label}</dt>
+                  <dd className="font-semibold text-vehicsim-ink">{value}</dd>
+                </div>
+              ))}
+            </dl>
+            <div className="flex flex-wrap gap-1">
+              {Object.entries(detailFamily.parameter_space).map(([axis, values]) => (
+                <Tag key={axis} className="px-2 py-[2px] text-[11px]">{axisLabel(axis)}: {values.map((v) => axisValue(axis, v)).join(" / ")}</Tag>
+              ))}
+            </div>
+            <div className="flex flex-wrap justify-end gap-2">
+              <PillButton type="button" onClick={() => setDetailFamily(null)}>Đóng</PillButton>
+              {canWrite && (
+                <>
+                  <PillButton
+                    type="button"
+                    disabled={busy !== null}
+                    title="Xóa họ kịch bản chưa có dữ liệu liên quan"
+                    className="text-vehicsim-danger"
+                    onClick={() => { const f = detailFamily; setDetailFamily(null); void deleteFamily(f); }}
+                  >
+                    <Trash2 className="size-3.5" /> Xóa
+                  </PillButton>
+                  <PillButton
+                    type="button"
+                    variant="dark"
+                    disabled={busy !== null}
+                    title="Tạo phiên bản mới cho họ kịch bản này"
+                    onClick={() => { const f = detailFamily; setDetailFamily(null); startEdit(f); }}
+                  >
+                    <Pencil className="size-3.5" /> Sửa v{detailFamily.version + 1}
+                  </PillButton>
+                </>
+              )}
+            </div>
+          </div>
+        </Modal>
       )}
     </VehicSimPage>
   );

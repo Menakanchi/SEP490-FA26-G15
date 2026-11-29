@@ -8,6 +8,8 @@ import { initials } from "@/components/VehicSimUi";
 import { adminApi, type AdminPageData, type AdminRow } from "@/services/admin";
 import { readUserQuery, userListUrl, userQueryParams, USER_PAGE_SIZES, USER_ROLES, USER_SORTS, USER_STATUSES, type UserListQuery } from "./adminUsersQuery";
 import styles from "./AdminTable.module.css";
+import { AdminDetailDialog, detailValue } from "./AdminDetailDialog";
+import { workspaceDate } from "./adminWorkspacesQuery";
 import userStyles from "./AdminUsers.module.css";
 
 type EditorProps = { row: AdminRow | null; actorId?: string; returnFocusTo?: HTMLElement | null; onCancel: () => void; onSaved: (email: string) => void };
@@ -33,8 +35,9 @@ export function AdminUsersTable({ renderEditor }: { renderEditor: (props: Editor
   const [result, setResult] = useState<Result>({ key: "" });
   const [revision, setRevision] = useState(0);
   const [editor, setEditor] = useState<AdminRow | null | undefined>(undefined);
+  const [detail, setDetail] = useState<AdminRow | undefined>(undefined);
   const detailSequence = useRef(0);
-  const [returnFocusTo, setReturnFocusTo] = useState<HTMLButtonElement | null>(null);
+  const [returnFocusTo, setReturnFocusTo] = useState<HTMLElement | null>(null);
   useEffect(() => () => { detailSequence.current++; }, []);
   const [openingId, setOpeningId] = useState<number | null>(null);
   const [actionError, setActionError] = useState("");
@@ -89,7 +92,7 @@ export function AdminUsersTable({ renderEditor }: { renderEditor: (props: Editor
       const detail = await adminApi.detail("users", id);
       if (!current()) return;
       if (!detail || detail.id !== id || typeof detail.email !== "string" || typeof detail.last_name !== "string" || typeof detail.first_name !== "string" || !Object.hasOwn(USER_ROLES, String(detail.role)) || ![true, false, 0, 1].includes(detail.is_active as boolean | number)) throw new Error("Thông tin tài khoản không khớp hoặc không đầy đủ. Hãy tải lại danh sách.");
-      setEditor(detail);
+      setDetail(detail);
     }
     catch (error) { if (current()) setActionError(errorMessage(error)); }
     finally { if (sequence === detailSequence.current) setOpeningId(null); }
@@ -119,14 +122,15 @@ export function AdminUsersTable({ renderEditor }: { renderEditor: (props: Editor
       {loading ? <p role="status" className={styles.state}>Đang tải dữ liệu tài khoản…</p> : current?.error ? <div role="alert" className={styles.error}><p>{current.error}</p><button className={styles.button} onClick={() => setRevision(value => value + 1)}>Thử lại</button></div> : data && <>
         <p className={styles.scrollHint}>Cuộn ngang khi cần để xem đầy đủ các cột.</p>
         <div className={styles.tableRegion + " " + userStyles.table} role="region" aria-label="Bảng tài khoản, cuộn ngang" tabIndex={0}>
-          <table><caption className={styles.srOnly}>Danh sách tài khoản theo bộ lọc hiện tại</caption><thead><tr><th scope="col">Tài khoản</th><th scope="col">Vai trò</th><th scope="col">Trạng thái</th><th scope="col" className={styles.actions}>Thao tác</th></tr></thead><tbody>
+          <table><caption className={styles.srOnly}>Danh sách tài khoản theo bộ lọc hiện tại</caption><thead><tr><th scope="col">Tài khoản</th><th scope="col">Vai trò</th><th scope="col">Trạng thái</th></tr></thead><tbody>
             {data.items.map(row => {
               const email = typeof row.email === "string" ? row.email.trim() : "";
               const name = (typeof row.full_name === "string" ? row.full_name.trim() : "") || email || `Tài khoản #${row.id}`;
               const enabled = row.is_active === true || row.is_active === 1, disabled = row.is_active === false || row.is_active === 0;
               const isSelf = String(row.id) === user?.id;
               const rowAvatar = isSelf ? user?.avatar_url : (typeof window !== "undefined" ? localStorage.getItem(`vehicsim_avatar_${row.id}`) || undefined : undefined);
-              return <tr key={row.id}>
+              const openRow = (target: HTMLElement) => { if (openingId !== null) return; setReturnFocusTo(target); void edit(row.id); };
+              return <tr key={row.id} className={styles.clickable} tabIndex={0} aria-label={`Xem chi tiết tài khoản ${email || `#${row.id}`}`} aria-busy={openingId === row.id} onClick={event => openRow(event.currentTarget)} onKeyDown={event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); openRow(event.currentTarget); } }}>
                 <th scope="row">
                   <div className={styles.identity}>
                     {rowAvatar ? (
@@ -140,7 +144,6 @@ export function AdminUsersTable({ renderEditor }: { renderEditor: (props: Editor
                 </th>
                 <td><span className={styles.role}>{USER_ROLES[String(row.role)] ?? String(row.role ?? "Chưa rõ")}</span></td>
                 <td><span className={`${styles.status} ${enabled ? styles.active : styles.inactive}`}>{enabled ? "Đang hoạt động" : disabled ? "Đã khóa" : "Chưa rõ"}</span></td>
-                <td className={styles.actions}><button className={styles.button} aria-label={`Chỉnh sửa tài khoản ${email || `#${row.id}`}`} disabled={openingId !== null} onClick={event => { setReturnFocusTo(event.currentTarget); void edit(row.id); }}>{openingId === row.id ? "Đang mở…" : "Chỉnh sửa"}</button></td>
               </tr>;
             })}
           </tbody></table>
@@ -152,6 +155,25 @@ export function AdminUsersTable({ renderEditor }: { renderEditor: (props: Editor
         </div>
       </>}
     </section>
+    {detail && <AdminDetailDialog
+      labelId="admin-user-detail-title"
+      eyebrow="CHI TIẾT TÀI KHOẢN"
+      title={String(detail.full_name || detail.email || `Tài khoản #${detail.id}`)}
+      subtitle={`${String(detail.email ?? "")} · ID #${detail.id}`}
+      returnFocusTo={returnFocusTo}
+      onClose={() => setDetail(undefined)}
+      sections={[{ title: "Thông tin tài khoản", items: [
+        { label: "Họ", value: detailValue(detail.last_name) },
+        { label: "Tên đệm", value: detailValue(detail.middle_name) },
+        { label: "Tên", value: detailValue(detail.first_name) },
+        { label: "Email", value: detailValue(detail.email) },
+        { label: "Vai trò", value: USER_ROLES[String(detail.role)] ?? detailValue(detail.role) },
+        { label: "Trạng thái", value: detail.is_active === true || detail.is_active === 1 ? "Đang hoạt động" : "Đã khóa" },
+        { label: "Ngày tạo", value: workspaceDate(detail.created_date) },
+        { label: "Cập nhật", value: workspaceDate(detail.updated_at) },
+      ] }]}
+      actions={<button type="button" className={styles.primary} onClick={() => { const row = detail; setDetail(undefined); setEditor(row); }}>Chỉnh sửa</button>}
+    />}
     {editor !== undefined && renderEditor({ row: editor, actorId: user?.id, returnFocusTo, onCancel: () => setEditor(undefined), onSaved: saved })}
   </div>;
 }

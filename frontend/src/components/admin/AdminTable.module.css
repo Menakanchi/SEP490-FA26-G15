@@ -75,3 +75,6 @@
   .pagination > div { width: 100%; justify-content: space-between; gap: var(--admin-space-3); }
   .pagination label { flex-wrap: wrap; }
 }
+/* Dòng bấm được để mở chi tiết; thao tác sửa / xoá nằm trong hộp thoại chi tiết. */
+.clickable { cursor: pointer; }
+.clickable:focus-visible :is(td, th) { outline: 2px solid var(--admin-focus); outline-offset: -2px; }

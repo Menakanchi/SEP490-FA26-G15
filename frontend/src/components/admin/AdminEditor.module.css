@@ -72,3 +72,10 @@
   .shell { max-height: none; }
   .body { overflow-y: visible; }
 }
+/* Hộp thoại xem chi tiết (AdminDetailDialog). */
+.detailList { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: var(--admin-space-4); margin-top: var(--admin-space-3); padding: var(--admin-space-4); border: 1px solid var(--admin-line); border-radius: var(--admin-control-radius); background: var(--admin-soft); }
+.detailList dt { color: var(--admin-muted); font-size: var(--admin-font-caption); }
+.detailList dd { margin-top: var(--admin-space-1); color: var(--admin-text); font-size: var(--admin-font-control); font-weight: 600; line-height: 1.6; overflow-wrap: anywhere; white-space: pre-line; }
+.link { color: var(--admin-primary); text-decoration: underline; text-underline-offset: 2px; }
+.link:hover { color: var(--admin-primary-hover); }
+@media (max-width: 639px) { .detailList { grid-template-columns: 1fr; } }

@@ -5,9 +5,10 @@ import { useSearchParams } from "next/navigation";
 import { Building2, Plus, RefreshCw, Search, X } from "lucide-react";
 import { adminApi, type AdminPageData, type AdminRow } from "@/services/admin";
 import { AdminWorkspaceEditor } from "./AdminWorkspaceEditor";
-import { workspaceCount, readWorkspaceQuery, workspaceListUrl, workspaceQueryParams, WORKSPACE_PAGE_SIZES, WORKSPACE_SORTS, WORKSPACE_STATUSES, type WorkspaceListQuery } from "./adminWorkspacesQuery";
+import { workspaceCount, workspaceDate, readWorkspaceQuery, workspaceListUrl, workspaceQueryParams, WORKSPACE_PAGE_SIZES, WORKSPACE_SORTS, WORKSPACE_STATUSES, type WorkspaceListQuery } from "./adminWorkspacesQuery";
 import styles from "./AdminTable.module.css";
 import workspace from "./AdminWorkspaces.module.css";
+import { AdminDetailDialog, detailValue } from "./AdminDetailDialog";
 
 const message = (error: unknown) => error instanceof Error ? error.message : "Không thực hiện được thao tác. Hãy thử lại.";
 function SearchForm({ value, onSearch }: { value: string; onSearch: (q: string) => void }) {
@@ -25,7 +26,8 @@ export function AdminWorkspacesTable() {
   const [result, setResult] = useState<{ key: string; data?: AdminPageData; error?: string }>({ key: "" });
   const [revision, setRevision] = useState(0);
   const [editor, setEditor] = useState<AdminRow | null | undefined>(undefined);
-  const [returnFocusTo, setReturnFocusTo] = useState<HTMLButtonElement | null>(null);
+  const [detail, setDetail] = useState<AdminRow | undefined>(undefined);
+  const [returnFocusTo, setReturnFocusTo] = useState<HTMLElement | null>(null);
   const [openingId, setOpeningId] = useState<number | null>(null);
   const sequence = useRef(0);
   useEffect(() => () => { sequence.current++; }, []);
@@ -75,7 +77,7 @@ export function AdminWorkspacesTable() {
       const row = await adminApi.detail("workspaces", id);
       if (!isCurrent()) return;
       if (!row || row.id !== id || typeof row.name !== "string" || !Number.isSafeInteger(row.manager_id) || Number(row.manager_id) <= 0 || !Object.hasOwn(WORKSPACE_STATUSES, String(row.status))) throw new Error("Thông tin workspace không khớp hoặc không đầy đủ. Hãy tải lại danh sách.");
-      setEditor(row);
+      setDetail(row);
     } catch (error) { if (isCurrent()) setActionError(message(error)); }
     finally { if (token === sequence.current) setOpeningId(null); }
   }
@@ -84,7 +86,7 @@ export function AdminWorkspacesTable() {
     const archived = row.status === "ACTIVE";
     const action = archived ? "lưu trữ" : "mở lại";
     if (!window.confirm(`Bạn muốn ${action} workspace ${row.name}?${archived ? " Workspace sẽ chỉ cho phép xem; dữ liệu được giữ lại." : ""}`)) return;
-    setOpeningId(row.id); setActionError(""); setNotice("");
+    setDetail(undefined); setOpeningId(row.id); setActionError(""); setNotice("");
     try { await adminApi.workspaceStatus(row.id, archived); setNotice(String(row.name)); setRevision(value => value + 1); }
     catch (error) { setActionError(message(error)); }
     finally { setOpeningId(null); }
@@ -105,14 +107,37 @@ export function AdminWorkspacesTable() {
       {loading ? <p role="status" className={styles.state}>Đang tải dữ liệu workspace…</p> : current?.error ? <div role="alert" className={styles.error}><p>{current.error}</p><button className={styles.button} onClick={() => setRevision(value => value + 1)}>Thử lại</button></div> : data && <>
         <p className={styles.scrollHint}>Cuộn ngang khi cần để xem đầy đủ các cột.</p>
         <div className={styles.tableRegion + " " + workspace.table} role="region" aria-label="Bảng workspace, cuộn ngang" tabIndex={0}>
-          <table><caption className={styles.srOnly}>Danh sách workspace theo bộ lọc hiện tại</caption><thead><tr>{["Workspace", "Manager phụ trách", "Thành viên / Project", "Trạng thái"].map(label => <th scope="col" key={label}>{label}</th>)}<th scope="col" className={styles.actions}>Thao tác</th></tr></thead><tbody>
-            {data.items.map(row => <tr key={row.id}><th scope="row"><span className={styles.name}>{String(row.name || "Workspace #" + row.id)}</span><small className={styles.email}>ID #{row.id}</small></th><td className={workspace.manager}><span className={styles.name}>{String(row.manager_name || "Manager #" + row.manager_id)}</span><span className={styles.email}>{String(row.manager_email ?? "—")}</span></td><td className={workspace.counts}><span>{workspaceCount(row.member_count)} thành viên</span><span>{workspaceCount(row.project_count)} project</span></td><td><span className={styles.status + " " + (row.status === "ACTIVE" ? styles.active : styles.inactive)}>{WORKSPACE_STATUSES[String(row.status)] ?? "Chưa rõ"}</span></td><td className={styles.actions}><button className={styles.button} disabled={openingId !== null} aria-label={(row.status === "ARCHIVED" ? "Xem chi tiết workspace " : "Chỉnh sửa workspace ") + row.name} onClick={event => { setReturnFocusTo(event.currentTarget); void edit(row.id); }}>{openingId === row.id ? "Đang xử lý…" : row.status === "ARCHIVED" ? "Xem chi tiết" : "Chỉnh sửa"}</button>{(row.status === "ACTIVE" || row.status === "ARCHIVED") && <button className={styles.button} disabled={openingId !== null} aria-label={(row.status === "ACTIVE" ? "Lưu trữ workspace " : "Mở lại workspace ") + row.name} onClick={() => void changeStatus(row)}>{row.status === "ACTIVE" ? "Lưu trữ" : "Mở lại"}</button>}</td></tr>)}
+          <table><caption className={styles.srOnly}>Danh sách workspace theo bộ lọc hiện tại</caption><thead><tr>{["Workspace", "Manager phụ trách", "Thành viên / Project", "Trạng thái"].map(label => <th scope="col" key={label}>{label}</th>)}</tr></thead><tbody>
+            {data.items.map(row => <tr key={row.id} className={styles.clickable} tabIndex={0} aria-label={"Xem chi tiết workspace " + row.name} aria-busy={openingId === row.id} onClick={event => { if (openingId !== null) return; setReturnFocusTo(event.currentTarget); void edit(row.id); }} onKeyDown={event => { if ((event.key === "Enter" || event.key === " ") && openingId === null) { event.preventDefault(); setReturnFocusTo(event.currentTarget); void edit(row.id); } }}><th scope="row"><span className={styles.name}>{String(row.name || "Workspace #" + row.id)}</span><small className={styles.email}>ID #{row.id}</small></th><td className={workspace.manager}><span className={styles.name}>{String(row.manager_name || "Manager #" + row.manager_id)}</span><span className={styles.email}>{String(row.manager_email ?? "—")}</span></td><td className={workspace.counts}><span>{workspaceCount(row.member_count)} thành viên</span><span>{workspaceCount(row.project_count)} project</span></td><td><span className={styles.status + " " + (row.status === "ACTIVE" ? styles.active : styles.inactive)}>{WORKSPACE_STATUSES[String(row.status)] ?? "Chưa rõ"}</span></td></tr>)}
           </tbody></table>
         </div>
         {data.items.length === 0 && <div className={styles.empty}><Building2 size={28} aria-hidden="true" /><h3>{data.total > 0 ? "Trang này chưa có workspace" : filtered ? "Không có dữ liệu phù hợp." : "Chưa có workspace"}</h3><p>{data.total > 0 ? "Danh sách có thể vừa thay đổi. Hãy làm mới để kiểm tra lại." : filtered ? "Thử từ khóa khác hoặc xóa bộ lọc để mở rộng kết quả." : "Tạo workspace và giao cho một Manager đang hoạt động."}</p>{filtered && <button className={styles.button} onClick={reset}>Xóa bộ lọc</button>}</div>}
         <div className={styles.pagination}><span role="status">{data.total.toLocaleString("vi-VN")} kết quả · Trang {query.page}/{totalPages}{data.items.length > 0 && <small>Hiển thị {(query.page - 1) * query.page_size + 1}–{(query.page - 1) * query.page_size + data.items.length}</small>}</span><div><label><span id="admin-workspaces-size-label">Số dòng mỗi trang</span><select aria-labelledby="admin-workspaces-size-label" value={query.page_size} onChange={event => change({ page_size: Number(event.target.value), page: 1 })}>{WORKSPACE_PAGE_SIZES.map(size => <option key={size} value={size}>{size}</option>)}</select></label><nav aria-label="Phân trang workspace"><button className={styles.button} disabled={query.page <= 1} onClick={() => change({ page: query.page - 1 })}>Trước</button><button className={styles.button} disabled={query.page >= totalPages || query.page >= 100000} onClick={() => change({ page: query.page + 1 })}>Sau</button></nav></div></div>
       </>}
     </section>
+    {detail && <AdminDetailDialog
+      labelId="admin-workspace-detail-title"
+      eyebrow="CHI TIẾT WORKSPACE"
+      title={String(detail.name || "Workspace #" + detail.id)}
+      subtitle={"ID #" + detail.id}
+      returnFocusTo={returnFocusTo}
+      onClose={() => setDetail(undefined)}
+      sections={[{ title: "Thông tin workspace", items: [
+        { label: "Tên workspace", value: detailValue(detail.name) },
+        { label: "Trạng thái", value: WORKSPACE_STATUSES[String(detail.status)] ?? "Chưa rõ" },
+        { label: "Manager phụ trách", value: detailValue(detail.manager_name || (detail.manager_id ? "Manager #" + detail.manager_id : null)) },
+        { label: "Email Manager", value: detailValue(detail.manager_email) },
+        { label: "Thành viên", value: workspaceCount(detail.member_count) },
+        { label: "Project", value: workspaceCount(detail.project_count) },
+        { label: "Ngày tạo", value: workspaceDate(detail.created_date) },
+        { label: "Cập nhật", value: workspaceDate(detail.updated_at) },
+        { label: "Mô tả", value: detailValue(detail.description), wide: true },
+      ] }]}
+      actions={<>
+        {(detail.status === "ACTIVE" || detail.status === "ARCHIVED") && <button type="button" className={styles.button} onClick={() => void changeStatus(detail)}>{detail.status === "ACTIVE" ? "Lưu trữ" : "Mở lại"}</button>}
+        {detail.status !== "ARCHIVED" && <button type="button" className={styles.primary} onClick={() => { const row = detail; setDetail(undefined); setEditor(row); }}>Chỉnh sửa</button>}
+      </>}
+    />}
     {editor !== undefined && <AdminWorkspaceEditor row={editor} returnFocusTo={returnFocusTo} onCancel={() => setEditor(undefined)} onSaved={saved} />}
   </div>;
 }

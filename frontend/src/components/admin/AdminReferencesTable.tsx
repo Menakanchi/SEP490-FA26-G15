@@ -10,6 +10,7 @@ import styles from "./AdminTable.module.css";
 import { AdminReferenceEditor } from "./AdminReferenceEditor";
 import { workspaceDate } from "./adminWorkspacesQuery";
 import reference from "./AdminReferences.module.css";
+import { AdminDetailDialog, detailLink, detailValue } from "./AdminDetailDialog";
 
 type Result = { key: string; data?: AdminPageData; error?: string };
 const displayNumber = (value: unknown) => value == null ? "—" : String(value).replace(/(\.\d*?[1-9])0+$|\.0+$/, "$1");
@@ -31,8 +32,9 @@ export function AdminReferencesTable() {
   const [result, setResult] = useState<Result>({ key: "" });
   const [revision, setRevision] = useState(0);
   const [editor, setEditor] = useState<AdminRow | null | undefined>(undefined);
+  const [detail, setDetail] = useState<AdminRow | undefined>(undefined);
   const detailSequence = useRef(0);
-  const [returnFocusTo, setReturnFocusTo] = useState<HTMLButtonElement | null>(null);
+  const [returnFocusTo, setReturnFocusTo] = useState<HTMLElement | null>(null);
   useEffect(() => () => { detailSequence.current++; }, []);
   const [openingId, setOpeningId] = useState<number | null>(null);
   const [actionError, setActionError] = useState("");
@@ -93,7 +95,7 @@ export function AdminReferencesTable() {
       const detail = await adminApi.detail("tech-references", id);
       if (!current()) return;
       if (!detail || detail.id !== id || typeof detail.ref_code !== "string" || typeof detail.ref_name !== "string" || !Object.hasOwn(REFERENCE_KINDS, String(detail.ref_type)) || (detail.ref_value != null && typeof detail.ref_value !== "string") || ![true, false, 0, 1].includes(detail.is_active as boolean | number)) throw new Error("Thông tin tài liệu kỹ thuật không khớp hoặc không đầy đủ. Hãy tải lại danh sách.");
-      setEditor(detail);
+      setDetail(detail);
     }
     catch (error) { if (current()) setActionError(referenceErrorMessage(error, "load")); }
     finally { if (sequence === detailSequence.current) setOpeningId(null); }
@@ -123,16 +125,16 @@ export function AdminReferencesTable() {
       {loading ? <p role="status" className={styles.state}>Đang tải dữ liệu tài liệu kỹ thuật…</p> : current?.error ? <div role="alert" className={styles.error}><p>{current.error}</p><button className={styles.button} onClick={() => setRevision(value => value + 1)}>Thử lại</button></div> : data && <>
         <p className={styles.scrollHint}>Cuộn ngang khi cần để xem đầy đủ các cột.</p>
         <div className={styles.tableRegion} role="region" aria-label="Bảng tài liệu kỹ thuật, cuộn ngang" tabIndex={0}>
-          <table><caption className={styles.srOnly}>Danh sách tài liệu kỹ thuật theo bộ lọc hiện tại</caption><thead><tr><th scope="col">Tài liệu</th><th scope="col">Loại</th><th scope="col">Giá trị / Đơn vị</th><th scope="col">Trạng thái</th><th scope="col">Cập nhật</th><th scope="col" className={styles.actions}>Thao tác</th></tr></thead><tbody>
+          <table><caption className={styles.srOnly}>Danh sách tài liệu kỹ thuật theo bộ lọc hiện tại</caption><thead><tr><th scope="col">Tài liệu</th><th scope="col">Loại</th><th scope="col">Giá trị / Đơn vị</th><th scope="col">Trạng thái</th><th scope="col">Cập nhật</th></tr></thead><tbody>
             {data.items.map(row => {
               const enabled = row.is_active === true || row.is_active === 1, disabled = row.is_active === false || row.is_active === 0;
-              return <tr key={row.id}>
+              const openRow = (target: HTMLElement) => { if (openingId !== null) return; setReturnFocusTo(target); void edit(row.id); };
+              return <tr key={row.id} className={styles.clickable} tabIndex={0} aria-label={"Xem chi tiết tài liệu " + row.ref_code} aria-busy={openingId === row.id} onClick={event => openRow(event.currentTarget)} onKeyDown={event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); openRow(event.currentTarget); } }}>
                 <th scope="row"><span className={styles.name}>{String(row.ref_name || "Tài liệu #" + row.id)}</span><span className={styles.email}>{String(row.ref_code ?? "—")} · ID #{row.id}</span></th>
                 <td>{REFERENCE_KINDS[String(row.ref_type)] ?? "Chưa rõ"}</td>
                 <td><span className={styles.name}>{displayNumber(row.ref_value)}</span><small className={styles.email}>{row.unit === "ratio" ? "không thứ nguyên" : displayUnit(row.unit == null ? null : String(row.unit)) || "—"}</small></td>
                 <td><span className={styles.status + " " + (enabled ? styles.active : styles.inactive)}>{enabled ? "Đang bật" : disabled ? "Đã tắt" : "Chưa rõ"}</span></td>
                 <td>{workspaceDate(row.updated_at)}</td>
-                <td className={styles.actions}><button className={styles.button} aria-label={"Chỉnh sửa tài liệu " + row.ref_code} disabled={openingId !== null} onClick={event => { setReturnFocusTo(event.currentTarget); void edit(row.id); }}>{openingId === row.id ? "Đang mở…" : "Chỉnh sửa"}</button></td>
               </tr>;
             })}
           </tbody></table>
@@ -144,6 +146,36 @@ export function AdminReferencesTable() {
         </div>
       </>}
     </section>
+    {detail && <AdminDetailDialog
+      labelId="admin-reference-detail-title"
+      eyebrow="CHI TIẾT TÀI LIỆU KỸ THUẬT"
+      title={String(detail.ref_name || "Tài liệu #" + detail.id)}
+      subtitle={String(detail.ref_code ?? "—") + " · ID #" + detail.id}
+      returnFocusTo={returnFocusTo}
+      onClose={() => setDetail(undefined)}
+      sections={[
+        { title: "Thông tin tài liệu", items: [
+          { label: "Mã", value: detailValue(detail.ref_code) },
+          { label: "Loại", value: REFERENCE_KINDS[String(detail.ref_type)] ?? detailValue(detail.ref_type) },
+          { label: "Giá trị", value: displayNumber(detail.ref_value) },
+          { label: "Đơn vị", value: detail.unit === "ratio" ? "không thứ nguyên" : displayUnit(detail.unit == null ? null : String(detail.unit)) || "—" },
+          { label: "Trạng thái", value: detail.is_active === true || detail.is_active === 1 ? "Đang bật" : "Đã tắt" },
+          { label: "Cập nhật", value: workspaceDate(detail.updated_at) },
+          { label: "Mô tả", value: detailValue(detail.description), wide: true },
+        ] },
+        { title: "Nguồn tham khảo", items: [
+          { label: "Loại nguồn", value: detailValue(detail.source_type) },
+          { label: "Tiêu đề nguồn", value: detailValue(detail.source_title) },
+          { label: "Tác giả", value: detailValue(detail.author) },
+          { label: "Tổ chức", value: detailValue(detail.organization) },
+          { label: "Năm xuất bản", value: detailValue(detail.publication_year) },
+          { label: "Trang", value: detailValue(detail.page) },
+          { label: "URL", value: detailLink(detail.url), wide: true },
+          { label: "DOI", value: typeof detail.doi === "string" && detail.doi.trim() ? detailLink(/^https?:/i.test(detail.doi.trim()) ? detail.doi.trim() : "https://doi.org/" + detail.doi.trim(), detail.doi.trim()) : "—", wide: true },
+        ] },
+      ]}
+      actions={<button type="button" className={styles.primary} onClick={() => { const row = detail; setDetail(undefined); setEditor(row); }}>Chỉnh sửa</button>}
+    />}
     {editor !== undefined && <AdminReferenceEditor row={editor} returnFocusTo={returnFocusTo} onCancel={() => setEditor(undefined)} onSaved={saved} />}
   </div>;
 }

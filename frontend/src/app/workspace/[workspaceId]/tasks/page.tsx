@@ -95,6 +95,8 @@ export default function WorkspaceTasksPage() {
 
   const [onlyMine, setOnlyMine] = useState(false);
   const [statusModalTask, setStatusModalTask] = useState<WorkspaceTask | null>(null);
+  // Bấm một dòng mở chi tiết task; sửa / xoá / cập nhật tiến độ nằm trong hộp thoại chi tiết, không hiện ở dòng.
+  const [viewTask, setViewTask] = useState<WorkspaceTask | null>(null);
   const [modalStatus, setModalStatus] = useState<TaskStatus>("IN_PROGRESS");
   const [modalProgress, setModalProgress] = useState<number>(0);
   const [modalSaving, setModalSaving] = useState(false);
@@ -486,13 +488,17 @@ export default function WorkspaceTasksPage() {
                   <span className="w-[145px] shrink-0 pr-3">Trạng thái</span>
                   <span className="w-[125px] shrink-0 pr-3">Tiến độ</span>
                   <span className="w-[95px] shrink-0">Hạn</span>
-                  <span className="w-[110px] shrink-0 text-right" />
                 </div>
                 {pagedTasks.map((t, idx) => (
                   <div
                     key={t.id}
+                    role="button"
+                    tabIndex={0}
+                    aria-label={`Xem chi tiết task ${t.title}`}
+                    onClick={() => setViewTask(t)}
+                    onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); setViewTask(t); } }}
                     className={cx(
-                      "flex min-h-[64px] items-center border-b border-solid border-vehicsim-line px-5 py-2 last:border-b-0",
+                      "flex min-h-[64px] cursor-pointer items-center border-b border-solid border-vehicsim-line px-5 py-2 last:border-b-0 hover:bg-vehicsim-soft focus-visible:outline-2 focus-visible:outline-vehicsim-primary",
                       editing === t.id && "bg-vehicsim-row",
                     )}
                   >
@@ -521,6 +527,8 @@ export default function WorkspaceTasksPage() {
                           aria-label={`Trạng thái của ${t.title}`}
                           value={t.status}
                           disabled={busy}
+                          onClick={(e) => e.stopPropagation()}
+                          onKeyDown={(e) => e.stopPropagation()}
                           onChange={(e) => quickStatus(t, e.target.value as TaskStatus)}
                           className="w-full cursor-pointer rounded-full border border-solid border-vehicsim-line bg-vehicsim-surface px-3 py-[5px] text-[12px] font-semibold text-vehicsim-ink disabled:opacity-50"
                         >
@@ -547,40 +555,6 @@ export default function WorkspaceTasksPage() {
                       {dateLabel(t.due_date)}
                       {t.overdue && <span className="block text-[11px]">quá hạn</span>}
                     </span>
-                    <span className="flex w-[110px] shrink-0 justify-end gap-1">
-                      {active && (
-                        isManagerOrAdmin ? (
-                          <>
-                            <button
-                              type="button"
-                              disabled={busy}
-                              onClick={() => startEdit(t)}
-                              className="rounded-full px-3 py-[6px] text-[12px] font-semibold text-vehicsim-decision hover:bg-vehicsim-soft disabled:opacity-40"
-                            >
-                              Sửa
-                            </button>
-                            <button
-                              type="button"
-                              disabled={busy || t.report_count > 0}
-                              title={t.report_count > 0 ? "Task đã có báo cáo, không xoá được" : undefined}
-                              onClick={() => remove(t)}
-                              className="rounded-full px-3 py-[6px] text-[12px] font-semibold text-vehicsim-danger hover:bg-vehicsim-danger-bg disabled:cursor-not-allowed disabled:opacity-40"
-                            >
-                              Xoá
-                            </button>
-                          </>
-                        ) : t.assignee != null && userId != null && String(t.assignee.id) === String(userId) ? (
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() => handleOpenStatusModal(t)}
-                            className="rounded-full px-3 py-[6px] text-[12px] font-semibold text-vehicsim-decision hover:bg-vehicsim-soft disabled:opacity-40"
-                          >
-                            Tiến độ
-                          </button>
-                        ) : null
-                      )}
-                    </span>
                   </div>
                 ))}
               </TableScroll>
@@ -599,6 +573,57 @@ export default function WorkspaceTasksPage() {
           </p>
           </>}
 
+          {viewTask && (
+            <Modal title={`Task #${viewTask.id}`} onClose={() => setViewTask(null)} busy={busy}>
+              <div className="flex flex-col gap-4">
+                <div className="flex flex-col gap-1">
+                  <strong className="text-[16px] text-vehicsim-ink">{viewTask.title}</strong>
+                  <p className="whitespace-pre-line text-[13px] leading-[1.6] text-vehicsim-muted">{viewTask.description || "Không có mô tả"}</p>
+                </div>
+                <dl className="grid grid-cols-2 gap-x-6 gap-y-3 rounded-xl border border-solid border-vehicsim-line bg-vehicsim-soft p-4 text-[13px]">
+                  {([
+                    ["Người nhận", viewTask.assignee?.full_name ?? "Chưa giao"],
+                    ["Project", viewTask.project?.name ?? "—"],
+                    ["Ưu tiên", PRIORITY[viewTask.priority].label],
+                    ["Trạng thái", STATUS[viewTask.status].label],
+                    ["Tiến độ", `${viewTask.progress_pct}%`],
+                    ["Hạn", `${dateLabel(viewTask.due_date)}${viewTask.overdue ? " (quá hạn)" : ""}`],
+                    ["Người giao", viewTask.created_by?.full_name ?? "—"],
+                    ["Báo cáo", String(viewTask.report_count)],
+                  ] as const).map(([label, value]) => (
+                    <div key={label} className="flex flex-col gap-[2px]">
+                      <dt className="text-[12px] text-vehicsim-muted">{label}</dt>
+                      <dd className="font-semibold text-vehicsim-ink">{value}</dd>
+                    </div>
+                  ))}
+                </dl>
+                <div className="flex flex-wrap justify-end gap-2">
+                  <PillButton type="button" variant="light" onClick={() => setViewTask(null)}>Đóng</PillButton>
+                  {active && isManagerOrAdmin && (
+                    <>
+                      <PillButton
+                        type="button"
+                        variant="light"
+                        disabled={busy || viewTask.report_count > 0}
+                        title={viewTask.report_count > 0 ? "Task đã có báo cáo, không xoá được" : undefined}
+                        onClick={() => { const t = viewTask; setViewTask(null); void remove(t); }}
+                      >
+                        Xoá
+                      </PillButton>
+                      <PillButton type="button" variant="dark" disabled={busy} onClick={() => { const t = viewTask; setViewTask(null); startEdit(t); }}>
+                        Sửa
+                      </PillButton>
+                    </>
+                  )}
+                  {active && !isManagerOrAdmin && viewTask.assignee != null && userId != null && String(viewTask.assignee.id) === String(userId) && (
+                    <PillButton type="button" variant="dark" disabled={busy} onClick={() => { const t = viewTask; setViewTask(null); handleOpenStatusModal(t); }}>
+                      Cập nhật tiến độ
+                    </PillButton>
+                  )}
+                </div>
+              </div>
+            </Modal>
+          )}
           {statusModalTask && (
             <Modal title={`Cập nhật tiến độ task #${statusModalTask.id}`} onClose={() => setStatusModalTask(null)} busy={modalSaving}>
                 <form onSubmit={saveProgressModal} className="flex flex-col gap-4">
