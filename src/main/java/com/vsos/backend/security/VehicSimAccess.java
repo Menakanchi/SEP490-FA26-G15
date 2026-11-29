@@ -116,6 +116,19 @@ public class VehicSimAccess {
         }
     }
 
+    /** Số tin chat tối đa của MỘT người trong một cửa sổ rate-limit; cao hơn hạn mức tạo họ/candidate vì một cuộc trao đổi bình thường vượt 30 tin. */
+    static final int CHAT_MESSAGES_PER_WINDOW = 120;
+
+    /**
+     * Giới hạn tin chat workspace theo người dùng (chống lạm dụng, không phải điều tiết cuộc trò chuyện thông thường).
+     * Bucket riêng, không dùng chung hạn mức {@link #limitWrites} vốn tính cho thao tác tốn tài nguyên.
+     */
+    public void limitChatMessages(long userId) {
+        if (otp.hitRateLimit("vs_workspace_chat", String.valueOf(userId), CHAT_MESSAGES_PER_WINDOW)) {
+            throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "Bạn gửi tin quá nhanh, thử lại sau ít phút");
+        }
+    }
+
     /** Phạm vi xem lượt chạy theo role (xem {@link RunViewScope}); ADMIN không cần project đang mở. */
     public RunViewScope runViewScope(UserDetails user) {
         String role = roleOf(user);
