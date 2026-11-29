@@ -33,7 +33,7 @@ try {
    const form=document.querySelector("form");
    return form && Object.keys(form).some(key=>key.startsWith("__reactProps")&&typeof form[key]?.onSubmit==="function");
  });
- await page.locator('#login-email').fill("analysis-integration@example.invalid");
+ await page.locator('input[type="email"]').fill("analysis-integration@example.invalid");
  await page.locator('input[type="password"]').fill("Analysis-test-only-2026!");
  await page.getByRole("button",{name:"Đăng nhập",exact:true}).click();
  await page.waitForURL(base+"/");

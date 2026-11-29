@@ -17,8 +17,6 @@ import java.time.LocalDateTime;
 public class UserDto {
     private Long id;
     private String email;
-    /** Tên tài khoản tuỳ chọn (migration 031); {@code null} = chưa đặt. */
-    private String username;
     /** Mã role: ADMIN / MANAGER / ENGINEER / REVIEWER / EXPERIENCER */
     private RoleCode role;
 
@@ -63,7 +61,6 @@ public class UserDto {
         return UserDto.builder()
                 .id(user.getId())
                 .email(user.getEmail())
-                .username(user.getUsername())
                 .role(user.getRole() != null ? user.getRole().getCode() : null)
                 .isActive(user.getIsActive())
                 .lastName(user.getLastName())

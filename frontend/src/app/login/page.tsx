@@ -47,17 +47,15 @@ export default function LoginPage() {
       <form onSubmit={handleSubmit} className="flex flex-col gap-4">
         <div>
           <label htmlFor="login-email" className={labelClass}>
-            <Mail className="size-3.5" /> Email hoặc tên tài khoản
+            <Mail className="size-3.5" /> Email
           </label>
           <input
             id="login-email"
-            type="text"
+            type="email"
             required
-            autoComplete="username"
-            autoCapitalize="none"
-            spellCheck={false}
+            autoComplete="email"
             className={inputClass}
-            placeholder="ten@vidu.vn hoặc ten.tai.khoan"
+            placeholder="ten@vidu.vn"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
           />

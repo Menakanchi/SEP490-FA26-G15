@@ -40,7 +40,6 @@ CREATE TABLE users (
   auth_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
   id            BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   email         VARCHAR(255)  NOT NULL,
-  username      VARCHAR(30)   NULL COMMENT 'Tên tài khoản tuỳ chọn để đăng nhập thay email (migration 031); chữ thường, số, . _',
   password_hash VARCHAR(255)  NOT NULL,
   role_id       INT UNSIGNED  NOT NULL COMMENT 'Mỗi người đúng 1 role; tự đăng ký = EXPERIENCER',
   is_active     BOOLEAN       NOT NULL DEFAULT TRUE COMMENT 'ADMIN khóa/mở user; không xóa cứng để giữ lịch sử',
@@ -58,7 +57,6 @@ CREATE TABLE users (
   updated_at    DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
   UNIQUE KEY uq_users_email (email),
-  UNIQUE KEY uq_users_username (username),
   UNIQUE KEY uq_users_phone (phone_number),
   KEY idx_users_role (role_id),
   CONSTRAINT fk_users_role FOREIGN KEY (role_id) REFERENCES roles(id) ON DELETE RESTRICT ON UPDATE RESTRICT

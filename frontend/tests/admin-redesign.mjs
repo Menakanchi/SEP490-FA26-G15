@@ -95,7 +95,7 @@ try {
 
   // Exercise the actual login form against an intercepted response, never production credentials.
   await page.goto(base+"/login");
-  await page.getByLabel("Email hoặc tên tài khoản",{exact:true}).fill(actor.email);
+  await page.getByLabel("Email",{exact:true}).fill(actor.email);
   await page.getByLabel("Mật khẩu",{exact:true}).fill("Browser-fixture-only-12");
   await page.getByRole("button",{name:"Đăng nhập",exact:true}).click();await ready("Tài khoản");
   assert.equal(new URL(page.url()).pathname,"/admin/users");
@@ -329,7 +329,7 @@ try {
   assert.equal(await page.evaluate(()=>localStorage.getItem("vehicsim_access_token")),null);
   mode="normal";await page.goto(base+"/admin/workspaces");await page.waitForURL(base+"/login");
   // Log in again and verify the mobile menu can end the session through existing logout behavior.
-  await page.getByLabel("Email hoặc tên tài khoản",{exact:true}).fill(actor.email);await page.getByLabel("Mật khẩu",{exact:true}).fill("Browser-fixture-only-12");
+  await page.getByLabel("Email",{exact:true}).fill(actor.email);await page.getByLabel("Mật khẩu",{exact:true}).fill("Browser-fixture-only-12");
   await page.getByRole("button",{name:"Đăng nhập",exact:true}).click();await ready("Tài khoản");
   await page.setViewportSize({width:768,height:1024});await page.getByRole("button",{name:"Menu",exact:true}).click();
   await page.getByRole("button",{name:"Đăng xuất",exact:true}).filter({visible:true}).click();await page.waitForURL(base+"/login");

@@ -71,7 +71,7 @@ try {
   const page = await context.newPage(); page.setDefaultTimeout(15000);
   page.on("pageerror", e => errors.push(e.message));
   await page.goto(base + "/login");
-  await page.getByLabel("Email hoặc tên tài khoản", { exact: true }).fill(actor.email);
+  await page.getByLabel("Email", { exact: true }).fill(actor.email);
   await page.getByLabel("Mật khẩu", { exact: true }).fill("Browser-fixture-only-12");
   await page.getByRole("button", { name: "Đăng nhập", exact: true }).click();
   await page.waitForURL(u => u.pathname !== "/login");

@@ -24,7 +24,6 @@ export default function ProfilePage() {
   const { user, updateProfile, changePassword } = useAuth();
   const fileInput = useRef<HTMLInputElement>(null);
   const [fullName, setFullName] = useState("");
-  const [accountName, setAccountName] = useState("");
   const [avatarUrl, setAvatarUrl] = useState("");
   const [imageToCrop, setImageToCrop] = useState<string | null>(null);
   const [profileSaving, setProfileSaving] = useState(false);
@@ -39,7 +38,6 @@ export default function ProfilePage() {
     if (!user) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- nạp thông tin tài khoản vào biểu mẫu chỉnh sửa
     setFullName(user.full_name || user.name || "");
-    setAccountName(user.account_name || "");
     setAvatarUrl(user.avatar_url || "");
   }, [user]);
 
@@ -75,7 +73,7 @@ export default function ProfilePage() {
     setProfileSaving(true);
     setProfileFeedback(null);
     try {
-      await updateProfile(fullName, avatarUrl || undefined, accountName);
+      await updateProfile(fullName, avatarUrl || undefined);
       setProfileFeedback({ tone: "ok", text: "Đã lưu thông tin cá nhân." });
     } catch (err) {
       setProfileFeedback({ tone: "error", text: err instanceof Error ? err.message : "Không lưu được thông tin cá nhân." });
@@ -156,22 +154,6 @@ export default function ProfilePage() {
             <div>
               <label htmlFor="profile-email" className={labelClass}>Email đăng nhập</label>
               <input id="profile-email" type="email" autoComplete="username" value={user.email} readOnly className={inputClass + " read-only:bg-vehicsim-soft"} />
-            </div>
-            <div>
-              <label htmlFor="profile-account-name" className={labelClass}>Tên tài khoản</label>
-              <input
-                id="profile-account-name"
-                value={accountName}
-                onChange={(e) => setAccountName(e.target.value.toLowerCase())}
-                maxLength={30}
-                autoComplete="off"
-                autoCapitalize="none"
-                spellCheck={false}
-                placeholder="vd: nguyen.van.a"
-                aria-describedby="profile-account-name-hint"
-                className={inputClass}
-              />
-              <p id="profile-account-name-hint" className="mt-1.5 text-xs text-vehicsim-muted">Dùng thay email khi đăng nhập. Để trống nếu chỉ muốn đăng nhập bằng email.</p>
             </div>
             <dl className="flex flex-wrap items-baseline justify-between gap-2 text-sm">
               <dt className="text-vehicsim-muted">Vai trò</dt>

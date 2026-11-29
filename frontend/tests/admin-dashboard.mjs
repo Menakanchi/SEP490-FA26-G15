@@ -77,7 +77,7 @@ try{
  // Exercise the real login form with an intercepted session, without auto-restoring expired tokens.
  await page.goto(base+"/login");
  await page.waitForLoadState("networkidle");
- await page.getByLabel("Email hoặc tên tài khoản",{exact:true}).fill(actor.email);
+ await page.getByLabel("Email",{exact:true}).fill(actor.email);
  await page.getByLabel("Mật khẩu",{exact:true}).fill("Browser-fixture-only-12");
  await page.getByRole("button",{name:"Đăng nhập",exact:true}).click();await ready("Tài khoản");
  const before=reads.length;await entry();await ready("Tài khoản");
@@ -151,7 +151,7 @@ try{
  // Manager may browse the common vehicle catalog and manage workspaces, but not enter other technical workflows.
  role="MANAGER";
  await page.goto(base+"/login");
- await page.getByLabel("Email hoặc tên tài khoản",{exact:true}).fill(actor.email);
+ await page.getByLabel("Email",{exact:true}).fill(actor.email);
  await page.getByLabel("Mật khẩu",{exact:true}).fill("Browser-fixture-only-12");
  await page.getByRole("button",{name:"Đăng nhập",exact:true}).click();
  await page.waitForURL(base+"/workspace");
@@ -178,7 +178,7 @@ try{
  await page.goto(base+"/profile");assert.equal(new URL(page.url()).pathname,"/profile");
  // Old baseline / other simulator / optimization counts cannot complete the current baseline.
  role="ENGINEER";await page.goto(base+"/login");
- await page.getByLabel("Email hoặc tên tài khoản",{exact:true}).fill(actor.email);
+ await page.getByLabel("Email",{exact:true}).fill(actor.email);
  await page.getByLabel("Mật khẩu",{exact:true}).fill("Browser-fixture-only-12");
  await page.getByRole("button",{name:"Đăng nhập",exact:true}).click();
  await page.waitForURL(base+"/");

@@ -26,7 +26,7 @@ try {
     });
     const page = await context.newPage();
     await page.goto(base + "/login");
-    await page.getByLabel("Email hoặc tên tài khoản", { exact: true }).fill(actor.email);
+    await page.getByLabel("Email", { exact: true }).fill(actor.email);
     await page.getByLabel("Mật khẩu", { exact: true }).fill("Fixture-only-123");
     await page.getByRole("button", { name: "Đăng nhập", exact: true }).click();
     await page.waitForURL((u) => u.pathname !== "/login");

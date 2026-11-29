@@ -87,7 +87,7 @@ try {
   });
   const page = await context.newPage(); page.setDefaultTimeout(15000); page.on("pageerror", e => errors.push(e.message));
   await page.goto(base + "/login");
-  await page.getByLabel("Email hoặc tên tài khoản", { exact: true }).fill(actor.email);
+  await page.getByLabel("Email", { exact: true }).fill(actor.email);
   await page.getByLabel("Mật khẩu", { exact: true }).fill("Browser-fixture-only-14");
   await page.getByRole("button", { name: "Đăng nhập", exact: true }).click(); await page.waitForURL(u => u.pathname !== "/login");
   const listUrl = "/analysis/failures?view=failures&scenario_id=42&f_scenario=42&f_weather=RAIN&f_page=1&f_size=20";

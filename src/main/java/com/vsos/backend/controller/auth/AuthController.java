@@ -138,7 +138,7 @@ public class AuthController {
     @Operation(summary = "Cập nhật họ tên", security = @SecurityRequirement(name = OpenApiConfig.BEARER_AUTH))
     @PutMapping("/me")
     public ResponseEntity<UserDto> updateMe(@Valid @RequestBody ProfileUpdateRequest body, @AuthenticationPrincipal UserDetails userDetails) {
-        return ResponseEntity.ok(authService.updateProfile(userDetails.getUsername(), body.fullName(), body.username()));
+        return ResponseEntity.ok(authService.updateProfile(userDetails.getUsername(), body.fullName()));
     }
 
     @Operation(summary = "Đổi mật khẩu",

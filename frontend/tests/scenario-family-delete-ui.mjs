@@ -59,7 +59,7 @@ async function session(role, { writable = true, contextFailure = false, selected
   page.on("pageerror", error => errors.push(error.message));
   page.setDefaultTimeout(15000);
   await page.goto(base + "/login");
-  await page.getByLabel("Email hoặc tên tài khoản", { exact: true }).fill(actor(role).email);
+  await page.getByLabel("Email", { exact: true }).fill(actor(role).email);
   await page.getByLabel("Mật khẩu", { exact: true }).fill("Fixture-password-15");
   await page.getByRole("button", { name: "Đăng nhập", exact: true }).click();
   await page.waitForURL(url => url.pathname !== "/login");

@@ -27,10 +27,6 @@ public class User {
     @Column(nullable = false, unique = true, length = 255)
     private String email;
 
-    /** Tên tài khoản tuỳ chọn để đăng nhập thay email (migration 031); {@code null} = chưa đặt. */
-    @Column(unique = true, length = 30)
-    private String username;
-
     @Column(name = "password_hash", nullable = false, length = 255)
     private String passwordHash;
 
