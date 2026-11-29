@@ -979,6 +979,16 @@ export interface WorkspaceMember {
   user_id: number; full_name: string; email: string; role: WorkspaceMemberRole; is_active: boolean; joined_at: string;
   added_by: WorkspaceUserRef | null; project_count: number; owned_project_count: number; open_task_count: number;
 }
+/** Hồ sơ một thành viên cho Manager của workspace (ADR-074); không có ngày sinh / địa chỉ. */
+export interface WorkspaceMemberProfile {
+  user_id: number; full_name: string; email: string; role: string; is_active: boolean;
+  phone_number: string | null; gender: "MALE" | "FEMALE" | "OTHER" | null; bio: string | null; avatar_url: string | null;
+  last_login_at: string | null; account_created_at: string | null; joined_at: string; added_by: WorkspaceUserRef | null;
+  projects: { id: number; name: string; status: string; owner: boolean }[];
+  task_counts: Record<"TODO" | "IN_PROGRESS" | "REVIEW" | "DONE", number>;
+  recent_tasks: { id: number; title: string; status: TaskStatus; priority: TaskPriority; progress_pct: number; due_date: string | null; overdue: boolean }[];
+  report_counts: Record<"SUBMITTED" | "APPROVED" | "REJECTED", number>;
+}
 /** Người thêm được: tài khoản tự đăng ký (EXPERIENCER); role ENGINEER / REVIEWER chọn lúc thêm (ADR-045). */
 export interface WorkspaceMemberCandidate { user_id: number; full_name: string; email: string; role: "EXPERIENCER" }
 export type TaskPriority = "LOW" | "MEDIUM" | "HIGH" | "URGENT";

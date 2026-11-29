@@ -1,6 +1,8 @@
 package com.vsos.backend.service.workspace;
 
 import com.vsos.backend.dto.workspace.WorkspaceDtos.MemberItem;
+import com.vsos.backend.dto.workspace.WorkspaceDtos.MemberProfile;
+import com.vsos.backend.repository.common.Row;
 import com.vsos.backend.dto.workspace.WorkspaceDtos.RemoveMemberResult;
 import com.vsos.backend.dto.workspace.WorkspaceDtos.UserRef;
 import com.vsos.backend.dto.workspace.WorkspaceDtos.WorkspaceSummary;
@@ -13,7 +15,9 @@ import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
 
 import java.time.LocalDateTime;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -329,5 +333,56 @@ class WorkspaceServiceTest {
     void removingSomeoneWhoIsNotAMemberIsNotFound() {
         assertThatThrownBy(() -> service.removeMember(MANAGER, "MANAGER", WS, ENGINEER)).isInstanceOf(NotFoundException.class);
         verify(repo, never()).removeMember(anyLong(), anyLong());
+    }
+
+    // ------------------------------------------------------------------ hồ sơ thành viên (ADR-074)
+
+    private static Row profileRow() {
+        Map<String, Object> m = new HashMap<>();
+        m.put("user_id", ENGINEER); m.put("full_name", "Kỹ Sư Một"); m.put("email", "e@example.com"); m.put("role", "ENGINEER");
+        m.put("is_active", true); m.put("phone_number", "0900000001"); m.put("gender", "FEMALE"); m.put("bio", "AEB");
+        m.put("avatar_url", null); m.put("last_login_at", null); m.put("account_created_at", LocalDateTime.now());
+        m.put("joined_at", LocalDateTime.now()); m.put("added_by_id", MANAGER); m.put("added_by_name", "Quản Lý"); m.put("added_by_email", "m@example.com");
+        return new Row(m);
+    }
+
+    @Test
+    void managerOfWorkspaceSeesMemberProfileWithWorkInWorkspace() {
+        when(repo.memberProfile(WS, ENGINEER)).thenReturn(profileRow());
+        when(repo.memberProjects(WS, ENGINEER)).thenReturn(List.of(new Row(Map.of("id", 3L, "name", "Đêm", "status", "ACTIVE", "owner", true))));
+        when(repo.memberTaskCounts(WS, ENGINEER)).thenReturn(List.of(new Row(Map.of("status", "IN_PROGRESS", "n", 2L))));
+        when(repo.memberRecentTasks(WS, ENGINEER, 10)).thenReturn(List.of());
+        when(repo.memberReportCounts(WS, ENGINEER)).thenReturn(List.of(new Row(Map.of("status", "APPROVED", "n", 1L))));
+
+        MemberProfile p = service.memberProfile(MANAGER, "MANAGER", WS, ENGINEER);
+
+        assertThat(p.email()).isEqualTo("e@example.com");
+        assertThat(p.phoneNumber()).isEqualTo("0900000001");
+        assertThat(p.addedBy().id()).isEqualTo(MANAGER);
+        assertThat(p.projects()).singleElement().satisfies(pr -> assertThat(pr.owner()).isTrue());
+        assertThat(p.taskCounts()).containsEntry("IN_PROGRESS", 2).containsEntry("TODO", 0).containsEntry("DONE", 0);
+        assertThat(p.reportCounts()).containsEntry("APPROVED", 1).containsEntry("SUBMITTED", 0);
+    }
+
+    @Test
+    void adminMaySeeMemberProfile() {
+        when(repo.memberProfile(WS, ENGINEER)).thenReturn(profileRow());
+        assertThat(service.memberProfile(99L, "ADMIN", WS, ENGINEER).userId()).isEqualTo(ENGINEER);
+    }
+
+    @Test
+    void otherManagerAndPlainMembersGetNotFoundForMemberProfile() {
+        when(repo.memberProfile(WS, ENGINEER)).thenReturn(profileRow());
+        assertThatThrownBy(() -> service.memberProfile(OTHER_MANAGER, "MANAGER", WS, ENGINEER)).isInstanceOf(NotFoundException.class);
+        // Thành viên cùng workspace không xem hồ sơ người khác (chỉ danh sách thành viên).
+        assertThatThrownBy(() -> service.memberProfile(21L, "ENGINEER", WS, ENGINEER)).isInstanceOf(NotFoundException.class);
+        verify(repo, never()).memberProfile(anyLong(), anyLong());
+    }
+
+    @Test
+    void personOutsideWorkspaceIsNotFound() {
+        when(repo.memberProfile(WS, 77L)).thenReturn(null);
+        assertThatThrownBy(() -> service.memberProfile(MANAGER, "MANAGER", WS, 77L)).isInstanceOf(NotFoundException.class);
+        verify(repo, never()).memberProjects(anyLong(), anyLong());
     }
 }
