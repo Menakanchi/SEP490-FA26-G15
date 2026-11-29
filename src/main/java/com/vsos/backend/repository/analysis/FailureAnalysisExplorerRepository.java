@@ -82,10 +82,14 @@ public class FailureAnalysisExplorerRepository {
             + "JSON_EXTRACT(document,'$.report.failure_candidates[*].type') AS failure_types, "
             + "JSON_EXTRACT(document,'$.report.failure_candidates[*].status') AS failure_statuses, "
             + "JSON_EXTRACT(document,'$.report.root_cause_hypotheses[*].type') AS cause_types, "
-            + "JSON_EXTRACT(document,'$.report.root_cause_hypotheses[*].status') AS cause_statuses "
+            + "JSON_EXTRACT(document,'$.report.root_cause_hypotheses[*].status') AS cause_statuses, "
+            + "CASE WHEN JSON_TYPE(JSON_EXTRACT(document,'$.report.failure_candidates'))='ARRAY' "
+            + "THEN JSON_EXTRACT(document,'$.report.failure_candidates') ELSE NULL END AS failure_claims, "
+            + "CASE WHEN JSON_TYPE(JSON_EXTRACT(document,'$.report.root_cause_hypotheses'))='ARRAY' "
+            + "THEN JSON_EXTRACT(document,'$.report.root_cause_hypotheses') ELSE NULL END AS cause_claims "
             + "FROM ranked_reports WHERE rn=1), "
             + "run_projection AS (SELECT r.*,v.version_no,v.weather,v.ego_speed_kmh,v.initial_distance_m,v.road_friction, "
-            + "s.code,s.name,s.category,p.report_id,p.execution_id,p.document,p.physical_outcome,p.failure_types,p.failure_statuses,p.cause_types,p.cause_statuses, "
+            + "s.code,s.name,s.category,p.report_id,p.execution_id,p.document,p.physical_outcome,p.failure_types,p.failure_statuses,p.cause_types,p.cause_statuses,p.failure_claims,p.cause_claims, "
             + "CASE WHEN r.aeb_mode='OFF' THEN 'NOT_APPLICABLE' WHEN p.report_id IS NULL THEN 'NOT_ANALYZED' "
             + "WHEN JSON_CONTAINS(p.failure_statuses,JSON_QUOTE('SUSPECTED')) THEN 'SUSPECTED' ELSE 'UNKNOWN' END AS classification "
             + "FROM simulation_runs r JOIN scenario_versions v ON v.id=r.scenario_version_id AND v.scenario_id=r.scenario_id "
@@ -94,7 +98,9 @@ public class FailureAnalysisExplorerRepository {
 
     private static String searchScenarios() {
         return " AND (s.name LIKE ? OR s.code LIKE ? OR CAST(s.id AS CHAR)=? OR EXISTS "
-                + "(SELECT 1 FROM scenario_versions sv WHERE sv.scenario_id=s.id AND CAST(sv.id AS CHAR)=?) OR EXISTS "
+                + "(SELECT 1 FROM scenario_versions sv WHERE sv.scenario_id=s.id AND "
+                + "(CAST(sv.id AS CHAR)=? OR CAST(sv.version_no AS CHAR)=? OR "
+                + "CONCAT(s.code,'-',LPAD(sv.version_no,GREATEST(3,CHAR_LENGTH(CAST(sv.version_no AS CHAR))),'0')) LIKE ?)) OR EXISTS "
                 + "(SELECT 1 FROM simulation_runs sr WHERE sr.project_id=s.project_id AND sr.scenario_id=s.id AND CAST(sr.id AS CHAR)=?))";
     }
 
@@ -104,7 +110,7 @@ public class FailureAnalysisExplorerRepository {
         List<Object> args = new ArrayList<>(List.of(project,project,project));
         if (q != null && !q.isBlank()) {
             where += searchScenarios();
-            String term=q.trim(); args.add("%"+term+"%"); args.add("%"+term+"%"); args.add(term); args.add(term); args.add(term);
+            String term=q.trim(); args.add("%"+term+"%"); args.add("%"+term+"%"); args.add(term); args.add(term); args.add(term); args.add("%"+term+"%"); args.add(term);
         }
         String grouped = "SELECT s.id AS scenario_id,s.code,s.name,s.category, "
                 + "(SELECT COUNT(*) FROM scenario_versions v WHERE v.scenario_id=s.id AND v.source='GENERATED') AS variant_count, "
@@ -125,7 +131,7 @@ public class FailureAnalysisExplorerRepository {
             return item;
         }).toList();
         List<Object> countArgs = new ArrayList<>(); countArgs.add(project);
-        if (q != null && !q.isBlank()) {String term=q.trim(); countArgs.add("%"+term+"%");countArgs.add("%"+term+"%");countArgs.add(term);countArgs.add(term);countArgs.add(term);}
+        if (q != null && !q.isBlank()) {String term=q.trim(); countArgs.add("%"+term+"%");countArgs.add("%"+term+"%");countArgs.add(term);countArgs.add(term);countArgs.add(term);countArgs.add("%"+term+"%");countArgs.add(term);}
         long total=((Number)db.scalar("SELECT COUNT(*) FROM scenarios s"+where,countArgs.toArray())).longValue();
         Row summary=rows.isEmpty() && total>0 ? db.first(REPORTS+"SELECT COUNT(*) AS scenario_count,COALESCE(SUM(variant_count),0) AS variant_count, "
                 +"COALESCE(SUM(analyzed_count),0) AS analyzed_count,NULL AS confirmed_count, "
@@ -146,12 +152,19 @@ public class FailureAnalysisExplorerRepository {
     public Map<String,Object> runs(long project,long scenario,String q,Long variant,Long run,String mode,String classification,
                                    String type,String cause,String physical,int limit,int offset,String sort,String weather,
                                    Double egoMin,Double egoMax,Double distanceMin,Double distanceMax) {
+        return runs(project,scenario,q,variant,run,mode,classification,type,cause,physical,limit,offset,sort,weather,
+                egoMin,egoMax,distanceMin,distanceMax,null);
+    }
+
+    public Map<String,Object> runs(long project,long scenario,String q,Long variant,Long run,String mode,String classification,
+                                   String type,String cause,String physical,int limit,int offset,String sort,String weather,
+                                   Double egoMin,Double egoMax,Double distanceMin,Double distanceMax,String hypothesisStatus) {
         paging(limit,offset,sort);
         if (db.first("SELECT id FROM scenarios WHERE project_id=? AND id=?",project,scenario)==null)
             throw new FailureAnalysisException(404,"DB_SELECTION_NOT_FOUND");
         String where=" WHERE p.scenario_id=?"; List<Object> args=new ArrayList<>(List.of(project,project,scenario));
-        if(q!=null&&!q.isBlank()) {String term=q.trim();where+=" AND (p.name LIKE ? OR p.code LIKE ? OR CAST(p.scenario_id AS CHAR)=? OR CAST(p.scenario_version_id AS CHAR)=? OR CAST(p.id AS CHAR)=?)";
-            args.add("%"+term+"%");args.add("%"+term+"%");args.add(term);args.add(term);args.add(term);}
+        if(q!=null&&!q.isBlank()) {String term=q.trim();where+=" AND (p.name LIKE ? OR p.code LIKE ? OR CAST(p.scenario_id AS CHAR)=? OR CAST(p.scenario_version_id AS CHAR)=? OR CAST(p.version_no AS CHAR)=? OR CONCAT(p.code,'-',LPAD(p.version_no,GREATEST(3,CHAR_LENGTH(CAST(p.version_no AS CHAR))),'0')) LIKE ? OR CAST(p.id AS CHAR)=?)";
+            args.add("%"+term+"%");args.add("%"+term+"%");args.add(term);args.add(term);args.add(term);args.add("%"+term+"%");args.add(term);}
         if(variant!=null){where+=" AND p.scenario_version_id=?";args.add(variant);}
         if(run!=null){where+=" AND p.id=?";args.add(run);}
         if(mode!=null&&!mode.isBlank()){if(!Set.of("ON","OFF").contains(mode))throw new FailureAnalysisException(400,"FA_REQUEST_ARGUMENT_INVALID");where+=" AND p.aeb_mode=?";args.add(mode);}
@@ -159,7 +172,16 @@ public class FailureAnalysisExplorerRepository {
             if("CONFIRMED".equals(classification))throw new FailureAnalysisException(409,"FA_CONTEXT_CURRENTNESS_UNAVAILABLE");
             if(!Set.of("SUSPECTED","UNKNOWN","NOT_APPLICABLE","NOT_ANALYZED").contains(classification))throw new FailureAnalysisException(400,"FA_REQUEST_ARGUMENT_INVALID");where+=" AND p.classification=?";args.add(classification);}
         if(type!=null&&!type.isBlank()){where+=" AND JSON_CONTAINS(p.failure_types,JSON_QUOTE(?))";args.add(type);}
-        if(cause!=null&&!cause.isBlank()){where+=" AND JSON_CONTAINS(p.cause_types,JSON_QUOTE(?))";args.add(cause);}
+        if(hypothesisStatus!=null&&!hypothesisStatus.isBlank()) {
+            // The status belongs to the same persisted hypothesis as the type, not any other claim in the report.
+            // Context freshness is not verified by this explorer; no confirmed/approved status is offered.
+            if(!Set.of("SUSPECTED","INCONCLUSIVE").contains(hypothesisStatus))
+                throw new FailureAnalysisException(400,"FA_REQUEST_ARGUMENT_INVALID");
+            if(cause!=null&&!cause.isBlank()) {
+                where+=" AND JSON_CONTAINS(p.cause_claims,JSON_OBJECT('type',?,'status',?))";
+                args.add(cause);args.add(hypothesisStatus);
+            } else {where+=" AND JSON_CONTAINS(p.cause_statuses,JSON_QUOTE(?))";args.add(hypothesisStatus);}
+        } else if(cause!=null&&!cause.isBlank()){where+=" AND JSON_CONTAINS(p.cause_types,JSON_QUOTE(?))";args.add(cause);}
         if(physical!=null&&!physical.isBlank()){where+=" AND COALESCE(p.physical_outcome,'UNKNOWN')=?";args.add(physical);}
         if(weather!=null&&!weather.isBlank()) {
             if(!Set.of("CLEAR","CLOUDY","RAIN","HEAVY_RAIN","FOG").contains(weather))throw new FailureAnalysisException(400,"FA_REQUEST_ARGUMENT_INVALID");
@@ -177,7 +199,7 @@ public class FailureAnalysisExplorerRepository {
             }
         }
         String select="SELECT p.id AS run_id,p.project_id,p.scenario_id,p.scenario_version_id,p.version_no,p.random_seed,p.repetition,p.attempt,p.aeb_mode,p.status,p.simulator_type,p.simulator_version, "
-                + "p.report_id,p.execution_id,p.classification,COALESCE(p.physical_outcome,'UNKNOWN') AS physical_outcome,p.failure_types,p.failure_statuses,p.cause_types,p.cause_statuses";
+                + "p.report_id,p.execution_id,p.classification,COALESCE(p.physical_outcome,'UNKNOWN') AS physical_outcome,p.failure_claims,p.cause_claims";
         for(String metric:List.of("rms_jerk_mps3","impact_speed_mps","stopping_distance_m")) {
             String base="report.objectives."+metric;
             select+=","+field("p.document",base+".canonical_value.value")+" AS "+metric+"_value";
@@ -202,8 +224,8 @@ public class FailureAnalysisExplorerRepository {
             String term=q.trim();
             from+=" AND (CAST(v.id AS CHAR)=? OR CAST(v.version_no AS CHAR)=? OR EXISTS "
                     +"(SELECT 1 FROM scenarios s WHERE s.id=v.scenario_id AND s.project_id=? "
-                    +"AND (s.name LIKE ? OR s.code LIKE ? OR CAST(s.id AS CHAR)=?)))";
-            args.add(term);args.add(term);args.add(project);args.add("%"+term+"%");args.add("%"+term+"%");args.add(term);
+                    +"AND (s.name LIKE ? OR s.code LIKE ? OR CAST(s.id AS CHAR)=? OR CONCAT(s.code,'-',LPAD(v.version_no,GREATEST(3,CHAR_LENGTH(CAST(v.version_no AS CHAR))),'0')) LIKE ?)))";
+            args.add(term);args.add(term);args.add(project);args.add("%"+term+"%");args.add("%"+term+"%");args.add(term);args.add("%"+term+"%");
         }
         if(withoutRuns)from+=" AND NOT EXISTS (SELECT 1 FROM simulation_runs r WHERE r.project_id=? AND r.scenario_id=v.scenario_id AND r.scenario_version_id=v.id)";
         if(withoutRuns)args.add(project);
@@ -220,9 +242,9 @@ public class FailureAnalysisExplorerRepository {
         result.put("analysis_status",row.str("report_id")==null?"NOT_ANALYZED":"ANALYZED");
         result.put("currentness_scope","PRODUCER_IDENTITY_ATTEMPT_AND_BYTES");
         result.put("context_freshness",row.str("report_id")==null?"NOT_AVAILABLE":"UNVERIFIED");
-        result.put("failure_candidates",claims(row.str("failure_types"),row.str("failure_statuses")));
-        result.put("root_cause_hypotheses",claims(row.str("cause_types"),row.str("cause_statuses")));
-        for(String raw:List.of("failure_types","failure_statuses","cause_types","cause_statuses"))result.remove(raw);
+        result.put("failure_candidates",claims(row.str("failure_claims")));
+        result.put("root_cause_hypotheses",claims(row.str("cause_claims")));
+        result.remove("failure_claims");result.remove("cause_claims");
         Map<String,Object> objectives=new LinkedHashMap<>();
         for(String key:List.of("rms_jerk_mps3","impact_speed_mps","stopping_distance_m")) {
             String value=row.str(key+"_value");
@@ -233,10 +255,14 @@ public class FailureAnalysisExplorerRepository {
         }
         result.put("objectives",objectives);return result;
     }
-    private static List<Map<String,Object>> claims(String types,String statuses) {
-        if(types==null)return List.of();
-        List<?> t=Json.parseList(types);List<?> s=statuses==null?List.of():Json.parseList(statuses);
-        List<Map<String,Object>> out=new ArrayList<>();for(int i=0;i<t.size();i++) {Map<String,Object> item=new LinkedHashMap<>();item.put("type",t.get(i));item.put("status",i<s.size()?s.get(i):null);out.add(item);}return out;
+    private static List<Map<String,Object>> claims(String claims) {
+        if(claims==null)return List.of();
+        List<Map<String,Object>> out=new ArrayList<>();
+        for(Object claim:Json.parseList(claims)) {
+            if(!(claim instanceof Map<?,?> c))continue;
+            Map<String,Object> item=new LinkedHashMap<>();item.put("type",c.get("type"));item.put("status",c.get("status"));out.add(item);
+        }
+        return out;
     }
     private static Map<String,Object> envelope(long project,List<Map<String,Object>> items,long total,int limit,int offset){Map<String,Object> out=new LinkedHashMap<>();out.put("project_id",project);out.put("items",items);out.put("total",total);out.put("limit",limit);out.put("offset",offset);return out;}
     private static void paging(int limit,int offset,String sort){if(limit<1||limit>100||offset<0||offset>100000||!Set.of("id_asc","id_desc").contains(sort))throw new FailureAnalysisException(400,"PAGINATION_INVALID");}

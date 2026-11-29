@@ -1,0 +1,54 @@
+# Phase 03 — Mô hình vật lý và đối chiếu kết quả mô phỏng
+
+Ngày 29/11/2026. Kế hoạch và báo cáo duy nhất của Phase 03. Bắt đầu trên `main-chuvvV1`, HEAD `cd144b1b9c476a100c7a50aa56fca67fb9e59de3`, working tree sạch; giữ nguyên stash. Đã đọc hồ sơ khoa học Phase 01, báo cáo Phase 02, quy định repository, contract, ADR và calibration liên quan. Không commit/push, không dùng DB nhóm.
+
+**Trạng thái:** đã triển khai output vật lý có điều kiện và đối chiếu offline trên mẫu lịch sử. CARLA mới, MySQL và calibration thực địa **chưa được xác minh**. Không kết luận rằng mọi trường hợp đã có thể suy nguyên nhân AEB hoặc chứng nhận tránh va chạm.
+
+## Cơ sở khoa học và mô hình
+
+- Giữ P01–P05, G01–G04, I01, T01/T02 và objective hiện hành; bổ sung phân rã P02 và cách trình bày, không thay giá trị canonical hay thuật toán AEB/MOBO. Chi tiết input/pointer, đơn vị, giả định, ví dụ và giới hạn ở [formula audit](../../failure-analysis-v3/scientific-audit/03-formula-audit.md), nguồn ở [reference catalog](../../failure-analysis-v3/scientific-audit/02-scientific-reference-catalog.md).
+- [Yang et al. 2019](https://pmc.ncbi.nlm.nih.gov/articles/PMC6864679/) §3.3.2, (6) hỗ trợ TTC dọc; §3.3.3, (9) hỗ trợ cấu trúc khoảng phản ứng/phanh, **không phải** biểu thức ramp dưới đây. [Brosowsky 2023](https://publikationen.bibliothek.kit.edu/1000165289/151813535), luận án KIT §4.3, (4.31)/(4.34), hỗ trợ tích phân jerk; không chứng nhận CARLA. [Euro NCAP VRU v4.5.1](https://cdn.euroncap.com/cars/assets/euro_ncap_aeb_lss_vru_test_protocol_v451_cb0d5dfd0a.pdf) dùng để đối chiếu định nghĩa, không chứng nhận project. REF-02, 03, 05–07, 09 chưa xác minh được phương trình toàn văn; không dùng abstract như chứng cứ phương trình.
+- P02 là suy diễn động học từ giả định ban đầu `a₀=0`, không phải công thức trích nguyên từ paper: `s_delay=vτ`; với `dv/du=−ju`, `s_ramp=vu−ju³/6`. Thời gian tới cap `T=a/j`. Nếu dừng trong ramp, `u=sqrt(2v/j)`, `s=vτ+2vu/3`. Nếu không, `v₁=v−a²/(2j)` và `s=vτ+vT−jT³/6+v₁²/(2a)`. Tốc độ bằng 0 cho quãng và thời gian 0, không tích phân sang tốc độ âm. `a=min(cap cấu hình, cap xe, cap adapter, μg)` là **giả định model**, không phải giảm tốc thực đo; thiếu cap không tự thay mặc định.
+- Oracle độc lập: `v=10 m/s`, `τ=0,2 s`, `a=5 m/s²`, `j=10 m/s³` cho các quãng `2 + 4,791667 + 7,65625 = 14,447917 m`; với `v=1 m/s` dừng trong ramp và tổng `0,498142 m`. Test còn tích phân midpoint riêng theo từng pha, so với nghiệm giải tích. Trễ trong model được tính từ mốc reference, không cộng lại elapsed delay tại command.
+- Có xung đột định danh lịch sử: `T01` được dùng cho cả quãng telemetry và phép tính mốc thời gian timeline. Hai phép có nguồn và ý nghĩa khác nhau; item so sánh mới không viện dẫn T01 cho phép trừ timestamp. Chưa đổi nhãn lịch sử trong contract; Phase 04/05 phải đọc ý nghĩa/nguồn từng trường, không coi nhãn này là chứng nhận đồng bộ.
+
+## Lỗi đã sửa và contract đối chiếu
+
+`DiagnosticReport.feasibility` trước đó gọi `StoppingModel.windows(..., true)` mà chưa chứng minh toàn quỹ đạo chưa phanh hoặc chưa nhiễm hậu va chạm. Caller nay không tạo cửa sổ phản thực và trả `UNBRAKED_PATH_AND_PRECONTACT_ORDER_UNVERIFIED`; vẫn tính screen tại detection/decision nếu frame và đầu vào hợp lệ. Thứ tự giữa mốc core và contact recorder chưa xác minh, nên screen chỉ là giả định tại điểm, không là bằng chứng cơ hội phanh sớm, nghĩa vụ kích hoạt hay deadline tránh va chạm. Tại command không tính lại trễ đã qua khi chưa biết gia tốc ban đầu. OFF chỉ là shadow/hypothetical, không phải lệnh AEB thực.
+
+`report.physics_comparison` là metadata bổ sung: mỗi item có câu hỏi, giá trị/source, reference, đơn vị, trạng thái so sánh, chênh lệch khi hợp lệ, giả định, formula và giải thích tiếng Việt. Khoảng cách gần lấy từ tọa độ core là **giá trị suy ra có điều kiện**, không phải khoảng hở đã đo giữa hai mesh; hiệu khoảng cách là screen một chiều chứ không phải sai số dự báo. Canonical stopping có thể gồm ngoại suy, model có mốc/giả định khác nên chưa trừ hai số. Cap model và đỉnh giảm tốc recorder khác ngữ nghĩa. Chưa có dự báo va chạm/tốc độ impact 2D cùng clock/actor/định nghĩa, không tính sai số; thời gian từ decision tới command cùng clock core không phải toàn bộ trễ vật lý. Thiếu một claim không xóa các claim hợp lệ khác. Các trường provenance, trạng thái, clock, formula và lý do có thể dùng cho Phase 04/05; UI phải tôn trọng status/reference thay vì gọi mọi `observed` là đo trực tiếp.
+
+Pedestrian crossing tiếp tục dùng geometry/hình học hậu nghiệm và `AvoidabilityAnalyzer` như screen phản thực một hành động, với shape/velocity/horizon có điều kiện. TTC dọc không được gán làm thời điểm collision 2D; không lấy quỹ đạo tương lai làm dự báo độc lập. Chưa thêm dự báo 2D vì thiếu transform/heading, xác thực chuyển động, uncertainty và clock phù hợp. Overlap hình học không tự là sensor collision. Không suy phanh nhầm từ việc cuối cùng không va chạm.
+
+Đối chiếu ON/OFF yêu cầu mode, run/attempt, project/scenario/variant, seed/repetition, xe/cấu hình, môi trường, simulator, physics và provenance phù hợp; cặp mơ hồ hoặc thiếu identity bị từ chối. Hash core khai báo không đồng nghĩa xác thực binary. Nếu cả hai contact scalar hợp lệ và cùng semantic, hiệu là **quan sát có điều kiện**, không chứng minh nhân quả do timing, disturbance và writer chưa kiểm soát. Thiếu OFF không chặn phân tích ON. Raw Golden18 thiếu identity đầy đủ không còn xuất delta chỉ dựa case/seed.
+
+Ba objective không thay đổi: jerk canonical giữ filter/window/profile producer; impact canonical không đồng nhất tốc độ ego hay recorder relative; stopping canonical có thể chứa phần ước tính sau trace. Không đổi aggregation, handoff, approval, domain hoặc dispatch gates. Report cũ vẫn đọc được; báo cáo mới có metadata mới và digest được tính lại.
+
+## Đối chiếu các mẫu lịch sử
+
+Đây là export lịch sử, **không phải CARLA mới**. Project 4, scenario 26; các cặp 1032/1033/1034 có cùng variant, seed lần lượt 49032/49033/49034, repetition 1 và attempt 1 theo khai báo. Các số dưới đây được đọc/tính từ sample; dấu `—` là thiếu hoặc không áp dụng, không phải 0. Outcome không có contact đã bind được ghi UNKNOWN khi độ bao phủ chưa chứng minh.
+
+| Run / mode | Ghi nhận / căn cứ điều tra | Mốc model, tốc độ; khoảng / dừng / margin (m) | Canonical jerk / impact / stop |
+|---|---|---|---|
+| 2498 ON | Có detection, không decision/command; không contact được hỗ trợ, không tự kết luận an toàn hay lỗi không phanh. | Detection 2,15 s; 13,871 m/s; 10,748 / 22,329 / −11,581. | — / — / — |
+| 2510 OFF | Không gán lỗi AEB OFF; không contact được hỗ trợ. | Detection 2,15 s; 13,873 m/s; 10,748 / 22,335 / −11,587. | — / — / — |
+| 2499 ON | Sensor contact; nghi ngờ `INEFFECTIVE_BRAKING`, nguyên nhân chưa xác nhận. | Decision 2,35 s; 13,873 m/s; 17,964 / 22,335 / −4,371. | 17,68 / 6,067 / 17,518 |
+| 2511 OFF | Sensor contact; decision 2,35 s là shadow, không có command AEB thực. | Shadow 2,35 s; 13,873 m/s; 17,964 / 22,335 / −4,371. | — / 13,961 / — |
+| 2500 ON | `FALSE_BRAKING` nghi ngờ; cuối 0,018 m/s không chứng minh dừng hẳn, không suy phanh nhầm chỉ vì không có contact. | Decision 2,35 s; 13,873 m/s; 17,964 / 22,335 / −4,371. | 21,621 / — / 16,627 |
+| 2512 OFF | Không gán lỗi AEB OFF; không contact được hỗ trợ. | Shadow 2,30 s; 13,835 m/s; 18,657 / 22,227 / −3,570. | — / — / — |
+
+**Ví dụ đầy đủ 2499:** model dùng max cấu hình 8, cap xe 9,5, cap adapter 5,69 m/s², ma sát 1,0, buildup 20 m/s³, activation 0,15 s và thành phần lịch trình 0,10 s. Cap tính là 5,69 m/s²; quãng trễ 3,46825 m, ramp 3,87011 m, giảm tốc đều 14,99627 m, tổng 22,33463 m. Mốc core decision 2,35 s, command 2,60 s (hiệu 0,25 s); chưa xác định applied control hay physical onset. P01/P02/P04/G01 là screen có điều kiện, không chứng minh phanh muộn. Canonical stop 17,518 m khác định nghĩa/mốc và có thể ngoại suy; cuối run xe còn 5,867 m/s. Phần decomposition theo profile hiện có khoảng 14,493 m trace và 3,025 m ngoại suy, không đổi canonical.
+
+Collection 1033 có hai contact recorder: tốc độ tương đối trước contact của ON 6,084 m/s và OFF 13,999 m/s, chênh 7,915 m/s; đây là giá trị recorder, không phải phép trừ hai objective canonical 6,067 và 13,961. Cặp `MATCHED_DECLARED_CONTEXT`, hash binary chỉ được khai báo; không chứng minh ON gây toàn bộ mức giảm. Hai collection 1032/1034 không có hai contact hợp lệ nên không tạo chênh tốc độ va chạm. Ở 2500, geometry hậu nghiệm và screen phản thực cho các kết quả khác loại; không dùng chúng để xác nhận nguyên nhân phanh nhầm.
+
+Mẫu standalone run2499 v2 SHA-256 `33c935d8a8075edce3400879ebfd6f543b64fe1b380879eef3719c9899945244`. Digest Phase 02 đã ghi `349d23172113efb9395c905885eb9391072645fdf43ae2f483afc5261cb6295d`; digest Phase 03 standalone `f2cb6796f725880625798e8647d03addff498a6115ef16650ccbc318fd5a175b`: cấu trúc metadata khác, không phải thay input. Bản collection có scope SHA container khác bản standalone; không coi checksum container là checksum bytes độc lập của từng member.
+
+## Kiểm chứng và phần còn lại
+
+- Clean build offline output cô lập: 266 source, 140 test source; focused **360 PASS, 1 SKIP, 0 lỗi** trên 361 ca, gồm công thức/oracle, geometry/avoidability, JSON samples, DB adapter giả lập, Golden18 và handoff. Lần chạy đầu có hai lỗi fixture kiểm thử do yêu cầu project identity và reason code mới; đã bổ sung đúng metadata trong fixture rồi rebuild sạch, không nới gate.
+- Full Java regression trên cùng output sạch: **1.954 PASS, 26 SKIP, 0 failure/error** trên 1.980 ca. 21 ca MySQL không bật (12 DB source, 7 FA, 1 main-flow, 1 selection); 5 ca còn lại cần collection ngoài, 2 authorized exports, S3 emulator hoặc full Python parity grid. SKIP không được tính là PASS.
+- Frontend contract/regression offline: **81/81 PASS**, Node `--experimental-test-isolation=none` vì sandbox từ chối spawn mặc định. Test dùng fixture HTTP, không xác minh browser/live backend hoặc CARLA.
+- MySQL thực, campaign/GP thực địa, CARLA mới: **BLOCKED**; Docker engine không khả dụng, không thấy CARLA listener tại localhost:2000. Test dùng memory/mock không phải evidence DB thật. Không trỏ test vào DB nhóm.
+- Cửa sổ phanh sớm chỉ có thể mở khi có bằng chứng interval unbraked, coverage, control writer, liên tục và thứ tự pre-contact/clock hợp lệ. Chưa có implementation cấp quyền cho cửa sổ này từ authority runtime; không tuyên bố acceptance trọn vẹn. Không có independent 2D collision prediction, certified uncertainty, applied control hay calibration vật lý ở các mẫu trên. Những giới hạn này là dữ liệu đầu vào Phase 04, không phải lý do xóa dữ liệu quan sát hợp lệ.
+
+Source sửa: `DiagnosticReport`, `StoppingModel`, `FailureAnalysisInput`, `ImpactAnalyzer`; mới `PhysicsComparison`. Mở rộng test hiện có: `PhysicsFormulaTest`, `M1BPartialEvidenceTest`, `M1BGolden18IntegrationTest`, `JsonInputAdapterTest`, `JsonInputIntegrationTest`. Chỉ cập nhật catalog/formula audit và báo cáo này; không sửa UI, producer, schema, controller AEB hay MOBO.

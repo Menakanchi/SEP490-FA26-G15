@@ -100,6 +100,11 @@ public final class DiagnosticReport {
         input.put("analysis_context_version",supplied.schemaVersion());input.put("analysis_context_as_of",supplied.asOf()==null?null:supplied.asOf().toString());
         envelope.put("implementation_stage","M1B");envelope.put("analyzer_build_id","failure-analysis-m1b/1.0.3-batch03");
         envelope.put("handoff_reference",missing("MOBO_HANDOFF_OUT_OF_SCOPE_M1B",null));
+        report.put("data_foundation",new DataFoundation().inspect(run,report,verified));
+        report.put("physics_comparison",new PhysicsComparison().build(run,report));
+        Map<String,Object> unresolvedCommand=investigator.unresolvedCommandInvestigation(run,timeline);
+        if(unresolvedCommand!=null)report.put("unresolved_command_investigation",unresolvedCommand);
+        report.put("human_explanation",new HumanReadableExplanation().build(run,report));
         envelope.put("content_digest",EvidenceReport.contentDigest(envelope));
         @SuppressWarnings("unchecked") Map<String,Object> frozen=(Map<String,Object>)freeze(envelope);return frozen;
     }
@@ -151,13 +156,14 @@ public final class DiagnosticReport {
                 adapter=num(r,"result","/outcome/case/carla/full_brake_decel"),mu=num(r,"result","/outcome/case/road_friction"),
                 jerk=num(r,"result","/outcome/params/brake_buildup_rate"),activation=num(r,"result","/outcome/params/brake_activation_delay");
         var envelope=StoppingModel.availableDeceleration(configured,vehicle,adapter,mu);
-        Double reference=timeline.decision();String basis="ACTUAL_CORE_DECISION_NOT_OBSERVABILITY";
+        Double reference=timeline.decision();String basis=timeline.off()?"HYPOTHETICAL_AEB_OFF_SHADOW_DECISION_NOT_OBSERVABILITY":"ACTUAL_CORE_DECISION_NOT_OBSERVABILITY";
         if(reference==null){reference=num(r,"result","/outcome/case/carla/perception_radar/ground_truth_aeb_decision_t");basis="HYPOTHETICAL_GT_SHADOW_DECISION_NOT_OBSERVABILITY";}
         var frames=rows(r,"result","/outcome/frames");Map<String,Object> state=null;int index=-1;
         if(reference!=null&&!blocked(r,issues,"result"))for(int i=0;i<frames.size();i++){Double t=n(frames.get(i).get("t"));if(t!=null&&Math.abs(t-reference)<1e-8){state=frames.get(i);index=i;break;}}
         Double v=state==null?null:n(state.get("ego_v")),front=state==null?null:n(state.get("ego_x")),cross=state==null?null:n(state.get("ped_x"));
         StoppingModel.Parameters p=positive(envelope.cap())&&positive(jerk)&&activation!=null&&activation>=0&&profile(r)?new StoppingModel.Parameters(envelope.cap(),jerk,activation+COMMAND_DELAY):null;
         StoppingModel.Stop stop=p!=null&&v!=null&&v>=0?StoppingModel.stop(v,p):null;
+        StoppingModel.Breakdown parts=stop==null?null:StoppingModel.breakdown(v,p);
         Double gap=front!=null&&cross!=null?cross-PED_RADIUS-front:null;
         List<SourceRef> refs=new ArrayList<>(refs(r,"/outcome/params","/outcome/case/road_friction","/outcome/case/carla/full_brake_decel"));
         if(index>=0)refs.add(r.ref("result","/outcome/frames/"+index));
@@ -177,20 +183,28 @@ public final class DiagnosticReport {
                 "stopping_margin",missing("APPROVED_SAFETY_MARGIN_MISSING","m"),"latest_decision_windows",List.of(),
                 "latest_feasible_decision",missing("CERTIFIED_2D_DECISION_WINDOW_MISSING","s"),"avoidability",missing("VALIDATED_P05_SCOPE_AND_UNCERTAINTY_MISSING",null),
                 "search_certificate",missing("P05_CERTIFICATE_MISSING",null),"calibration_applicability","UNKNOWN");
+        result.put("stopping_distance_components",obj(
+                "initial_speed",calculated(v!=null&&v>=0?v:null,"P02","m/s","core",FRAME,refs,assumptions),
+                "delay_distance",calculated(parts==null?null:parts.delayDistanceM(),"P02","m","core",FRAME,refs,assumptions),
+                "buildup_distance",calculated(parts==null?null:parts.buildupDistanceM(),"P02","m","core",FRAME,refs,assumptions),
+                "constant_deceleration_distance",calculated(parts==null?null:parts.constantDecelerationDistanceM(),"P02","m","core",FRAME,refs,assumptions),
+                "delay_duration",calculated(parts==null?null:parts.delaySeconds(),"P02","s","core",FRAME,refs,assumptions),
+                "buildup_duration",calculated(parts==null?null:parts.buildupSeconds(),"P02","s","core",FRAME,refs,assumptions),
+                "constant_deceleration_duration",calculated(parts==null?null:parts.constantDecelerationSeconds(),"P02","s","core",FRAME,refs,assumptions),
+                "delay_interpretation","CONFIGURED_ACTIVATION_PLUS_SOURCE_SCHEDULE_COMPONENT_NOT_MEASURED_PHYSICAL_LAG",
+                "stopping_reference","HYPOTHETICAL_ZERO_INITIAL_DECELERATION_AT_REFERENCE"));
+        result.put("model_parameter_sources",obj(
+                "configured_max_deceleration",r.read("result","/outcome/params/max_deceleration","m/s²","core").json(),
+                "vehicle_deceleration_cap",r.read("bundle","/vehicle/max_brake_decel_mps2","m/s²",null).json(),
+                "adapter_deceleration_cap",r.read("result","/outcome/case/carla/full_brake_decel","m/s²",null).json(),
+                "road_friction",r.read("result","/outcome/case/road_friction",null,null).json(),
+                "brake_buildup_rate",r.read("result","/outcome/params/brake_buildup_rate","m/s³","core").json(),
+                "configured_activation_delay",r.read("result","/outcome/params/brake_activation_delay","s","core").json(),
+                "source_schedule_component",calculated(profile(r)?COMMAND_DELAY:null,"P02","s","core",FRAME,refs,assumptions)));
         if(p!=null&&v!=null&&v>=0&&gap!=null) {
             var req=StoppingModel.requiredEnvelope(v,gap,p.jerk(),p.delay(),0,p.cap());
             result.put("required_cap_within_declared_envelope",calculated(req.requiredCap(),"P03","m/s\u00b2","core",FRAME,refs,assumptions,req.status()));
             result.put("ideal_distance_lower_bound",calculated(StoppingModel.ideal(v,p.cap()).distanceM(),"P03","m","core",FRAME,refs,assumptions));
-            List<StoppingModel.StopState> path=new ArrayList<>();
-            for(int i=0;i<=index;i++) {
-                var f=frames.get(i);Double t=n(f.get("t")),x=n(f.get("ego_x")),cx=n(f.get("ped_x")),speed=n(f.get("ego_v"));
-                if(t!=null&&x!=null&&cx!=null&&speed!=null&&speed>=0)path.add(new StoppingModel.StopState(t,cx-PED_RADIUS-x,speed));
-            }
-            Double dt=num(r,"result","/outcome/case/carla/fixed_delta_seconds");
-            var windows=StoppingModel.windows(path,p,0,dt==null?0:dt,true);
-            result.put("unbuffered_predecision_screen_windows",windows.intervals().stream().map(i->interval(i,"core",refs,assumptions)).toList());
-            result.put("unbuffered_screen_latest",calculated(windows.latestDecision(),"P04","s","core",FRAME,refs,assumptions,
-                    windows.latestDecision()==null?"STOP_WINDOW_RIGHT_CENSORED_OR_EMPTY":"STOP_BOUNDARY_SCREEN_NOT_2D_DEADLINE"));
             Double y=n(state.get("ped_y")),vy=n(state.get("ped_vy")),length=num(r,"bundle","/vehicle/length_m"),width=num(r,"bundle","/vehicle/width_m");
             double horizon=timeline.coreEnd()==null||reference==null?0:timeline.coreEnd()-reference;
             if(y!=null&&vy!=null&&positive(length)&&positive(width)&&horizon>0) {
@@ -205,6 +219,49 @@ public final class DiagnosticReport {
                         "avoidability",missing("POINT_ASSUMPTION_NOT_VALIDATED_UNCERTAINTY",null),"reason_codes",screen.missing()));
             }
         }
+        // Existing context has no reviewed, interval-bound attestation of applied controls,
+        // or authoritative core-to-recorder clock mapping. Zero speed change or a missing
+        // command cannot establish an unbraked path or exclude an earlier collision.
+        result.put("unbuffered_predecision_screen_windows",List.of());
+        result.put("unbuffered_screen_latest",missing("UNBRAKED_PATH_AND_PRECONTACT_ORDER_UNVERIFIED","s"));
+        result.put("predecision_window_evidence",obj("status","UNKNOWN",
+                "reason_codes",List.of("UNBRAKED_PATH_UNVERIFIED","CORE_RECORDER_CLOCK_ALIGNMENT_UNKNOWN","PRECONTACT_ORDER_UNVERIFIED"),
+                "interpretation","No earlier stopping opportunity or late decision is inferred from this unavailable window"));
+        result.put("pointwise_screens",pointwiseScreens(r,issues,timeline,p,refs,assumptions));
         return result;
+    }
+
+    private List<Map<String,Object>> pointwiseScreens(Run r,List<Issue> issues,AebTimelineBuilder.Timeline timeline,
+            StoppingModel.Parameters p,List<SourceRef> baseRefs,List<String> assumptions) {
+        List<Map<String,Object>> out=new ArrayList<>();
+        var frames=rows(r,"result","/outcome/frames");
+        String[] names={"DETECTION",timeline.off()?"SHADOW_DECISION":"DECISION","COMMAND"};
+        Double[] times={timeline.detection(),timeline.decision(),timeline.command()};
+        String[] pointers={"first_detection_t","aeb_decision_t","brake_onset_t"};
+        for(int k=0;k<names.length;k++) {
+            int index=-1;
+            if(times[k]!=null&&!blocked(r,issues,"result"))for(int i=0;i<frames.size();i++) {
+                Double t=n(frames.get(i).get("t"));if(t!=null&&Math.abs(t-times[k])<1e-8){index=i;break;}
+            }
+            List<SourceRef> refs=new ArrayList<>(baseRefs);refs.add(r.ref("result","/outcome/metrics/"+pointers[k]));
+            if(index>=0)refs.add(r.ref("result","/outcome/frames/"+index));
+            var frame=index<0?Map.<String,Object>of():frames.get(index);
+            Double speed=n(frame.get("ego_v")),ego=n(frame.get("ego_x")),ped=n(frame.get("ped_x"));
+            Double gap=ego==null||ped==null?null:ped-PED_RADIUS-ego;
+            // At command the initial deceleration and physical response are not established;
+            // reapplying the decision-to-command delay would count elapsed time twice.
+            boolean command=k==2;
+            StoppingModel.Stop screen=!command&&p!=null&&speed!=null&&speed>=0?StoppingModel.stop(speed,p):null;
+            String missingReason=command?"COMMAND_INITIAL_DECELERATION_AND_PHYSICAL_RESPONSE_UNVERIFIED":"MODEL_INPUT_OR_EVENT_FRAME_MISSING";
+            out.add(obj("event",names[k],"reference_time",calculated(times[k],"P04","s","core",FRAME,refs,assumptions),
+                    "speed",calculated(speed!=null&&speed>=0?speed:null,"P02","m/s","core",FRAME,refs,assumptions),
+                    "available_distance",calculated(gap,"G01","m","core",FRAME,refs,assumptions),
+                    "stopping_distance",calculated(screen==null?null:screen.distanceM(),"P02","m","core",FRAME,refs,assumptions,screen==null?missingReason:"POINT_STATE_CONDITIONAL"),
+                    "unbuffered_stopping_margin",calculated(screen==null||gap==null?null:gap-screen.distanceM(),"P04","m","core",FRAME,refs,assumptions,screen==null||gap==null?missingReason:"POINT_STATE_CONDITIONAL"),
+                    "scope","POINT_STATE_ONLY_NOT_A_PRECONTACT_OR_LATE_BRAKING_CLAIM",
+                    "precontact_order",missing("CORE_RECORDER_CLOCK_ALIGNMENT_UNKNOWN",null),
+                    "reason_codes",List.of("PRECONTACT_ORDER_UNVERIFIED","NO_PROVEN_UNBRAKED_PATH")));
+        }
+        return out;
     }
 }

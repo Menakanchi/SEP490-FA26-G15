@@ -108,7 +108,12 @@ class M1BGolden18IntegrationTest {
         var r=reports.get("FA-G6-168-R2");assertThat(at(r,"/report/objectives/impact_speed_mps/canonical_value/value")).isEqualTo(2.820);
         assertThat(at(r,"/report/impact_analysis/recorded_relative_speed/value")).isEqualTo(2.811);
         assertThat(at(reports.get("FA-G2-028-R1"),"/report/paired_mitigation/observed_speed_reduction/value")).isNull();
-        var delta=at(reports.get("FA-G2-029-R1"),"/report/paired_mitigation/observed_speed_reduction/value");assertThat(delta).isInstanceOf(Double.class);assertThat((Double)delta).isPositive();
+        // Raw Golden18 exports lack the persisted dataset identity needed to verify
+        // project, scenario, variant and repetition of the proposed OFF pairing.
+        // Matching a case name and seed alone is no longer enough for a delta.
+        assertThat(at(reports.get("FA-G2-029-R1"),"/report/paired_mitigation/observed_speed_reduction/value")).isNull();
+        assertThat(((List<?>)at(reports.get("FA-G2-029-R1"),"/report/paired_mitigation/missing_evidence")).stream().map(Object::toString).toList())
+                .contains("PAIR_PROJECT_ID_MISMATCH_OR_MISSING","PAIR_REPETITION_MISMATCH_OR_MISSING");
         assertThat(at(reports.get("FA-G2-029-R1"),"/report/paired_mitigation/causal_contribution/value")).isNull();
     }
     @Test void g091RetainsActualThresholdAndNoObservedIneffectiveCandidate(){var r=reports.get("FA-G4-091-R1");assertThat(at(r,"/input/parameters/ttc_threshold/value")).isEqualTo(.6);assertThat(at(r,"/report/functional_candidates")).isEqualTo(List.of());assertThat(at(r,"/report/objectives/impact_speed_mps/physical_event_impact/value")).isNull();}

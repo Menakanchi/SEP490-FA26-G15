@@ -113,6 +113,8 @@ export interface ProjectItem {
   created_date: string;
   updated_at: string;
   workspace_id?: number | null;
+  created_by_user_id?: number | null;
+  workspace_status?: "ACTIVE" | "ARCHIVED" | null;
   journey: ProjectJourney;
 }
 

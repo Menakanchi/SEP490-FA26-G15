@@ -85,6 +85,15 @@ class FailureAnalysisRestTest {
         mvc.perform(post(BASE+"/database/collections/1033/executions").with(user(person(RoleCode.ENGINEER))).contentType(MediaType.APPLICATION_JSON).content("{}"))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("ANALYSIS_BODY_NOT_ALLOWED"));
     }
+    @Test void explorerHypothesisStatusIsForwardedWithProjectAndType()throws Exception {
+        when(explorer.runs(2,26,null,null,null,null,null,null,"INEFFECTIVE_BRAKING_MECHANISM_INVESTIGATION",null,
+                20,0,"id_desc",null,null,null,null,null,"SUSPECTED")).thenReturn(Map.of("items",List.of(),"total",0));
+        mvc.perform(get(BASE+"/explorer/scenarios/26/runs?root_cause=INEFFECTIVE_BRAKING_MECHANISM_INVESTIGATION&hypothesis_status=SUSPECTED")
+                .header("X-VehicSim-Project","2").with(user(person(RoleCode.ENGINEER))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(0));
+        verify(explorer).runs(2,26,null,null,null,null,null,null,"INEFFECTIVE_BRAKING_MECHANISM_INVESTIGATION",null,
+                20,0,"id_desc",null,null,null,null,null,"SUSPECTED");
+    }
     @Test void realHttpRoundTripStoresPerMemberReportsAndBlockedHandoff()throws Exception {
         var source=upload();String sid=json(source).get("id").toString();
         var execution=mvc.perform(post(BASE+"/sources/"+sid+"/executions").with(user(person(RoleCode.ENGINEER))))

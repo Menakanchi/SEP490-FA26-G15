@@ -55,8 +55,9 @@ public class FailureAnalysisController {
             @RequestParam(defaultValue="id_desc") String sort, @RequestParam(required=false) String weather,
             @RequestParam(name="ego_speed_min",required=false) Double egoMin, @RequestParam(name="ego_speed_max",required=false) Double egoMax,
             @RequestParam(name="initial_distance_min",required=false) Double distanceMin,
-            @RequestParam(name="initial_distance_max",required=false) Double distanceMax) {
-        return explorer.runs(project(user),id,q,variant,run,mode,classification,type,cause,physical,limit,offset,sort,weather,egoMin,egoMax,distanceMin,distanceMax);
+            @RequestParam(name="initial_distance_max",required=false) Double distanceMax,
+            @RequestParam(name="hypothesis_status",required=false) String hypothesisStatus) {
+        return explorer.runs(project(user),id,q,variant,run,mode,classification,type,cause,physical,limit,offset,sort,weather,egoMin,egoMax,distanceMin,distanceMax,hypothesisStatus);
     }
 
     @GetMapping("/explorer/scenarios/{id}/variants")
@@ -216,6 +217,11 @@ public class FailureAnalysisController {
     @GetMapping("/reports/{id}/download")
     public ResponseEntity<byte[]> reportDownload(@AuthenticationPrincipal UserDetails user, @PathVariable String id) {
         return download(Kind.REPORT, project(user), id);
+    }
+
+    @GetMapping("/reports/{id}/playback-link")
+    public Map<String, Object> reportPlaybackLink(@AuthenticationPrincipal UserDetails user, @PathVariable String id) throws IOException {
+        return database.playbackLink(project(user), id);
     }
 
     @GetMapping("/handoffs/{id}")

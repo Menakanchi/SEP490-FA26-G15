@@ -1,6 +1,8 @@
 package com.vsos.backend.service.analysis;
 
 import com.vsos.backend.repository.analysis.FailureAnalysisDatabaseRepository;
+import com.vsos.backend.repository.analysis.FailureAnalysisStore.Kind;
+import com.vsos.backend.common.Json;
 import com.vsos.backend.repository.common.Row;
 import com.vsos.backend.exception.analysis.FailureAnalysisException;
 import com.vsos.core.common.MiniJson;
@@ -77,6 +79,217 @@ public class FailureAnalysisDatabaseAdapter {
         } finally {
             readers.release();
         }
+    }
+
+    /**
+     * Link the immutable report to the currently committed playback projection. This is
+     * an assessment, not a new source of data or a clock-alignment assertion.
+     */
+    public Map<String, Object> playbackLink(long project, String reportId) throws IOException {
+        Map<String,Object> report = analysis.metadata(Kind.REPORT, project, reportId);
+        Map<String,Object> identity = Json.asMap(report.get("run_identity"));
+        Object declaredRun = at(identity, "/run_id/value");
+        Object declaredAttempt = at(identity, "/attempt/value");
+        Map<String,Object> result = new LinkedHashMap<>(obj("schema_version", "vehicsim.fa-playback-link/v1",
+                "project_id", project, "report_id", reportId, "execution_id", report.get("execution_id"),
+                "report_source_id", report.get("source_id"), "report_source_sha256", report.get("source_sha256"),
+                "run_id", declaredRun, "report_attempt", declaredAttempt, "playback_attempt", null,
+                "telemetry_source", "simulation_runs.telemetry_json", "producer_source_id", null,
+                "producer_sha256", null, "source_revision", null, "source_revision_status", "UNKNOWN",
+                "identity_status", "UNVERIFIED", "projection_status", "UNVERIFIED", "event_frame_mapping", List.of(),
+                "event_mapping_status", "UNVERIFIED", "assessment_scope", "SNAPSHOT_RECHECK_BEFORE_USE",
+                "reason_codes", new ArrayList<String>()));
+        @SuppressWarnings("unchecked") List<String> reasons = (List<String>) result.get("reason_codes");
+        if (declaredRun == null || declaredAttempt == null || !declaredRun.toString().matches("[1-9][0-9]*")) {
+            reasons.add("REPORT_IDENTITY_MISSING");
+            return finishPlaybackLink(result, reasons);
+        }
+        long runId;
+        try { runId = Long.parseLong(declaredRun.toString()); }
+        catch (NumberFormatException e) { reasons.add("REPORT_IDENTITY_INVALID"); return finishPlaybackLink(result, reasons); }
+        Row run = db.playbackRun(project, runId);
+        if (run == null) { reasons.add("PLAYBACK_RUN_UNAVAILABLE"); return finishPlaybackLink(result, reasons); }
+        result.put("run_id", runId);
+        result.put("playback_attempt", run.get("attempt"));
+        result.put("simulator_type", run.get("simulator_type"));
+        result.put("simulator_version", run.get("simulator_version"));
+        result.put("scenario_id", run.get("scenario_id"));
+        result.put("scenario_family", run.get("scenario_family"));
+        result.put("variant_id", run.get("scenario_version_id"));
+        result.put("seed", run.get("random_seed"));
+        result.put("repetition", run.get("repetition"));
+        result.put("aeb_mode", run.get("aeb_mode"));
+        if (!Objects.equals(Objects.toString(declaredAttempt), Objects.toString(run.get("attempt")))) {
+            reasons.add("REPORT_PLAYBACK_ATTEMPT_MISMATCH");
+            return finishPlaybackLink(result, reasons);
+        }
+        for (String field : List.of("project_id", "run_id", "scenario_id", "variant_id", "aeb_version_id",
+                "carla_vehicle_model_id", "seed", "aeb_mode", "repetition", "attempt", "purpose")) {
+            Object expected = identity(run, field);
+            Object observed = at(identity, "/" + field + "/value");
+            if (expected == null || observed == null || !Objects.equals(expected.toString(), observed.toString())) {
+                reasons.add(observed == null || expected == null ? "REPORT_IDENTITY_MISSING:" + field : "REPORT_IDENTITY_MISMATCH:" + field);
+            }
+        }
+        if (!reasons.isEmpty()) return finishPlaybackLink(result, reasons);
+        Document doc = read(project, run);
+        if (doc.bytes() == null) {
+            reasons.add(doc.issues().isEmpty() ? "DB_RESULT_NOT_PERSISTED" : Objects.toString(doc.issues().getFirst().get("reason_code")));
+            return finishPlaybackLink(result, reasons);
+        }
+        String producerSha = sha256(doc.bytes());
+        result.put("producer_source_id", doc.provenance().get("source_id"));
+        result.put("producer_sha256", producerSha);
+        Object revision = at(doc.json(), "/dataset/provenance/git_commit");
+        result.put("source_revision", revision);
+        result.put("source_revision_status", revision == null || revision.toString().isBlank() ? "UNKNOWN" : "PRODUCER_DECLARED");
+        Map<String,Object> reportBody = object(analysis.download(Kind.REPORT, project, reportId));
+        Object reportRevision = at(reportBody, "/input/source_commit/value");
+        if (revision != null && reportRevision != null && !Objects.equals(revision.toString(), reportRevision.toString())) {
+            reasons.add("SOURCE_REVISION_MISMATCH"); return finishPlaybackLink(result, reasons);
+        }
+        if (!reportSourceMatches(project, report, runId, run.lng("attempt"), producerSha,
+                Objects.toString(doc.provenance().get("source_id"), null))) {
+            reasons.add("REPORT_PRODUCER_SOURCE_MISMATCH"); return finishPlaybackLink(result, reasons);
+        }
+        result.put("identity_status", "VERIFIED_CURRENT_PRODUCER");
+        if (revision == null || reportRevision == null) reasons.add("SOURCE_REVISION_UNAVAILABLE");
+        Map<String,Object> telemetry = run.json("telemetry_json");
+        Object frames = at(doc.json(), "/outcome/frames");
+        if (!(frames instanceof List<?> list) || list.isEmpty() || !(telemetry.get("frames") instanceof List<?>)) {
+            reasons.add("PLAYBACK_FRAMES_UNAVAILABLE");
+        } else if (!AnalysisService.sameValue(frames, telemetry.get("frames"))
+                || !AnalysisService.sameValue(at(doc.json(), "/outcome/events"), telemetry.get("events"))) {
+            result.put("projection_status", "MISMATCH"); reasons.add("PLAYBACK_PROJECTION_MISMATCH");
+        } else {
+            Object producerEvents = at(doc.json(), "/outcome/events");
+            if (producerEvents instanceof List<?>) result.put("projection_status", "VERIFIED_FRAMES_AND_EVENTS");
+            else if (producerEvents == null) {
+                result.put("projection_status", "VERIFIED_FRAMES_EVENTS_UNAVAILABLE");
+                reasons.add("PLAYBACK_EVENTS_UNAVAILABLE");
+            } else {
+                result.put("projection_status", "VERIFIED_FRAMES_EVENTS_INVALID");
+                reasons.add("PLAYBACK_EVENTS_INVALID");
+            }
+            List<Object> mapping = exactCoreFrameMappings(reportBody, doc.json(), list, run.str("aeb_mode"));
+            result.put("event_frame_mapping", mapping);
+            if (!mapping.isEmpty()) result.put("event_mapping_status", "PARTIAL_EXACT_CORE_FRAMES");
+        }
+        // A matching trace establishes source identity, not that every core, recorder and
+        // collision event shares its timebase. No nearest-frame guesses are made here.
+        reasons.add("EVENT_CLOCK_OR_FRAME_LINK_UNVERIFIED");
+        // A completed run can be retried or its projection can change while source and
+        // report are read. Refuse a verified link if the row no longer matches this view.
+        Row current = db.playbackRun(project, runId);
+        if (current == null || !signature(List.of(run)).equals(signature(List.of(current)))
+                || !Objects.equals(run.get("simulator_type"), current.get("simulator_type"))
+                || !AnalysisService.sameValue(telemetry, current.json("telemetry_json"))) {
+            result.put("identity_status", "UNVERIFIED"); result.put("projection_status", "UNVERIFIED");
+            result.put("event_mapping_status", "UNVERIFIED"); result.put("event_frame_mapping", List.of());
+            reasons.add("PLAYBACK_CHANGED_RECHECK");
+        }
+        return finishPlaybackLink(result, reasons);
+    }
+
+    private static List<Object> exactCoreFrameMappings(Map<String,Object> report, Map<String,Object> producer,
+                                                        List<?> frames, String aebMode) {
+        // A duplicate, negative or non-monotonic core timestamp makes even an exact
+        // numeric match ambiguous. Recorder timestamps never enter this mapping.
+        double previous = -1;
+        for (Object frame : frames) {
+            Object raw = at(frame, "/t");
+            if (!(raw instanceof Number n) || !Double.isFinite(n.doubleValue()) || n.doubleValue() < 0 || n.doubleValue() <= previous)
+                return List.of();
+            previous = n.doubleValue();
+        }
+        List<Object> mappings = new ArrayList<>();
+        for (String[] event : List.of(new String[]{"detection","first_detection_t"},
+                new String[]{"aeb_decision","aeb_decision_t"}, new String[]{"shadow_decision","aeb_decision_t"},
+                new String[]{"command","brake_onset_t"})) {
+            if ((event[0].equals("aeb_decision") || event[0].equals("command")) && !"ON".equals(aebMode)) continue;
+            if (event[0].equals("shadow_decision") && !"OFF".equals(aebMode)) continue;
+            String path = "/report/aeb_timeline/event_evidence/" + event[0];
+            Object value = at(report,path + "/value");
+            if (!"OBSERVED".equals(at(report,path + "/status")) || !"core".equals(at(report,path + "/clock_id"))
+                    || !(value instanceof Number) || !AnalysisService.sameValue(value,at(producer,"/outcome/metrics/"+event[1]))) continue;
+            boolean eventRef = false, frameRef = false;
+            for (Object ref : Json.asList(at(report,path + "/source_refs"))) {
+                String locator = Objects.toString(at(ref,"/locator"),"");
+                eventRef |= locator.endsWith("/outcome/metrics/"+event[1]);
+                frameRef |= locator.endsWith("/outcome/frames");
+            }
+            if (!eventRef || !frameRef) continue;
+            for (int i=0; i<frames.size(); i++) if (AnalysisService.sameValue(value,at(frames.get(i),"/t"))) {
+                mappings.add(obj("event",event[0],"report_pointer",path,"frame_index",i,"time_s",value,
+                        "offset_s",0,"status","VERIFIED_EXACT_CORE_SAMPLE","clock_id","core",
+                        "scope","OUTCOME_CORE_ONLY_NOT_RECORDER_OR_PHYSICAL_ONSET"));
+                break;
+            }
+        }
+        return mappings;
+    }
+
+    private static Map<String,Object> finishPlaybackLink(Map<String,Object> result, List<String> reasons) {
+        List<Object> details = new ArrayList<>();
+        for (String code : reasons) {
+            String explanation = switch (code.split(":", 2)[0]) {
+                case "REPORT_IDENTITY_MISSING", "REPORT_IDENTITY_INVALID" -> "Báo cáo thiếu định danh cần thiết để xác định đúng lượt chạy.";
+                case "REPORT_IDENTITY_MISMATCH" -> "Định danh trong báo cáo khác lượt phát lại hiện tại; không thể ghép hai dữ liệu.";
+                case "PLAYBACK_RUN_UNAVAILABLE" -> "Không tìm thấy lượt phát lại đã hoàn tất trong dự án hiện tại.";
+                case "REPORT_PLAYBACK_ATTEMPT_MISMATCH" -> "Báo cáo và lượt phát lại thuộc hai lần thử khác nhau; không thể ghép hai dữ liệu.";
+                case "DB_RESULT_NOT_PERSISTED" -> "Không tìm thấy kết quả gốc của lần thử hiện tại trong cơ sở dữ liệu.";
+                case "SOURCE_REVISION_MISMATCH" -> "Phiên bản mã nguồn ghi trong báo cáo khác phiên bản của kết quả gốc.";
+                case "SOURCE_REVISION_UNAVAILABLE" -> "Kết quả chưa cung cấp đầy đủ phiên bản mã nguồn để kiểm tra.";
+                case "REPORT_PRODUCER_SOURCE_MISMATCH" -> "Không xác minh được báo cáo dùng đúng nội dung kết quả gốc đã lưu.";
+                case "PLAYBACK_FRAMES_UNAVAILABLE" -> "Thiếu khung hình cần thiết để đối chiếu báo cáo với phát lại.";
+                case "PLAYBACK_EVENTS_UNAVAILABLE" -> "Hai nguồn không có danh sách sự kiện; chỉ kiểm được các khung hình.";
+                case "PLAYBACK_EVENTS_INVALID" -> "Danh sách sự kiện không hợp lệ; chỉ kiểm được các khung hình.";
+                case "PLAYBACK_PROJECTION_MISMATCH" -> "Khung hình hoặc sự kiện phát lại khác kết quả gốc; không thể ghép dữ liệu.";
+                case "PLAYBACK_CHANGED_RECHECK" -> "Lượt chạy hoặc dữ liệu phát lại đã đổi trong khi kiểm tra; cần kiểm tra lại trước khi liên kết.";
+                case "EVENT_CLOCK_OR_FRAME_LINK_UNVERIFIED" -> "Chưa xác minh được đồng hồ và khung hình của từng sự kiện; chưa thể nhảy chính xác tới sự kiện.";
+                default -> "Không xác minh được kết quả gốc của lượt chạy; kiểm tra mã lý do và dữ liệu nguồn.";
+            };
+            details.add(obj("code", code, "explanation_vi", explanation,
+                    "affected", "REPORT_PLAYBACK_LINK", "other_results_remain_available", true));
+        }
+        result.put("reason_details", details);
+        return result;
+    }
+
+    private boolean reportSourceMatches(long project, Map<String,Object> report, long runId, long attempt,
+                                        String sha, String producerSourceId) {
+        Object sourceId = report.get("source_id");
+        if (!(sourceId instanceof String id)) return false;
+        Map<String,Object> source = analysis.metadata(Kind.SOURCE, project, id);
+        if (!"MODULE2_RESULT_DATABASE".equals(at(source, "/database_input/origin"))
+                || !Objects.equals(Long.toString(project), Objects.toString(at(source, "/database_input/project_id")))) return false;
+        Object kind = at(source, "/database_input/selection_kind");
+        if ("RUN".equals(kind)) {
+            return Objects.equals(sha, report.get("source_sha256")) && Objects.equals(sha, source.get("source_sha256"))
+                    && Objects.equals(Long.toString(runId), Objects.toString(at(source, "/database_input/run_id")))
+                    && Objects.equals(Long.toString(attempt), Objects.toString(at(source, "/database_input/attempt")));
+        }
+        if (!"COLLECTION".equals(kind) || (!Objects.equals(source.get("source_sha256"), report.get("source_sha256"))
+                && !Objects.equals(sha, report.get("source_sha256")))) return false;
+        Object members = at(source, "/database_input/members");
+        if (members instanceof List<?> list) {
+            for (Object member : list) {
+                if (Objects.equals(Long.toString(runId), Objects.toString(at(member, "/run_id")))
+                        && memberMatches(member, attempt, sha, producerSourceId)) return true;
+            }
+        } else if (members instanceof Map<?,?> map) {
+            // Approved context stores the same provenance by run ID rather than as a list.
+            return memberMatches(map.get(Long.toString(runId)), attempt, sha, producerSourceId);
+        }
+        return false;
+    }
+
+    private static boolean memberMatches(Object member, long attempt, String sha, String producerSourceId) {
+        Object memberSha = at(member, "/source_sha256");
+        if (memberSha == null) memberSha = at(member, "/byte_sha256");
+        return producerSourceId != null && Objects.equals(producerSourceId, at(member, "/source_id"))
+                && Objects.equals(Long.toString(attempt), Objects.toString(at(member, "/attempt")))
+                && Objects.equals(sha, memberSha);
     }
 
     public Map<String, Object> analyze(long project, long user, long id, boolean collection, String expected) throws IOException {

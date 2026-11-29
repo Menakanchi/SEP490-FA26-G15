@@ -24,6 +24,29 @@ class JsonInputIntegrationTest {
         assertThat(at(report,"/report/objectives/rms_jerk_mps3/canonical_value/value")).isEqualTo(17.68);
         assertThat(at(report,"/report/objectives/impact_speed_mps/canonical_value/value")).isEqualTo(6.067);
         assertThat(at(report,"/report/objectives/stopping_distance_m/canonical_value/value")).isEqualTo(17.518);
+        assertThat(at(report,"/report/data_foundation/objectives/stopping_distance_m/end_state")).isEqualTo("MOVING_AT_END");
+        assertThat(at(report,"/report/data_foundation/objectives/stopping_distance_m/final_speed/value")).isEqualTo(5.867);
+        assertThat(at(report,"/report/data_foundation/calibration/fields/conditional_braking_model/status")).isEqualTo("UNKNOWN");
+        assertThat(at(report,"/report/data_foundation/reason_details").toString()).contains("còn di chuyển", "ước tính");
+        assertThat(at(report,"/report/aeb_timeline/event_evidence/aeb_decision/value")).isEqualTo(2.35);
+        assertThat(at(report,"/report/aeb_timeline/event_evidence/applied_aeb_control/value")).isNull();
+        assertThat(at(report,"/report/aeb_timeline/event_evidence/physical_braking_onset/value")).isNull();
+        assertThat(at(report,"/report/aeb_timeline/clock_comparison/core_to_recorder/status")).isEqualTo("UNVERIFIED");
+        assertThat(at(report,"/report/physics_comparison/schema_version")).isEqualTo("vehicsim.fa-physics-comparison/v1");
+        String feasibility="/report/feasibility_results/0";
+        assertThat(((Number)at(report,feasibility+"/available_distance/value")).doubleValue()).isCloseTo(17.964,within(1e-9));
+        assertThat(((Number)at(report,feasibility+"/stopping_distance/value")).doubleValue()).isCloseTo(22.334632539191382,within(1e-9));
+        assertThat(((Number)at(report,feasibility+"/stopping_distance_components/delay_distance/value")).doubleValue()).isCloseTo(3.46825,within(1e-9));
+        assertThat(((Number)at(report,feasibility+"/stopping_distance_components/buildup_distance/value")).doubleValue()).isCloseTo(3.870110162916667,within(1e-9));
+        assertThat(((Number)at(report,feasibility+"/stopping_distance_components/constant_deceleration_distance/value")).doubleValue()).isCloseTo(14.996272376274714,within(1e-9));
+        assertThat(((Number)at(report,feasibility+"/unbuffered_stopping_margin/value")).doubleValue()).isCloseTo(-4.370632539191382,within(1e-9));
+        assertThat(at(report,feasibility+"/unbuffered_predecision_screen_windows")).isEqualTo(List.of());
+        assertThat(at(report,feasibility+"/unbuffered_screen_latest/value")).isNull();
+        assertThat(at(report,"/report/physics_comparison/items/0/comparability")).isEqualTo("CONDITIONAL_SCREEN");
+        assertThat(at(report,"/report/physics_comparison/items/0/reason_codes").toString()).contains("PRECONTACT_ORDER_UNVERIFIED");
+        assertThat(at(report,"/report/physics_comparison/items/1/comparability")).isEqualTo("NOT_COMPARABLE");
+        assertThat(at(report,"/report/physics_comparison/items/1/difference")).isNull();
+        assertThat(at(report,"/report/physics_comparison/items/3/modeled/value")).isNull();
         assertThat(((Number)at(report,"/report/objectives/stopping_distance_m/decomposition/trace_component/value")).doubleValue()).isCloseTo(14.493,within(1e-9));
         assertThat(((Number)at(report,"/report/objectives/stopping_distance_m/decomposition/extrapolated_component/value")).doubleValue()).isCloseTo(3.0247529877,within(1e-9));
         var candidates=list(report,"/report/failure_candidates");assertThat(candidates).hasSize(1);assertThat(at(candidates.getFirst(),"/type")).isEqualTo("INEFFECTIVE_BRAKING");assertThat(at(candidates.getFirst(),"/status")).isEqualTo("SUSPECTED");
@@ -49,18 +72,46 @@ class JsonInputIntegrationTest {
                 var report=HandoffSnapshots.map(MiniJson.parse(Files.readString(out.resolve(r.runKey()+".json"))));Object doc=at(original,r.artifact("result").provenance().get("json_root_pointer").toString());
                 assertThat(at(report,"/input/declared_identity/variant_id/value")).isEqualTo(variant);
                 assertThat(at(report,"/input/seed/value")).isEqualTo(at(doc,"/seed"));
+                assertThat(at(report,"/report/human_explanation/schema_version")).isEqualTo("vehicsim.fa-human-explanation/v1");
+                var sections=list(report,"/report/human_explanation/sections");
+                assertThat(sections).hasSizeGreaterThanOrEqualTo(6);
+                String explanation=MiniJson.write(sections);
+                assertThat(explanation).doesNotContain("NaN", "Infinity", "null m/s");
+                for(Object section:sections) {
+                    assertThat(at(section,"/text_vi")).isInstanceOf(String.class);
+                    for(Object ref:list(section,"/report_refs"))assertThat(at(report,ref.toString())).as("reference %s",ref).isNotNull();
+                }
+                for(Object chain:list(report,"/report/human_explanation/reasoning")) {
+                    var fields=(Map<?,?>)chain;
+                    for(var entry:fields.entrySet())if(entry.getKey().toString().endsWith("_refs")&&entry.getValue() instanceof List<?> refs)
+                        for(Object ref:refs)assertThat(at(report,ref.toString())).as("reasoning reference %s",ref).isNotNull();
+                }
                 for(String key:CanonicalObjectiveReader.KEYS){assertThat(at(report,"/report/objectives/"+key+"/canonical_value/value")).isEqualTo(at(doc,"/outcome/metrics/"+key));assertThat(at(report,"/report/objectives/"+key+"/declared_metadata/value")).isEqualTo(at(doc,"/dataset/objectives/"+key));}
-                if("OFF".equals(EvidenceReport.mode(r).value())){off++;assertThat(at(report,"/report/failure_candidates")).isEqualTo(List.of());assertThat(at(report,"/report/functional_assessment/status")).isEqualTo("NOT_APPLICABLE");}else on++;
+                if("OFF".equals(EvidenceReport.mode(r).value())){off++;assertThat(at(report,"/report/failure_candidates")).isEqualTo(List.of());assertThat(at(report,"/report/functional_assessment/status")).isEqualTo("NOT_APPLICABLE");
+                    assertThat(at(report,"/report/human_explanation/conclusion_vi").toString()).contains("tắt");
+                    assertThat(list(report,"/report/human_explanation/reasoning")).isEmpty();
+                    assertThat(at(report,"/report/human_explanation/objectives/0/text_vi").toString()).contains("không áp dụng");
+                    assertThat(at(report,"/report/aeb_timeline/event_evidence/aeb_decision/status")).isEqualTo("NOT_APPLICABLE");
+                    assertThat(at(report,"/report/aeb_timeline/event_evidence/command/status")).isEqualTo("NOT_APPLICABLE");
+                    assertThat(at(report,"/report/feasibility_results/0/pointwise_screens/1/event")).isEqualTo("SHADOW_DECISION");
+                    assertThat(at(report,"/report/feasibility_results/0/unbuffered_screen_latest/value")).isNull();
+                    if("2511".equals(r.runKey()))assertThat(at(report,"/report/aeb_timeline/event_evidence/shadow_decision/value")).isEqualTo(2.35);
+                }else on++;
                 // Preserve the distinction between physical events, suspected symptoms and confirmed causes.
                 // These expectations characterize the supplied producer exports, not certified ground truth.
                 if ("2498".equals(r.runKey())) {
                     assertThat(at(report,"/report/physical_outcome/status")).isEqualTo("UNKNOWN");
                     assertThat(at(report,"/report/functional_assessment/value")).isEqualTo("NO_SUPPORTED_FAILURE");
                     assertThat(list(report,"/report/failure_candidates")).isEmpty();
+                    assertThat(explanation).contains("phát hiện", "10,748", "22,329");
                 } else if ("2499".equals(r.runKey())) {
                     assertThat(at(report,"/report/physical_outcome/value")).isEqualTo("COLLISION");
                     assertThat(at(report,"/report/failure_candidates/0/type")).isEqualTo("INEFFECTIVE_BRAKING");
                     assertThat(at(report,"/report/failure_candidates/0/status")).isEqualTo("SUSPECTED");
+                    assertThat(explanation).contains("Nghi ngờ", "17,964", "22,335", "4,371", "5,69", "7,915");
+                    assertThat(at(report,"/report/human_explanation/reasoning/0/root_cause_status")).isEqualTo("UNCONFIRMED");
+                    assertThat(((Number)at(report,"/report/feasibility_results/0/stopping_distance/value")).doubleValue()).isCloseTo(22.334632539191382,within(1e-9));
+                    assertThat(at(report,"/report/physics_comparison/items/1/difference")).isNull();
                     String hypotheses=MiniJson.write(at(report,"/report/root_cause_hypotheses"));
                     assertThat(hypotheses).contains("current pedestrian profile requires a sensor hit", "older profiles also accept overlap");
                     Path carlaSession=Path.of("src/main/java/com/vsos/core/simulation/CarlaSession.java");
@@ -70,6 +121,7 @@ class JsonInputIntegrationTest {
                     assertThat(at(report,"/report/physical_outcome/status")).isEqualTo("UNKNOWN");
                     assertThat(at(report,"/report/failure_candidates/0/type")).isEqualTo("FALSE_BRAKING");
                     assertThat(at(report,"/report/failure_candidates/0/status")).isEqualTo("SUSPECTED");
+                    assertThat(explanation).contains("Nghi ngờ", "0,018");
                 }
                 assertThat(at(report,"/report/confirmed_root_cause/value")).isNull();assertThat(report.get("content_digest")).isEqualTo(EvidenceReport.contentDigest(report));
                 for(String name:List.of("frames","ground_truth")){Artifact view=r.artifact(name);var cols=(List<?>)view.provenance().get("table_columns");for(int j=0;j<cols.size();j++){String field=cols.get(j).toString();assertThat(at(original,r.ref(name,"/0/"+field).locator())).isEqualTo(r.get(name,"/0/"+field));}

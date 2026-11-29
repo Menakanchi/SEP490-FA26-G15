@@ -6,6 +6,9 @@ import java.util.*;
 public final class StoppingModel {
     public record Parameters(double cap, double jerk, double delay) {}
     public record Stop(double distanceM, double seconds, boolean duringBuildup) {}
+    /** Conditional model components, measured from the model's decision reference. */
+    public record Breakdown(double delayDistanceM, double buildupDistanceM, double constantDecelerationDistanceM,
+                            double delaySeconds, double buildupSeconds, double constantDecelerationSeconds) {}
     public record Motion(double distanceM, double speedMps, double decelerationMps2) {}
     public record Envelope(Double cap, Double knownUpperBound, List<String> missing) {}
     public record Requirement(Double requiredCap, String status) {}
@@ -31,6 +34,18 @@ public final class StoppingModel {
         }
         double v1=v-threshold;
         return new Stop(v*p.delay+v*ramp-p.jerk*ramp*ramp*ramp/6+v1*v1/(2*p.cap),p.delay+ramp+v1/p.cap,false);
+    }
+    /** Integrates the same assumed zero-initial-deceleration trajectory as stop(), without
+     * counting the buildup segment twice or integrating after the vehicle stops. */
+    public static Breakdown breakdown(double v,Parameters p) {
+        validate(v,p);
+        if(v==0) return new Breakdown(0,0,0,0,0,0);
+        double ramp=Math.min(p.cap/p.jerk,Math.sqrt(2*v/p.jerk));
+        double rampDistance=v*ramp-p.jerk*ramp*ramp*ramp/6;
+        double afterRamp=v<=p.cap*p.cap/(2*p.jerk)?0:Math.max(0,v-p.jerk*ramp*ramp/2);
+        double constantTime=afterRamp/p.cap;
+        return new Breakdown(v*p.delay,rampDistance,afterRamp*afterRamp/(2*p.cap),
+                p.delay,ramp,constantTime);
     }
     /** Exact trajectory for initial deceleration zero. Stops at zero speed, no reversing or restart. */
     public static Motion at(double v,Parameters p,double time) {

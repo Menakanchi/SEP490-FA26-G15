@@ -19,7 +19,7 @@ try {
   if(req.method()==="OPTIONS")return route.fulfill({status:204,headers:{"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"authorization,content-type,x-vehicsim-project","Access-Control-Allow-Methods":"GET,POST,OPTIONS"}});
   requests.push({path:p,method:req.method(),project,body:req.postData()});
   if(p==="/auth/me")return reply(actor);
-  if(p==="/vehicsim/context")return reply({project:{id:project,name:`Project ${project}`},workspace:{id:1,name:"Isolated fixture"},vehicle:{id:5,name:"Fixture identity only"},system:{id:1,name:"AEB",baseline:{id:33,label:"Identity fixture, not verified v1"}},versions:[{id:33,label:"Fixture33",status:"CANDIDATE"}],families:[],parameters:[],reviewer_projects:[4,2].map(id=>({id,name:`Project ${id}`,workspace_name:"Fixture",can_decide:true}))});
+  if(p==="/vehicsim/context")return reply({project:{id:project,name:`Project ${project}`},workspace:{id:1,name:"Isolated fixture"},vehicle:{id:5,name:"Fixture identity only"},system:{id:1,name:"AEB",baseline:{id:33,label:"Identity fixture, not verified v1"}},versions:[{id:33,label:"Fixture33",status:"CANDIDATE"}],families:[],parameters:[],project_writable:true,reviewer_can_decide:true,reviewer_projects:[4,2].map(id=>({id,name:`Project ${id}`,workspace_name:"Fixture",can_decide:true}))});
   if(p==="/vehicsim/notifications")return reply({items:[],unread_count:0});
   if(p==="/vehicsim/projects")return reply({items:[]});
   if(p==="/vehicsim/analysis/runs")return reply({total:0,page:1,page_size:10,counts:{},items:[],objective_groups:[],evaluation_version:"adr040-stored-aggregation/1"});
@@ -54,7 +54,7 @@ try {
  const report=page.getByRole("article",{name:"Kết quả phân tích",exact:true}),record=Object.values(f.cases.run.reports)[0];await report.waitFor();
  assert.equal(new URL(page.url()).searchParams.get("fa_execution"),f.cases.run.execution.id);assert.equal(new URL(page.url()).searchParams.get("q"),"preserved");
  assert.match(await report.innerText(),/Chưa có nguyên nhân được xác nhận/);assert.equal(await report.locator("pre").count(),0);assert.equal(await report.getByRole("region",{name:"Ba chỉ số chính"}).locator("dt").count(),3);
- const impact=record.report.objectives.impact_speed_mps;if(impact.canonical_applicability==="APPLICABLE"&&typeof impact.canonical_value.value==="number")assert.match(await report.innerText(),/Tốc độ va chạm tương đối/);
+ const impact=record.report.objectives.impact_speed_mps;if(impact.canonical_applicability==="APPLICABLE"&&typeof impact.canonical_value.value==="number")assert.match(await report.innerText(),/Chỉ số tốc độ va chạm/);
  const writes=requests.filter(r=>r.method==="POST").length,deep=page.url();await page.reload();await report.waitFor();assert.equal(page.url(),deep);assert.equal(requests.filter(r=>r.method==="POST").length,writes);await shot("analysis-result-desktop");
  checks.push("explorer inspects DB source then analyzes run without upload; report deep link survives reload without a new POST");
  await home();await run(2511).getByRole("button",{name:"Phân tích",exact:true}).click();await page.getByRole("alert").filter({hasText:"Chưa có kết quả hợp lệ được lưu"}).waitFor();assert.equal(new URL(page.url()).searchParams.get("fa_execution"),null);
@@ -76,7 +76,7 @@ try {
  await shot("analysis-result-desktop");await page.setViewportSize({width:375,height:900});await shot("analysis-result-mobile");assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));await page.setViewportSize({width:1440,height:1000});
  assert.match(await report.innerText(),/Chưa có nguyên nhân được xác nhận/);assert.equal(await report.locator("pre").count(),0);
  assert.equal(await report.getByRole("region",{name:"Ba chỉ số chính"}).locator("dt").count(),3);
- const impact=record.report.objectives.impact_speed_mps;if(impact.canonical_applicability==="APPLICABLE"&&typeof impact.canonical_value.value==="number")assert.match(await report.innerText(),/Tốc độ va chạm tương đối/);
+ const impact=record.report.objectives.impact_speed_mps;if(impact.canonical_applicability==="APPLICABLE"&&typeof impact.canonical_value.value==="number")assert.match(await report.innerText(),/Chỉ số tốc độ va chạm/);
  checks.push("02 unknown cause and three canonical objectives remain visible without raw JSON");
  const writes=requests.filter(r=>r.method==="POST").length,deep=page.url();await page.reload();await report.waitFor();assert.equal(page.url(),deep);assert.equal(requests.filter(r=>r.method==="POST").length,writes);checks.push("03 refresh/deep-link reads persisted report with no re-analysis POST");
  await home();await page.getByLabel("Phạm vi phân tích",{exact:true}).selectOption("collections");await select("1033");await analyze();assert.equal(await page.getByRole("button",{name:/^Xem kết quả /}).count(),2);checks.push("04 collection keeps both run identities");

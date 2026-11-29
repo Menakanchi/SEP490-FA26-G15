@@ -132,7 +132,7 @@ Lỗi riêng hiện là `{code, detail, retryable}` ở cấp ngoài cùng, shar
 | Method/path cùng base V3 | Request | Kết quả |
 |---|---|---|
 | GET /explorer/scenarios | q, limit 1..100, offset 0..100000, sort=id_asc/id_desc | Họ kịch bản và thống kê theo run AEB ON có report khớp nguồn; tìm theo tên, code hoặc ID scenario/variant/run trong project |
-| GET /explorer/scenarios/{id}/runs | q, variant_id, run_id, aeb_mode, classification, failure_type, root_cause, physical_outcome, weather, ego_speed_min/max, initial_distance_min/max, limit, offset, sort | Run phân trang, các candidate/giả thuyết và ba objective canonical; điều kiện kịch bản đọc snapshot run_config_json |
+| GET /explorer/scenarios/{id}/runs | q, variant_id, run_id, aeb_mode, classification, failure_type, root_cause, hypothesis_status, physical_outcome, weather, ego_speed_min/max, initial_distance_min/max, limit, offset, sort | Run phân trang, các candidate/giả thuyết và ba objective canonical; điều kiện kịch bản đọc snapshot run_config_json |
 | GET /explorer/scenarios/{id}/variants | q, without_runs, limit, offset, sort | Biến thể trong họ, kể cả biến thể chưa có run |
 | GET /database/runs, /database/collections | limit1..20, offset0..10000 | Page completed CARLA runs hoặc variant cohorts |
 | GET /database/runs/{id}, /database/collections/{id} | Numeric run/variant ID | Preflight availability, source_sha256, issues/missing fields |
@@ -147,6 +147,12 @@ chứng trả `null`, filter `CONFIRMED` chưa khả dụng. `SUSPECTED` là tri
 report, không xác nhận lỗi hay nguyên nhân. OFF không vào thống kê AEB. Report cũ
 không thể bind an toàn vẫn đọc được qua nguồn/lịch sử; không tính thay cho run.
 Truy vấn đọc JSON/checksum trong DB; chưa benchmark trên hàng nghìn report lớn.
+`root_cause` lọc loại giả thuyết, không có nghĩa nguyên nhân đã xác nhận.
+`hypothesis_status` nhận `SUSPECTED` hoặc `INCONCLUSIVE` theo claim đã lưu; nếu
+kết hợp `root_cause`, cả loại và trạng thái phải cùng thuộc một giả thuyết. Giá trị
+này không xác minh context hiện hành; report cũ thiếu claim không khớp bộ lọc.
+Chưa có filter ma sát: runner hiện lấy ma sát từ variant, không chứng minh
+snapshot cố định theo run để lọc dữ liệu lịch sử.
 
 DB hash sai định dạng400, source đã đổi409, cross-project/absent404,
 unavailable standalone422, vượt budget413. Client không gửi đường dẫn server.

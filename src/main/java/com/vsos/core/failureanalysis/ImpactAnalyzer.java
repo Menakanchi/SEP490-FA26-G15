@@ -121,18 +121,59 @@ public final class ImpactAnalyzer {
         if(off==null)return obj("pairing_status","UNKNOWN","observed_speed_reduction",missing("PAIRED_OFF_RUN_MISSING","m/s"));
         List<String> missing=new ArrayList<>();
         if(!modeIs(on,"ON")||!modeIs(off,"OFF"))missing.add("ON_OFF_MODE_PAIR_INVALID");
-        if(!on.caseKey().equals(off.caseKey())||!sameNumber(on.get("result","/seed"),off.get("result","/seed")))missing.add("CASE_OR_SEED_MISMATCH");
+        if(!on.caseKey().equals(off.caseKey())||on.get("result","/seed")==null||!sameNumber(on.get("result","/seed"),off.get("result","/seed")))missing.add("CASE_OR_SEED_MISMATCH");
+        if(on.identityIssues().stream().anyMatch(i->i.status()==Status.INVALID||i.status()==Status.CONFLICTING)
+                ||off.identityIssues().stream().anyMatch(i->i.status()==Status.INVALID||i.status()==Status.CONFLICTING))missing.add("PAIR_IDENTITY_INVALID");
+        Object onId=on.get("result","/dataset/identity/run_id"),offId=off.get("result","/dataset/identity/run_id");
+        Object onAttempt=on.get("result","/dataset/identity/attempt"),offAttempt=off.get("result","/dataset/identity/attempt");
+        if(!positiveId(onId)||!positiveId(offId)||new BigInteger(onId.toString()).equals(new BigInteger(offId.toString()))||!positiveId(onAttempt)||!positiveId(offAttempt))
+            missing.add("PAIR_RUN_ID_OR_ATTEMPT_INVALID");
+        if(JsonInputAdapter.supports(on)&&!Objects.equals(Objects.toString(onId,""),on.runKey())
+                ||JsonInputAdapter.supports(off)&&!Objects.equals(Objects.toString(offId,""),off.runKey()))missing.add("PAIR_RUN_ID_BINDING_INVALID");
+        // A matching variant and seed alone do not establish an equivalent run pair.
+        // Older exports without explicit identity remain usable as individual runs,
+        // but are not promoted to a controlled ON/OFF comparison.
+        for(String field:List.of("project_id","scenario_id","variant_id","repetition","carla_vehicle_model_id","aeb_version_id")) {
+            String path="/dataset/identity/"+field;
+            Object left=on.get("result",path),right=off.get("result",path);
+            if(left==null||right==null||!sameNumber(left,right))missing.add("PAIR_"+field.toUpperCase(Locale.ROOT)+"_MISMATCH_OR_MISSING");
+        }
+        for(String field:List.of("weather","time_of_day","road_friction","ego_speed_kmh","trigger_distance_m","pedestrian_speed_mps","stops_at_curb")) {
+            String path="/outcome/case/"+field;
+            Object left=on.get("result",path),right=off.get("result",path);
+            if(left==null||right==null||!sameNumber(left,right))missing.add("PAIR_"+field.toUpperCase(Locale.ROOT)+"_MISMATCH_OR_MISSING");
+        }
         for(String p:List.of("/simulator"))if(on.get("result",p)==null||!Objects.equals(on.get("result",p),off.get("result",p)))missing.add("SIMULATOR_MISMATCH_OR_MISSING");
         for(String p:List.of("/vehicle","/variant"))if(on.get("bundle",p)==null||!Objects.equals(on.get("bundle",p),off.get("bundle",p)))missing.add("VEHICLE_OR_TARGET_PROGRAM_MISMATCH");
         for(String p:List.of("/outcome/params","/outcome/case/carla/physics_applied"))if(on.get("result",p)==null||!Objects.equals(on.get("result",p),off.get("result",p)))missing.add("PARAMETERS_OR_PHYSICS_MISMATCH");
-        if(on.get("lifecycle","/core/sha256")==null||!Objects.equals(on.get("lifecycle","/core/sha256"),off.get("lifecycle","/core/sha256")))missing.add("CORE_BINARY_MISMATCH_OR_MISSING");
+        for(String field:List.of("carla_version","simulator")) {
+            String path="/dataset/provenance/"+field;
+            Object left=on.get("result",path),right=off.get("result",path);
+            if(left==null||right==null||!Objects.equals(left,right))missing.add("PAIR_DECLARED_"+field.toUpperCase(Locale.ROOT)+"_MISMATCH_OR_MISSING");
+        }
+        for(String path:List.of("/outcome/case/carla/map","/outcome/case/carla/fixed_delta_seconds")) {
+            Object left=on.get("result",path),right=off.get("result",path);
+            if(left==null||right==null||!sameNumber(left,right))missing.add("PAIR_ENVIRONMENT_OR_STEP_MISMATCH_OR_MISSING");
+        }
+        Object onCore=on.get("lifecycle","/core/sha256"),offCore=off.get("lifecycle","/core/sha256");
+        boolean declared=onCore==null||offCore==null;
+        if(declared){onCore=on.get("result","/dataset/provenance/core_jar_sha256");offCore=off.get("result","/dataset/provenance/core_jar_sha256");}
+        if(!(onCore instanceof String hash)||!hash.matches("[0-9a-fA-F]{64}")||!Objects.equals(onCore,offCore))missing.add("CORE_BINARY_MISMATCH_OR_MISSING");
+        boolean compatible=missing.isEmpty();
         if(!a.admissible||!b.admissible||a.recordedRelative==null||b.recordedRelative==null)missing.add("DOUBLE_COMPARABLE_CONTACT_REQUIRED");
         Double delta=missing.isEmpty()?b.recordedRelative-a.recordedRelative:null;
         List<SourceRef> refs=new ArrayList<>(a.refs);refs.addAll(b.refs);
-        return obj("off_run_key",off.runKey(),"pairing_status",missing.isEmpty()?"MATCHED_RECORDED_CONTEXT":"UNKNOWN",
+        return obj("off_run_key",off.runKey(),"pairing_status",compatible?(declared?"MATCHED_DECLARED_CONTEXT":"MATCHED_RECORDED_CONTEXT"):"UNKNOWN",
+                "core_binary_evidence",declared?"DECLARED_HASH_NOT_INDEPENDENTLY_VERIFIED":"LIFECYCLE_DECLARATION",
+                "on_contact",a.json().get("contact_time"),"off_contact",b.json().get("contact_time"),
+                "on_relative_speed",a.json().get("recorded_relative_speed"),"off_relative_speed",b.json().get("recorded_relative_speed"),
                 "speed_basis","RECORDED_RELATIVE_PRECONTACT_SCALAR","observed_speed_reduction",calculated(delta,"I01","m/s","recorder",null,refs,
                         List.of("Paired observation at the same seed/configuration, not a controlled causal intervention",
                                 "Target execution timing, disturbances and control writers are not fully matched"),delta==null?"PAIR_EVIDENCE_INSUFFICIENT":"OBSERVATIONAL_ASSOCIATION_ONLY"),
                 "causal_contribution",missing("PAIR_DISTURBANCES_AND_WRITERS_UNCONTROLLED","m/s"),"missing_evidence",missing);
+    }
+    private static boolean positiveId(Object value) {
+        if(value==null||!value.toString().matches("[1-9][0-9]*"))return false;
+        try{return new BigInteger(value.toString()).signum()>0;}catch(NumberFormatException e){return false;}
     }
 }

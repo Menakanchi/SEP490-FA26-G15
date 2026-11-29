@@ -8,6 +8,30 @@ export const PLAYBACK_LAYERS = ["GT mô phỏng", "Nhận thức", "Quỹ đạo
 export type PlaybackLayer = typeof PLAYBACK_LAYERS[number];
 export type PlaybackSpeed = typeof PLAYBACK_SPEEDS[number];
 export type PlaybackEvent = { id: number; record: SimEvent };
+export type ReportFrameMapping = { event: string; report_pointer: string; frame_index: number; time_s: number; status: string; clock_id: string; scope: string };
+export type PlaybackLink = { project_id: number; report_id: string; execution_id: string; run_id: number | null; scenario_id?: number; variant_id?: number; seed?: number; aeb_mode?: string; report_attempt: number | null; playback_attempt: number | null; identity_status: string; projection_status: string; event_frame_mapping: ReportFrameMapping[]; reason_details: { explanation_vi: string }[] };
+
+/** A report/frame link is valid only for this snapshot and its exact producer identity. */
+export function verifiedPlaybackIdentity(link: PlaybackLink | null, playback: Playback | null): boolean {
+  if (!link || !playback || link.run_id !== playback.run_id || link.identity_status !== "VERIFIED_CURRENT_PRODUCER"
+      || !["VERIFIED_FRAMES_AND_EVENTS", "VERIFIED_FRAMES_EVENTS_UNAVAILABLE", "VERIFIED_FRAMES_EVENTS_INVALID"].includes(link.projection_status)
+      || link.report_attempt == null || link.report_attempt !== link.playback_attempt
+      || link.scenario_id !== playback.scenario_id || link.variant_id !== playback.variant_id
+      || link.seed !== playback.seed || link.aeb_mode !== playback.aeb_mode || !Array.isArray(playback.frames)) return false;
+  return true;
+}
+export function verifiedMappings(link: PlaybackLink | null, playback: Playback | null): ReportFrameMapping[] {
+  if (!verifiedPlaybackIdentity(link, playback) || !link || !playback) return [];
+  const paths: Record<string, string> = { detection: "/report/aeb_timeline/event_evidence/detection", aeb_decision: "/report/aeb_timeline/event_evidence/aeb_decision", shadow_decision: "/report/aeb_timeline/event_evidence/shadow_decision", command: "/report/aeb_timeline/event_evidence/command" };
+  return link.event_frame_mapping.filter(item => item && !!paths[item.event] && item.report_pointer === paths[item.event]
+    && item.status === "VERIFIED_EXACT_CORE_SAMPLE" && item.clock_id === "core"
+    && item.scope === "OUTCOME_CORE_ONLY_NOT_RECORDER_OR_PHYSICAL_ONSET"
+    && Number.isSafeInteger(item.frame_index) && item.frame_index >= 0 && Number.isFinite(item.time_s)
+    && playback.frames[item.frame_index]?.t === item.time_s
+    && (!(["aeb_decision", "command"].includes(item.event)) || playback.aeb_mode === "ON")
+    && (item.event !== "shadow_decision" || playback.aeb_mode === "OFF"));
+}
+export const mappedEventName = (event: string) => ({ detection: "Hệ thống phát hiện mục tiêu", aeb_decision: "Hệ thống quyết định phanh", shadow_decision: "Tín hiệu tính thử khi AEB tắt", command: "Hệ thống phát lệnh phanh" } as Record<string, string>)[event] ?? "Sự kiện đã ghi";
 export const EVENT_COLOR: Record<string, string> = {
   gt_start: "var(--color-vehicsim-ok)", detection: "var(--color-vehicsim-perception)",
   ttc_below: "var(--color-vehicsim-warn)", fcw: "var(--color-vehicsim-amber)",
