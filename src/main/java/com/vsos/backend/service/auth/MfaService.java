@@ -7,10 +7,12 @@ import com.vsos.backend.repository.user.UserRepository;
 import com.vsos.backend.security.CustomUserDetails;
 import com.vsos.backend.security.JwtService;
 import com.vsos.backend.security.LegacyAwarePasswordEncoder;
+import com.vsos.backend.security.SessionRevokedEvent;
 import lombok.RequiredArgsConstructor;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -47,6 +49,7 @@ public class MfaService {
     private final OtpService otp;
     private final JwtService jwt;
     private final EntityManager entityManager;
+    private final ApplicationEventPublisher events;
 
     @Value("${app.auth.mfa-encryption-key:}")
     private String encryptionKey;
@@ -160,6 +163,7 @@ public class MfaService {
     private AuthResponse renew(User user) {
         user.setAuthVersion(user.getAuthVersion() + 1);
         User saved = users.saveAndFlush(user);
+        events.publishEvent(new SessionRevokedEvent(saved.getId())); // token cũ hết hiệu lực: đóng kênh sống lâu mở bằng nó
         return AuthResponse.of(jwt.generateToken(new CustomUserDetails(saved)), UserDto.fromEntity(saved), jwt.expiresInSeconds());
     }
 

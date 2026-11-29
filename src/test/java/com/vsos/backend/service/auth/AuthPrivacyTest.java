@@ -58,7 +58,7 @@ class AuthPrivacyTest {
         when(encoder.dummyHash()).thenReturn("dummy");
         when(otpService.issue(any(), anyString())).thenReturn(Optional.of("123456"));
         when(otpService.reserveLogin(anyString(), org.mockito.ArgumentMatchers.anyInt())).thenReturn("attempt");
-        auth = new AuthService(users, mock(RoleRepository.class), encoder, mock(JwtService.class), otpService, mail, PROPS, mock(MfaService.class), mock(jakarta.persistence.EntityManager.class));
+        auth = new AuthService(users, mock(RoleRepository.class), encoder, mock(JwtService.class), otpService, mail, PROPS, mock(MfaService.class), mock(jakarta.persistence.EntityManager.class), mock(org.springframework.context.ApplicationEventPublisher.class));
         ReflectionTestUtils.setField(auth, "appEnv", "development");
     }
 

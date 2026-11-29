@@ -1,10 +1,13 @@
 package com.vsos.backend.service.workspace;
 
 import com.vsos.backend.dto.workspace.WorkspaceDtos.ChatMessage;
+import com.vsos.backend.security.SessionRevokedEvent;
 import jakarta.annotation.PreDestroy;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.event.TransactionPhase;
+import org.springframework.transaction.event.TransactionalEventListener;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.server.ResponseStatusException;
@@ -26,7 +29,12 @@ import java.util.function.Supplier;
  * <p>
  * Quyền không kiểm ở đây: {@link WorkspaceService#openChatStream} chỉ gọi {@link #subscribe} sau khi kiểm Manager / thành viên.
  * Kênh tự đóng sau {@link #STREAM_TTL_MS} để client nối lại — mỗi lần nối lại là một lần kiểm token và membership mới; bớt thành
- * viên, đổi Manager hay khoá tài khoản thì đóng kênh ngay ({@link #disconnect}, {@link #disconnectUser}).
+ * viên, đổi Manager hay khoá tài khoản thì đóng kênh ngay ({@link #disconnect}, {@link #disconnectUser}); phiên bị thu hồi
+ * (đăng nhập nơi khác, đăng xuất, đổi mật khẩu, đổi xác thực hai bước) cũng đóng kênh qua {@link SessionRevokedEvent}.
+ * <p>
+ * Kênh mà client đã bỏ (đóng tab, tải lại trang, đổi workspace) chỉ lộ ra khi server ghi lần kế tiếp thất bại, thường sau hai lần ghi;
+ * vì vậy {@link #HEARTBEAT_SECONDS} ngắn, và khi tài khoản chạm {@link #MAX_STREAMS_PER_USER} thì {@link #subscribe} thăm dò hai lần để
+ * gỡ kênh chết trước khi từ chối.
  * <p>
  * Giới hạn: hub nằm trong bộ nhớ một tiến trình backend. Chạy nhiều instance phải chuyển sang pub/sub (vd. Redis) — chưa làm.
  */
@@ -35,8 +43,13 @@ public class WorkspaceChatHub {
 
     /** Thời gian sống tối đa của một kênh trước khi client phải nối lại (kiểm lại quyền). */
     static final long STREAM_TTL_MS = 10 * 60_000L;
-    /** Comment giữ kết nối để proxy không cắt và phát hiện kết nối chết. */
-    static final long HEARTBEAT_SECONDS = 25;
+    /**
+     * Comment giữ kết nối để proxy không cắt và phát hiện kết nối chết; client cũng dựa vào nhịp này để biết kênh còn sống
+     * (frontend huỷ và nối lại khi im lặng quá ba nhịp).
+     */
+    static final long HEARTBEAT_SECONDS = 10;
+    /** Khoảng cách giữa hai lần thăm dò khi tài khoản chạm giới hạn: đủ để RST của client đã đóng quay về giữa hai lần ghi. */
+    static final long PROBE_GAP_MS = 200;
     /** Số kênh mở cùng lúc tối đa của một tài khoản (mọi workspace, mọi tab). */
     static final int MAX_STREAMS_PER_USER = 5;
 
@@ -46,14 +59,20 @@ public class WorkspaceChatHub {
     private final Set<Stream> streams = ConcurrentHashMap.newKeySet();
     private final Supplier<SseEmitter> emitters;
     private final ScheduledExecutorService heartbeat;
+    private final long probeGapMs;
 
     public WorkspaceChatHub() {
-        this(() -> new SseEmitter(STREAM_TTL_MS), true);
+        this(() -> new SseEmitter(STREAM_TTL_MS), true, PROBE_GAP_MS);
     }
 
     /** Cho test: tự tạo emitter và tắt heartbeat nền. */
     WorkspaceChatHub(Supplier<SseEmitter> emitters, boolean runHeartbeat) {
+        this(emitters, runHeartbeat, 0);
+    }
+
+    WorkspaceChatHub(Supplier<SseEmitter> emitters, boolean runHeartbeat, long probeGapMs) {
         this.emitters = emitters;
+        this.probeGapMs = probeGapMs;
         if (runHeartbeat) {
             this.heartbeat = Executors.newSingleThreadScheduledExecutor(r -> {
                 Thread t = new Thread(r, "workspace-chat-heartbeat");
@@ -68,9 +87,12 @@ public class WorkspaceChatHub {
 
     /** Mở kênh cho người đã được kiểm quyền; gửi ngay sự kiện {@code ready} để client biết đã nối và bắt kịp tin bị lỡ. */
     public SseEmitter subscribe(long workspaceId, long userId) {
+        if (streamsOf(userId) >= MAX_STREAMS_PER_USER) {
+            reapDeadStreams(userId);   // ngoài khoá: có thể ngủ vài trăm ms, chỉ khi người này đã chạm giới hạn
+        }
         Stream stream;
         synchronized (this) {
-            if (streams.stream().filter(s -> s.userId() == userId).count() >= MAX_STREAMS_PER_USER) {
+            if (streamsOf(userId) >= MAX_STREAMS_PER_USER) {
                 throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
                         "Đang mở quá nhiều kênh chat, đóng bớt tab rồi thử lại");
             }
@@ -103,6 +125,12 @@ public class WorkspaceChatHub {
         afterCommit(() -> each(s -> s.userId() == userId, this::close));
     }
 
+    /** Phiên bị thu hồi (đăng nhập nơi khác, đăng xuất, đổi mật khẩu, đổi xác thực hai bước): kênh mở bằng token cũ phải đóng. */
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+    public void onSessionRevoked(SessionRevokedEvent event) {
+        each(s -> s.userId() == event.userId(), this::close);
+    }
+
     /** Số kênh đang mở của workspace (để test / quan sát). */
     int openStreams(long workspaceId) {
         return (int) streams.stream().filter(s -> s.workspaceId() == workspaceId).count();
@@ -110,6 +138,28 @@ public class WorkspaceChatHub {
 
     void ping() {
         each(s -> true, s -> send(s, SseEmitter.event().comment("ping")));
+    }
+
+    private long streamsOf(long userId) {
+        return streams.stream().filter(s -> s.userId() == userId).count();
+    }
+
+    /**
+     * Ghi hai lần vào mọi kênh của người này để lộ kênh mà client đã bỏ: lần ghi đầu vào socket đã đóng thường vẫn thành công
+     * (nhận RST), lần thứ hai mới lỗi. Kênh lỗi bị gỡ ngay thay vì chờ nhịp heartbeat kế tiếp.
+     */
+    private void reapDeadStreams(long userId) {
+        for (int round = 0; round < 2; round++) {
+            each(s -> s.userId() == userId, s -> send(s, SseEmitter.event().comment("probe")));
+            if (round == 0 && probeGapMs > 0) {
+                try {
+                    Thread.sleep(probeGapMs);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    return;
+                }
+            }
+        }
     }
 
     @PreDestroy

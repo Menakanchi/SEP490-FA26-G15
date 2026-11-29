@@ -2,6 +2,7 @@ package com.vsos.backend.service.workspace;
 
 import com.vsos.backend.dto.workspace.WorkspaceDtos.ChatMessage;
 import com.vsos.backend.dto.workspace.WorkspaceDtos.UserRef;
+import com.vsos.backend.security.SessionRevokedEvent;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -31,10 +32,13 @@ class WorkspaceChatHubTest {
         final List<String> events = new CopyOnWriteArrayList<>();
         volatile boolean broken;
         volatile boolean completed;
+        /** Client đã bỏ kênh nhưng server chưa biết: như TCP, lần ghi đầu thành công (nhận RST), lần thứ hai lỗi. */
+        volatile boolean abandoned;
+        private int writesAfterAbandon;
 
         @Override
         public void send(SseEventBuilder builder) throws IOException {
-            if (broken) {
+            if (broken || (abandoned && writesAfterAbandon++ >= 1)) {
                 throw new IOException("client đã đóng tab");
             }
             StringBuilder text = new StringBuilder();
@@ -152,5 +156,53 @@ class WorkspaceChatHubTest {
         hub.ping();
         assertThat(a.events).last().asString().contains(":ping");
         assertThat(b.events).last().asString().contains(":ping");
+    }
+
+    @Test
+    void aRevokedSessionClosesOnlyThatAccountsStreamsInEveryWorkspace() {
+        Recording first = open(10L, 20L);
+        Recording second = open(11L, 20L);
+        Recording colleague = open(10L, 21L);
+
+        hub.onSessionRevoked(new SessionRevokedEvent(20L));
+
+        assertThat(first.completed).isTrue();
+        assertThat(second.completed).isTrue();
+        assertThat(colleague.completed).isFalse();
+        hub.publish(message(11L, 10L));
+        assertThat(first.events).hasSize(1);
+        assertThat(colleague.events).hasSize(2);
+        assertThat(hub.openStreams(10L)).isEqualTo(1);
+    }
+
+    @Test
+    void streamsTheClientAbandonedAreReapedWhenTheLimitIsReachedInsteadOfRefusingTheNewOne() {
+        List<Recording> tabs = new ArrayList<>();
+        for (int i = 0; i < WorkspaceChatHub.MAX_STREAMS_PER_USER; i++) {
+            tabs.add(open(10L, 20L));
+        }
+        // Người dùng tải lại trang / đổi workspace nhiều lần: bốn kênh đã bị client bỏ, một kênh còn sống.
+        tabs.subList(1, tabs.size()).forEach(tab -> tab.abandoned = true);
+
+        Recording fresh = open(10L, 20L);
+
+        assertThat(fresh.events).singleElement().asString().contains("event:ready");
+        assertThat(tabs.get(0).completed).isFalse();
+        assertThat(tabs.subList(1, tabs.size())).allMatch(tab -> tab.completed);
+        assertThat(hub.openStreams(10L)).isEqualTo(2);
+    }
+
+    @Test
+    void liveStreamsAreNeverReapedByTheProbe() {
+        for (int i = 0; i < WorkspaceChatHub.MAX_STREAMS_PER_USER; i++) {
+            open(10L, 20L);
+        }
+
+        assertThatThrownBy(() -> hub.subscribe(10L, 20L))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS));
+
+        assertThat(hub.openStreams(10L)).isEqualTo(WorkspaceChatHub.MAX_STREAMS_PER_USER);
+        assertThat(created).allMatch(tab -> !tab.completed);
     }
 }

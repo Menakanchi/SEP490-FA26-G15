@@ -14,12 +14,14 @@ import com.vsos.backend.repository.user.UserRepository;
 import com.vsos.backend.security.CustomUserDetails;
 import com.vsos.backend.security.JwtService;
 import com.vsos.backend.security.LegacyAwarePasswordEncoder;
+import com.vsos.backend.security.SessionRevokedEvent;
 import jakarta.annotation.PostConstruct;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -61,6 +63,7 @@ public class AuthService {
     private final AuthProperties props;
     private final MfaService mfaService;
     private final EntityManager entityManager;
+    private final ApplicationEventPublisher events;
 
     @Value("${app.env:development}")
     private String appEnv;
@@ -140,6 +143,7 @@ public class AuthService {
             User saved = userRepository.saveAndFlush(user);
             AuthResponse response = sessionFor(saved);
             long userId = saved.getId();
+            events.publishEvent(new SessionRevokedEvent(userId)); // token cũ đã vô hiệu: kênh sống lâu mở bằng nó phải đóng
             String role = roleOf(saved);
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                 @Override public void afterCompletion(int status) {
@@ -272,6 +276,7 @@ public class AuthService {
         }
         user.setPasswordHash(passwordEncoder.encode(newPassword));
         userRepository.save(user);
+        events.publishEvent(new SessionRevokedEvent(user.getId()));
         AuditLog.event("auth.password_reset", "success", "user", normalized, "user_id", user.getId());
     }
 
@@ -279,6 +284,8 @@ public class AuthService {
 
     public void logout(String token) {
         jwtService.revoke(token);
+        // Token đã hợp lệ (revoke xác minh chữ ký); đóng luôn các kênh sống lâu mở bằng nó.
+        userRepository.findByEmail(jwtService.extractUsername(token)).ifPresent(user -> events.publishEvent(new SessionRevokedEvent(user.getId())));
     }
 
     @Transactional(readOnly = true)
@@ -315,6 +322,7 @@ public class AuthService {
         }
         user.setPasswordHash(passwordEncoder.encode(newPassword));
         User saved = userRepository.save(user);
+        events.publishEvent(new SessionRevokedEvent(saved.getId())); // client nhận token mới và nối lại kênh bằng token đó
         AuditLog.event("auth.password_change", "success", "user", email, "user_id", saved.getId());
         return sessionFor(saved);
     }
