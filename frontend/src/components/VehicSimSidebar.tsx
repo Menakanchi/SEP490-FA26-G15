@@ -106,11 +106,11 @@ const GROUPS: Group[] = [
   },
   {
     key: "simulation",
-    label: "Chạy baseline",
+    label: "Chạy CARLA",
     icon: svgIcon("/vehicsim/icon-play.svg"),
     prefix: "/scenarios/run",
     children: [
-      { label: "Chạy baseline", href: "/scenarios/run" },
+      { label: "Chạy CARLA", href: "/scenarios/run" },
       { label: "Dữ liệu CARLA", href: "/analysis/carla" },
     ],
   },
@@ -598,8 +598,8 @@ function ExperiencerNav() {
           { label: "Sinh từ mô tả", href: "/scenarios/new" },
           { label: "Nhập tham số", href: "/scenarios?new=1" },
         ]),
-        step("BASELINE", 2, "Chạy baseline", [
-          { label: "Chạy baseline", href: "/scenarios/run" },
+        step("BASELINE", 2, "Chạy CARLA", [
+          { label: "Chạy CARLA", href: "/scenarios/run" },
           { label: "Dữ liệu CARLA", href: "/analysis/carla" },
         ]),
         step("RESULTS", 3, "Xem kết quả", [

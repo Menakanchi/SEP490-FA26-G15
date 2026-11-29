@@ -221,7 +221,7 @@ export default function ProjectResultsPage() {
       {dataset && dataset.counts.completed === 0 && (
         <EmptyState title="Họ này chưa chạy baseline">
           <Link href="/scenarios" className="font-semibold text-vehicsim-ink hover:underline">
-            Chạy baseline ở danh sách họ kịch bản
+            Chạy CARLA ở danh sách họ kịch bản
           </Link>
         </EmptyState>
       )}

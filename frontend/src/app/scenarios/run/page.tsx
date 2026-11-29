@@ -129,7 +129,7 @@ export default function ScenarioRunPage() {
   return (
     <VehicSimPage
       step={2}
-      crumbs={[{ label: "Mô phỏng", href: "/scenarios/run" }, { label: "Chạy baseline" }]}
+      crumbs={[{ label: "Mô phỏng", href: "/scenarios/run" }, { label: "Chạy CARLA" }]}
       actions={
         <PillButton href="/scenarios" variant="light">
           <ArrowLeft aria-hidden className="size-4" /> Danh sách kịch bản
