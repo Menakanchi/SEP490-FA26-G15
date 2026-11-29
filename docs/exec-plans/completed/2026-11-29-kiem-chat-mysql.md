@@ -1,0 +1,9 @@
+# Kiểm tra chat workspace với MySQL cách ly
+
+- Dùng MySQL 8.4 và Redis trong container demo riêng, bind loopback, MySQL dùng tmpfs và Redis không lưu đĩa. Schema `vsos_chat_demo` phải rỗng trước khi test nạp schema; backend Spring chạy cổng ngẫu nhiên, không nạp `.env`, không phục hồi run.
+- `WorkspaceChatHttpMysqlTest` kiểm tin đầu tiên, năm kết nối SSE đồng thời, kết nối thứ sáu bị giới hạn, truy vấn `after=0` và tin không ghi sang workspace khác. `WorkspaceChatHubTest` kiểm thêm định tuyến và vòng đời kênh.
+- Khi đặt `VSOS_CHAT_BROWSER_URL=http://127.0.0.1:3198` và chạy frontend production ở cổng này, test mở hai tab Chromium trên viewport 390 × 844, dùng backend và MySQL demo thật: tin đầu tiên kích hoạt thông báo ở hai tab; sau khi mở cùng workspace, tin tiếp theo tới cả hai qua SSE. Trình duyệt chỉ chuyển URL API sang backend demo, không giả lập phản hồi.
+- Kết quả 29/11: 7/7 test Java (bao gồm bước hai tab) và 5/5 `RepoDocsTest` đạt; ESLint cho script browser đạt. Hai container demo, dữ liệu tmpfs và frontend thử nghiệm đã dừng và dọn sau test.
+- Lệnh: đặt `VSOS_CHAT_DEMO_URL` theo mẫu `jdbc:mysql://127.0.0.1:<port>/vsos_chat_demo?useUnicode=true&characterEncoding=UTF-8&serverTimezone=UTC`, `VSOS_CHAT_REDIS_PORT=<port>`, và biến browser nếu cần; chạy `mvnw.cmd -B -Dtest=WorkspaceChatHttpMysqlTest,WorkspaceChatHubTest test`. MySQL demo dùng root password `chat-demo-only`.
+- Không kiểm Safari, Firefox, nhiều backend, đứt mạng hoặc quá năm tab đang mở chat. Test browser phụ thuộc server frontend đã build và đang chạy ở cổng 3198.
+- Đã đọc `AGENTS.md`, `CLAUDE.md`, `frontend/AGENTS.md`, hướng dẫn đổi package, quy tắc đặt tên, ADR-024 và tài liệu schema. ADR-024 mô tả kiến trúc Python/Celery lịch sử; code hiện tại chạy Spring Boot. `CLAUDE.md` còn mô tả CARLA v15 trong khi `AGENTS.md` nêu v16; không liên quan kiểm chat.
