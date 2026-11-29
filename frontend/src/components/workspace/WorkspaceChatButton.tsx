@@ -19,8 +19,9 @@ export function openWorkspaceChat(workspaceId: number) {
   window.dispatchEvent(new CustomEvent(OPEN_WORKSPACE_CHAT, { detail: workspaceId }));
 }
 
-/** Số workspace tối đa được nghe tin mới chạy nền (mỗi workspace một kết nối SSE). */
+/** Số workspace tối đa được kiểm tra tin mới chạy nền. */
 const WATCH_MAX = 5;
+const WATCH_INTERVAL_MS = 15_000;
 const seenKey = (userId: string | number, workspaceId: number) => `vehicsim.chat.seen.${userId}.${workspaceId}`;
 
 /** Id tin cuối người này đã xem trong workspace; null = chưa từng ghi (lần đầu dùng: không báo tin cũ là chưa đọc). */
@@ -101,8 +102,7 @@ export function WorkspaceChatButton() {
     setUnread((u) => (u[workspaceId] ? { ...u, [workspaceId]: false } : u));
   }, []);
 
-  // Nghe tin mới chạy nền cho tối đa WATCH_MAX workspace đang hoạt động: tin của người khác khi ô chat đóng (hoặc đang xem
-  // workspace khác) bật chấm đỏ. Nối lại có giãn cách như kênh chat; 401/403/404 thì dừng workspace đó.
+  // Kiểm tra tin mới chạy nền qua HTTP để dành hạn mức SSE cho bảng chat và các tab khác.
   const watchIds = (workspaces ?? []).filter((w) => w.status === "ACTIVE").slice(0, WATCH_MAX).map((w) => w.id).join(",");
   useEffect(() => {
     if (!watchIds || me === undefined) return;
@@ -116,39 +116,25 @@ export function WorkspaceChatButton() {
       }
       if (msg.id > (seen ?? 0)) setUnread((u) => (u[workspaceId] ? u : { ...u, [workspaceId]: true }));
     };
-    const wait = (ms: number) => new Promise<void>((resolve) => {
-      const timer = window.setTimeout(resolve, ms);
-      ctrl.signal.addEventListener("abort", () => { window.clearTimeout(timer); resolve(); });
-    });
+    const timers = new Set<number>();
     const watch = async (workspaceId: number) => {
+      if (ctrl.signal.aborted) return;
+      const after = latestRef.current[workspaceId];
       try {
-        const last = await vehicsimApi.workspaceMessages(workspaceId, 1);
-        if (last.length) handle(workspaceId, last[last.length - 1], true);
-      } catch {
-        // Không đọc được tin cuối: vẫn thử nghe tin mới.
+        const messages = await vehicsimApi.workspaceMessages(workspaceId, after === undefined ? 1 : 200, after);
+        if (ctrl.signal.aborted) return;
+        // 0 đánh dấu lịch sử rỗng đã tải thành công; tin đầu tiên sẽ được lấy ở lần tiếp theo.
+        if (after === undefined) latestRef.current[workspaceId] = 0;
+        messages.forEach((message) => handle(workspaceId, message, after === undefined));
+        if (after !== undefined && messages.length === 200) { void watch(workspaceId); return; }
+      } catch (err) {
+        if (ctrl.signal.aborted || (err instanceof ApiError && [401, 403, 404].includes(err.status))) return;
       }
-      let attempt = 0;
-      while (!ctrl.signal.aborted) {
-        const openedAt = Date.now();
-        try {
-          await vehicsimApi.streamWorkspaceMessages(workspaceId, {
-            onReady: () => {
-              attempt = 0;
-              const after = latestRef.current[workspaceId];
-              if (after) vehicsimApi.workspaceMessages(workspaceId, 200, after).then((missed) => missed.forEach((m) => handle(workspaceId, m))).catch(() => undefined);
-            },
-            onMessage: (m) => handle(workspaceId, m),
-          }, ctrl.signal);
-          if (Date.now() - openedAt >= 5000) { attempt = 0; continue; }
-        } catch (err) {
-          if (ctrl.signal.aborted) return;
-          if (err instanceof ApiError && [401, 403, 404].includes(err.status)) return;
-        }
-        await wait(Math.min(30_000, 1000 * 2 ** attempt++));
-      }
+      const timer = window.setTimeout(() => { timers.delete(timer); void watch(workspaceId); }, WATCH_INTERVAL_MS);
+      timers.add(timer);
     };
     watchIds.split(",").map(Number).forEach((id) => void watch(id));
-    return () => ctrl.abort();
+    return () => { ctrl.abort(); timers.forEach(window.clearTimeout); };
   }, [watchIds, me]);
 
   useEffect(() => {
