@@ -16,7 +16,7 @@ if(process.env.FA_PHASE05_REPORTS) for(const member of c.execution.members) {
  c.reportBytesBase64[member.report_id]=bytes.toString("base64");c.reports[member.report_id]=JSON.parse(bytes);
 }
 const actor={id:7,email:"fe-r4@example.invalid",full_name:"FE-R4 browser fixture",role:"ENGINEER"};
-const checks=[],screenshots=[],errors=[],requests=[];let nextStatus=null,hold=null,uploadCase=cases.standalone,explorerSummary=null,explorerSimulator="CARLA",linkMode="verified";
+const checks=[],screenshots=[],errors=[],requests=[];let nextStatus=null,hold=null,uploadCase=cases.standalone,explorerSummary=null,explorerSimulator="CARLA",linkMode="verified",run2499Unanalyzed=false;
 const browser=await chromium.launch({headless:true,executablePath:process.env.BROWSER_EXECUTABLE||"C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe"});
 let release, page;
 try {
@@ -48,6 +48,7 @@ try {
    const objectives=Object.fromEntries(Object.entries(report.report.objectives).map(([key,value])=>[key,{value:value.canonical_value.value,status:value.canonical_value.status,unit:value.canonical_value.unit,applicability:value.canonical_applicability}]));
    const rows=project===1?[{project_id:project,scenario_id:42,scenario_version_id:1033,version_no:3,run_id:2499,random_seed:49033,repetition:1,attempt:1,simulator_type:"CARLA",simulator_version:"carla-test",aeb_mode:"ON",status:"COMPLETED",report_id:member.report_id,execution_id:c.execution.id,analysis_status:"ANALYZED",classification:"SUSPECTED",physical_outcome:"COLLISION",failure_candidates:[{type:"INEFFECTIVE_BRAKING",status:"SUSPECTED"}],root_cause_hypotheses:[{type:"INEFFECTIVE_BRAKING_MECHANISM_INVESTIGATION",status:"SUSPECTED"}],objectives}]:[];
    if(rows.length && explorerSimulator==="CARLA") rows.push({...rows[0],run_id:2500,aeb_mode:"OFF",report_id:null,execution_id:null,analysis_status:"NOT_ANALYZED",classification:"NOT_APPLICABLE",failure_candidates:[],root_cause_hypotheses:[]});
+   if(run2499Unanalyzed && rows.length) Object.assign(rows[0],{report_id:null,execution_id:null,analysis_status:"NOT_ANALYZED",classification:"NOT_ANALYZED"});
    if(explorerSimulator!=="CARLA") for(const row of rows) {row.simulator_type=explorerSimulator;row.report_id=null;row.execution_id=null;row.analysis_status="NOT_ANALYZED";row.classification="NOT_ANALYZED";}
    const q=url.searchParams.get("q")||"",mode=url.searchParams.get("aeb_mode"),state=url.searchParams.get("classification"),type=url.searchParams.get("failure_type"),cause=url.searchParams.get("root_cause"),hypStatus=url.searchParams.get("hypothesis_status");
    const items=rows.filter(row=>(!q||["2499","1033","42","CP","Họ kiểm thử"].some(v=>v.toLocaleLowerCase("vi").includes(q.toLocaleLowerCase("vi"))))&&(!mode||mode===row.aeb_mode)&&(!state||state===row.classification)&&(!type||row.failure_candidates.some(x=>x.type===type))&&(!(cause||hypStatus)||row.root_cause_hypotheses.some(x=>(!cause||x.type===cause)&&(!hypStatus||x.status===hypStatus))));
@@ -57,6 +58,8 @@ try {
   const root="/vehicsim/analysis/v3";
   if(!p.startsWith(root))return reply({detail:"Outside fixture scope"},404);
   const tail=p.slice(root.length);
+  if(tail==="/database/runs/2499" && req.method()==="GET") return reply({schema_version:"vehicsim.fa-db-input/v1",project_id:project,selection_kind:"RUN",selection_id:2499,can_analyze:true,source_sha256:"a".repeat(64),members:[],availability:"READY"});
+  if(tail==="/database/runs/2499/executions" && req.method()==="POST") return reply(cases.standalone.execution,201);
   if(tail==="/sources") {
    if(req.method()==="POST")return reply(uploadCase.source,201);
    const offset=Number(url.searchParams.get("offset")||0);return reply({items:project===1&&offset===0?fixtures.map(([,f])=>f.source):[],offset,limit:20});
@@ -86,6 +89,28 @@ try {
  const shot=async name=>{await page.screenshot({path:path.join(output,name+".png"),fullPage:true});screenshots.push(name+".png")};
  const openExecution=async f=>{await page.goto(base+`/analysis/failures?view=runs&scenario_id=42&q=kept&fa_execution=${f.execution.id}`);await page.getByRole("region",{name:"Kết quả các lượt chạy",exact:true}).waitFor()};
  const report=()=>page.getByRole("article",{name:"Kết quả phân tích",exact:true});
+ // A completed single-run analysis opens its report without an intermediate
+ // selection. Even a bookmarked legacy dataset URL must not reveal handoff UI.
+ const standalone=cases.standalone;
+ const beforeHandoffs=requests.filter(r=>r.path.includes("/handoffs/")).length;
+ await page.goto(base+`/analysis/failures?view=dataset&scenario_id=42&fa_execution=${standalone.execution.id}`);
+ await report().waitFor();
+ assert.match(await report().innerText(),/2499/);
+ assert.equal(await page.getByRole("region",{name:"Kết quả các lượt chạy",exact:true}).count(),0);
+ assert.equal(await page.getByText("Kết quả đã lưu và chuẩn bị tập bàn giao",{exact:true}).count(),0);
+ assert.equal(await page.getByRole("region",{name:"Bước tiếp theo",exact:true}).count(),0);
+ assert.equal(requests.filter(r=>r.path.includes("/handoffs/")).length,beforeHandoffs);
+ checks.push("single-run report opens directly; handoff UI remains hidden even on legacy deep links");
+ run2499Unanalyzed=true;
+ await page.goto(base+"/analysis/failures?fa_scenario=42");
+ await page.getByRole("button",{name:/Biến thể 3 · ID 1033/}).click();
+ await page.getByRole("row").filter({hasText:"Lượt 2499"}).getByRole("button",{name:"Phân tích",exact:true}).click();
+ await report().waitFor();
+ assert.match(await report().innerText(),/Lượt chạy 2499/);
+ assert.equal(new URL(page.url()).searchParams.get("fa_report"),standalone.execution.members[0].report_id);
+ assert.equal(requests.filter(r=>r.path.endsWith("/database/runs/2499/executions")&&r.method==="POST").length,1);
+ run2499Unanalyzed=false;
+ checks.push("one click analyzes the selected database run and opens its own report");
  for(const [analyzed,variants,visible] of [[0,2,true],[null,2,false],[1,2,false],[0,0,false]]) {
   explorerSummary={scenario_count:1,variant_count:variants,analyzed_count:analyzed,confirmed_count:null,suspected_count:0,unknown_count:0};
   await page.goto(base+"/analysis/failures");await page.getByRole("button",{name:"Họ kiểm thử · CP",exact:true}).waitFor();
@@ -111,7 +136,6 @@ try {
  checks.push("empty-summary distinguishes zero from null; kinematic runs do not expose CARLA analysis and AEB filter reaches server");
  await page.goto(base+"/analysis/failures");
  await page.getByRole("heading",{name:"Họ kịch bản",exact:true}).waitFor();
- await page.getByText("Chọn lượt chạy để xem kết quả đã lưu. Mở các công cụ bổ sung khi cần điều tra hoặc bàn giao.",{exact:true}).waitFor();
  await page.getByRole("button",{name:"Họ kiểm thử · CP",exact:true}).waitFor();await shot("scenario-overview");
  await page.getByRole("searchbox",{name:"Tìm kiếm",exact:true}).fill("2499");
  await page.waitForURL(url=>url.searchParams.get("fa_q")==="2499");
@@ -192,33 +216,35 @@ try {
  assert.equal(await page.getByRole("button",{name:/^Xem kết quả /}).count(),2);
  await page.getByRole("button",{name:"Xem kết quả 2499",exact:true}).click();await report().waitFor();
  assert.match(await report().innerText(),/Nghi ngờ|Cần kiểm tra/);assert.match(await report().innerText(),/nguyên nhân/i);
- await report().getByText("Công thức và bằng chứng kỹ thuật",{exact:true}).click();
- assert.equal(await report().getByRole("link",{name:/REF-01/}).getAttribute("href"),"https://doi.org/10.3390/s19214671");
- assert.match(await report().getByRole("link",{name:/REF-10/}).getAttribute("href"),/^https:\/\/publikationen\.bibliothek\.kit\.edu\//);
- await shot("formula-detail");
+ assert.equal(await report().getByText("Công thức và bằng chứng kỹ thuật",{exact:true}).count(),0);
+ assert.equal(await report().getByText("Dữ liệu cần bổ sung và ảnh hưởng",{exact:true}).count(),0);
+ assert.equal(await report().getByText("Tham số AEB cần điều tra",{exact:true}).count(),0);
+ assert.equal(await report().getByText("Xem vị trí bằng chứng trong báo cáo",{exact:true}).count(),0);
+ await report().getByRole("heading",{name:"So sánh khoảng cách dừng",exact:true}).waitFor();
+ await report().getByRole("region",{name:"Ba chỉ số chính",exact:true}).waitFor();
+ await shot("comparison-detail");
  await page.getByRole("link",{name:"Xem phát lại lượt 2499",exact:true}).click();
- const mapped=page.getByRole("button",{name:/Hệ thống phát hiện mục tiêu · Xem khung đã đối chiếu/});await mapped.waitFor();
+ const mapped=page.getByRole("button",{name:/Hệ thống phát hiện mục tiêu · Xem thời điểm này/});await mapped.waitFor();
  await mapped.click();await page.waitForURL(url=>Number(url.searchParams.get("t"))===.25);
  assert(requests.filter(r=>r.path.endsWith("/playback-link")).length>=2,"verified jump rechecks the link");
- await page.getByRole("link",{name:"Về báo cáo phân tích V3",exact:true}).click();await report().waitFor();
+ await page.getByRole("link",{name:"Về kết quả phân tích",exact:true}).click();await report().waitFor();
  linkMode="wrong-attempt";await page.getByRole("link",{name:"Xem phát lại lượt 2499",exact:true}).click();
- await page.getByText(/Chưa xác minh được báo cáo và dữ liệu phát lại cùng nguồn/).waitFor();assert.equal(await mapped.count(),0);
- await page.getByRole("link",{name:"Về báo cáo phân tích V3",exact:true}).click();await report().waitFor();linkMode="verified";
+ await page.getByText(/Chưa thể chuyển trực tiếp từ sự kiện trong báo cáo đến khung hình/).waitFor();assert.equal(await mapped.count(),0);
+ await page.getByRole("link",{name:"Về kết quả phân tích",exact:true}).click();await report().waitFor();linkMode="verified";
  checks.push("report/playback navigation and exact mapping recheck; mismatched attempt cannot jump (HTTP fixture only)");
  const deep=page.url();await page.reload();await report().waitFor();assert.equal(page.url(),deep);
  await page.getByRole("button",{name:"Xem kết quả 2511",exact:true}).click();await report().getByText(/Lượt chạy 2511/).waitFor();assert.match(await report().innerText(),/AEB tắt/);
  checks.push("saved source, collection execution, selected report and OFF reference remain available after reload");
- assert.match(await page.getByRole("region",{name:"Bước tiếp theo",exact:true}).innerText(),/chưa đủ điều kiện/);
+ assert.equal(await page.getByRole("region",{name:"Bước tiếp theo",exact:true}).count(),0);
  for(const name of ["partial","blocked"]){await openExecution(cases[name]);await page.getByText("Chưa thể phân tích",{exact:true}).first().waitFor();assert.match(await workspace().innerText(),/chưa thể phân tích/)}
  checks.push("partial and blocked executions remain visible and cannot be silently promoted");
- // The history control is hidden from users; unhide it only to retain its regression tests.
- {
-  const home=async()=>{await page.goto(base+"/analysis/failures?view=runs&scenario_id=42&q=kept");const history=page.getByText("Kết quả phân tích trước đây",{exact:true});await history.locator("xpath=ancestor::details[1]").evaluate(el=>{el.hidden=false});await history.click();await workspace().locator("details").filter({has:history}).locator("select").locator("option[value='"+c.source.id+"']").waitFor({state:"attached"})};
-  const select=async f=>{await workspace().locator("details").filter({has:page.getByText("Kết quả phân tích trước đây",{exact:true})}).locator("select").selectOption(f.source.id);await workspace().getByRole("button",{name:/^Xem lần phân tích 1/}).waitFor()};
-  await home();await select(c);await page.getByRole("button",{name:"Phân tích lại",exact:true}).click();await page.getByRole("region",{name:"Kết quả các lượt chạy",exact:true}).waitFor();assert.equal(new URL(page.url()).searchParams.get("fa_execution"),c.execution.id);
-  await home();await select(c);nextStatus=403;await page.getByRole("button",{name:"Phân tích lại",exact:true}).click();await workspace().getByRole("alert").waitFor();assert.equal(new URL(page.url()).searchParams.get("fa_execution"),null);
-  checks.push("dormant source history still analyzes and reports execution errors when exercised in isolation");
- }
+ // Hidden source/history tools must not mount or issue background requests.
+ await page.goto(base+"/analysis/failures?view=runs&scenario_id=42&q=kept");
+ await page.getByRole("region",{name:"Khám phá họ kịch bản"}).waitFor();
+ assert.equal(await page.getByText("Phân tích theo nguồn kết quả",{exact:true}).count(),0);
+ assert.equal(await page.getByText("Kết quả phân tích trước đây",{exact:true}).count(),0);
+ assert.equal(requests.filter(r=>r.path==="/vehicsim/analysis/v3/sources" || /^\/vehicsim\/analysis\/v3\/database\/(runs|collections)$/.test(r.path)).length,0);
+ checks.push("hidden source and history tools are not mounted and make no background source requests");
  await openExecution(c);await page.getByRole("button",{name:"Xem kết quả 2499",exact:true}).click();await report().waitFor();
  for(const width of [320,375,768,1440]){await page.setViewportSize({width,height:900});assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),"overflow "+width)}
  assert.deepEqual(errors,[]);await shot("current-report");

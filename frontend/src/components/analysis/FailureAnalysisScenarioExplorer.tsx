@@ -4,7 +4,7 @@ import { Fragment, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Play } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { failureAnalysisV3 as api, type ExplorerMetric, type ExplorerPage, type ExplorerRun, type ExplorerScenario, type ExplorerVariant } from "@/services/failureAnalysisV3";
+import { failureAnalysisV3 as api, type ExplorerPage, type ExplorerRun, type ExplorerScenario } from "@/services/failureAnalysisV3";
 
 const SIZE = 20;
 const classification: Record<string, string> = { CONFIRMED: "Lỗi AEB có bằng chứng hỗ trợ", SUSPECTED: "Nghi ngờ lỗi AEB", NO_SUPPORTED_FAILURE: "Chưa phát hiện lỗi được hỗ trợ", UNKNOWN: "Chưa xác định được lỗi thuộc về đâu", NOT_ANALYZED: "Chưa có báo cáo khớp nguồn chạy", NOT_APPLICABLE: "AEB tắt — lượt đối chứng" };
@@ -14,14 +14,6 @@ const causeTypes: Record<string, string> = { NO_BRAKING_MECHANISM_INVESTIGATION:
 const integer = (value: string | null) => value && /^\d+$/.test(value) && Number.isSafeInteger(Number(value)) && Number(value) > 0 ? Number(value) : null;
 const number = (value: unknown) => typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value.toLocaleString("vi-VN") : "—";
 const status = (value: string | undefined) => value === "SUPPORTED" ? "có bằng chứng hỗ trợ" : value === "SUSPECTED" ? "nghi ngờ" : value === "CONFIRMED" ? "cần kiểm tra trạng thái phê duyệt" : "cần điều tra";
-function metric(m: ExplorerMetric | undefined, unit: string) {
-  if (!m || typeof m !== "object") return "Chưa xác định";
-  if (m.applicability === "NOT_APPLICABLE" || m.status === "NOT_APPLICABLE") return "N/A";
-  if (m.status === "INVALID") return "Không hợp lệ";
-  if (m.status === "CONFLICTING") return "Mâu thuẫn";
-  if (m.applicability !== "APPLICABLE" || !["OBSERVED", "DERIVED", "CONDITIONAL"].includes(m.status) || m.unit !== unit || typeof m.value !== "number" || !Number.isFinite(m.value) || m.value < 0) return "Chưa xác định";
-  return `${m.value.toLocaleString("vi-VN", { maximumFractionDigits: 3 })} ${unit}${m.status === "CONDITIONAL" ? " · có điều kiện" : ""}`;
-}
 const selectStyle = "rounded-lg border border-vehicsim-line bg-vehicsim-surface px-3 py-2 text-sm";
 const headStyle = "px-3 py-3 text-left text-xs font-semibold text-vehicsim-muted";
 const cellStyle = "px-3 py-3 align-top text-sm";
@@ -41,6 +33,9 @@ export function FailureAnalysisScenarioExplorer({ project, canWrite, families, o
   const [result, setResult] = useState<{ key: string; data: ExplorerPage<ExplorerScenario> | ExplorerPage<ExplorerRun> | null; error: string | null } | null>(null);
   const [busy, setBusy] = useState<number | null>(null), [actionError, setActionError] = useState<string | null>(null);
   const mounted = useRef(true);
+  const analysisPending = useRef(false);
+  const currentProject = useRef(project);
+  useEffect(() => { currentProject.current = project; }, [project]);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   // A browser Back/Forward navigation must restore the search field, too.
   useEffect(() => {
@@ -79,15 +74,21 @@ export function FailureAnalysisScenarioExplorer({ project, canWrite, families, o
   const data = result?.key === requestKey ? result.data : null, error = result?.key === requestKey ? result.error : null;
   const loading = result?.key !== requestKey;
   const analyze = async (run: ExplorerRun) => {
-    if (busy !== null || !canWrite) return;
+    if (analysisPending.current || !canWrite) return;
+    analysisPending.current = true;
     setBusy(run.run_id); setActionError(null);
     try {
       const source = await api.databaseInspect(project, "runs", run.run_id);
       if (!source.can_analyze || !source.source_sha256) throw new Error("Chưa có kết quả hợp lệ được lưu cho lượt chạy này. Hãy kiểm tra lại lượt chạy trước khi phân tích.");
       const execution = await api.databaseAnalyze(project, "runs", run.run_id, source.source_sha256);
-      if (mounted.current) onExecution(execution.id);
-    } catch (e) { if (mounted.current) setActionError(e instanceof Error ? e.message : "Chưa thể phân tích lượt chạy."); }
-    finally { if (mounted.current) setBusy(null); }
+      if (mounted.current && currentProject.current === project) {
+        const matches = execution.members.filter(member => member.run_key === String(run.run_id));
+        if (matches.length !== 1) throw new Error("Kết quả phân tích không khớp lượt chạy đã chọn. Hãy thử lại.");
+        if (matches[0].status === "ANALYZED" && matches[0].report_id) onReport(execution.id, matches[0].report_id);
+        else onExecution(execution.id);
+      }
+    } catch (e) { if (mounted.current && currentProject.current === project) setActionError(e instanceof Error ? e.message : "Chưa thể phân tích lượt chạy."); }
+    finally { analysisPending.current = false; if (mounted.current) setBusy(null); }
   };
   const scenarios = !scenario && data ? data.items as ExplorerScenario[] : [];
   const runs = scenario && data ? data.items as ExplorerRun[] : [];
@@ -140,32 +141,10 @@ export function FailureAnalysisScenarioExplorer({ project, canWrite, families, o
       {!scenario ? <table className="w-full min-w-[760px] border-collapse"><thead><tr>{["Họ kịch bản", "Biến thể", "Run đã phân tích", "Lỗi AEB", "Nghi ngờ", "Chưa có lỗi được hỗ trợ", "Chưa xác định"].map(label => <th className={headStyle} key={label}>{label}</th>)}</tr></thead><tbody>{scenarios.map(row => <tr className="border-t border-vehicsim-line" key={row.scenario_id}><td className={cellStyle}><button className="font-semibold text-vehicsim-decision" onClick={() => navigate({ fa_scenario: row.scenario_id, fa_offset: null }, true)}>{row.name} · {row.code}</button></td>{[row.variant_count,row.analyzed_count,row.confirmed_count,row.suspected_count,row.no_failure_count,row.unknown_count].map((value,i) => <td className={cellStyle} key={i}>{number(value)}</td>)}</tr>)}</tbody></table>
         : <table className="w-full min-w-[800px] border-collapse"><thead><tr>{["Biến thể / lượt chạy", "AEB", "Kết quả mô phỏng", "Nhận định", "Trạng thái phân tích", "Thao tác"].map((label,i) => <th className={`${headStyle} ${i === 5 ? actionColumnStyle : ""}`} key={i}>{label}</th>)}</tr></thead><tbody>{[...groups].map(([variant, members]) => <Fragment key={variant}>
           <tr className="border-t border-vehicsim-line"><th colSpan={6} className={`${cellStyle} text-left`}><button aria-expanded={open[variant] ?? integer(params.get("fa_open_variant")) === variant} className="font-semibold text-vehicsim-decision" onClick={() => setOpen(old => ({ ...old, [variant]: !(old[variant] ?? integer(params.get("fa_open_variant")) === variant) }))}>{(open[variant] ?? integer(params.get("fa_open_variant")) === variant) ? "▾" : "▸"} Biến thể {members[0].version_no} · ID {variant} <span className="font-normal text-vehicsim-muted">({members.length} lượt trong trang)</span></button></th></tr>
-          {(open[variant] ?? integer(params.get("fa_open_variant")) === variant) && members.map(run => <tr key={run.run_id} className="border-t border-vehicsim-line"><td className={cellStyle}>Lượt {run.run_id}<small className="block text-vehicsim-muted">Seed {run.random_seed ?? "—"} · Lần {run.repetition ?? "—"}</small></td><td className={cellStyle}>{run.aeb_mode === "ON" ? "Bật" : run.aeb_mode === "OFF" ? "Tắt" : "Chưa rõ"}</td><td className={cellStyle}>{physical[run.physical_outcome] ?? "Chưa xác định"}</td><td className={cellStyle}><div>{classification[run.classification] ?? "Chưa xác định"}</div>{Array.isArray(run.failure_candidates) && run.failure_candidates.map((c,i) => <div key={i} className="mt-1 text-vehicsim-muted">{failureTypes[c.type] ?? "Dấu hiệu cần kiểm tra"} · {status(c.status)}</div>)}</td><td className={cellStyle}>{run.report_id && run.execution_id ? "Đã có báo cáo" : "Chưa có báo cáo"}<details className="mt-2 text-vehicsim-decision"><summary className="cursor-pointer">Chỉ số và nguyên nhân</summary><div className="mt-2 space-y-1 text-vehicsim-muted"><div>Độ giật: {metric(run.objectives?.rms_jerk_mps3, "m/s³")}</div><div>Chỉ số tốc độ va chạm: {metric(run.objectives?.impact_speed_mps, "m/s")}</div><div>Chỉ số quãng đường dừng: {metric(run.objectives?.stopping_distance_m, "m")}</div>{Array.isArray(run.root_cause_hypotheses) && run.root_cause_hypotheses.map((c,i) => <div key={i}>{causeTypes[c.type] ?? "Giả thuyết cần kiểm tra"} · {status(c.status)}</div>)}</div></details></td><td className={`${cellStyle} ${actionColumnStyle}`}><div className="flex flex-col items-start gap-2 xl:flex-row">{run.report_id && run.execution_id ? <button className="analysis-button" onClick={() => onReport(run.execution_id!, run.report_id!)}>Xem phân tích</button> : run.simulator_type === "CARLA" ? <button className="analysis-button" disabled={!canWrite || busy !== null || run.status !== "COMPLETED"} onClick={() => void analyze(run)}>{busy === run.run_id ? "Đang phân tích…" : "Phân tích"}</button> : <span className="text-vehicsim-muted">Nguồn này chưa hỗ trợ phân tích tại đây</span>}{run.status === "COMPLETED" && <Link className="analysis-button inline-flex items-center gap-1 whitespace-nowrap" href={playbackHref(run)} aria-label={`Xem phát lại lượt ${run.run_id}`}><Play aria-hidden className="size-4" /> Xem phát lại</Link>}</div></td></tr>)}
+          {(open[variant] ?? integer(params.get("fa_open_variant")) === variant) && members.map(run => <tr key={run.run_id} className="border-t border-vehicsim-line"><td className={cellStyle}>Lượt {run.run_id}<small className="block text-vehicsim-muted">Seed {run.random_seed ?? "—"} · Lần {run.repetition ?? "—"}</small></td><td className={cellStyle}>{run.aeb_mode === "ON" ? "Bật" : run.aeb_mode === "OFF" ? "Tắt" : "Chưa rõ"}</td><td className={cellStyle}>{physical[run.physical_outcome] ?? "Chưa xác định"}</td><td className={cellStyle}><div>{classification[run.classification] ?? "Chưa xác định"}</div>{Array.isArray(run.failure_candidates) && run.failure_candidates.map((c,i) => <div key={i} className="mt-1 text-vehicsim-muted">{failureTypes[c.type] ?? "Dấu hiệu cần kiểm tra"} · {status(c.status)}</div>)}</td><td className={cellStyle}>{run.report_id && run.execution_id ? "Đã có báo cáo" : "Chưa có báo cáo"}</td><td className={`${cellStyle} ${actionColumnStyle}`}><div className="flex flex-col items-start gap-2 xl:flex-row">{run.report_id && run.execution_id ? <button className="analysis-button" onClick={() => onReport(run.execution_id!, run.report_id!)}>Xem phân tích</button> : run.simulator_type === "CARLA" ? <button className="analysis-button" disabled={!canWrite || busy !== null || run.status !== "COMPLETED"} onClick={() => void analyze(run)}>{busy === run.run_id ? "Đang phân tích…" : "Phân tích"}</button> : <span className="text-vehicsim-muted">Nguồn này chưa hỗ trợ phân tích tại đây</span>}{run.status === "COMPLETED" && <Link className="analysis-button inline-flex items-center gap-1 whitespace-nowrap" href={playbackHref(run)} aria-label={`Xem phát lại lượt ${run.run_id}`}><Play aria-hidden className="size-4" /> Xem phát lại</Link>}</div></td></tr>)}
         </Fragment>)}</tbody></table>}
     </div>}
-    <p className="analysis-caption">Thống kê các lượt AEB bật có báo cáo khớp dữ liệu đã lưu; cần kiểm tra lại điều kiện phê duyệt trước khi ra quyết định. AEB tắt chỉ dùng đối chứng. Chưa có bằng chứng lỗi không đồng nghĩa đã chứng minh an toàn.</p>
+    <p className="analysis-caption">Thống kê chỉ tính lượt AEB bật; lượt AEB tắt dùng để đối chứng. Chưa phát hiện lỗi không có nghĩa là an toàn.</p>
     <div className="flex items-center gap-3"><button className="analysis-button" disabled={offset === 0} onClick={() => navigate({ fa_offset: Math.max(0, offset - SIZE) })}>Trang trước</button><span className="text-sm">Trang {Math.floor(offset / SIZE) + 1}</span><button className="analysis-button" disabled={offset + SIZE >= data.total} onClick={() => navigate({ fa_offset: offset + SIZE })}>Trang sau</button></div></>}
-    {scenario && !filterKeys.some(key => params.has(key)) && <UnrunVariants key={`${scenario}:${search}`} project={project} scenario={scenario} search={search} />}
   </section>;
-}
-
-function UnrunVariants({ project, scenario, search }: { project: number; scenario: number; search: string }) {
-  const [opened, setOpened] = useState(false), [offset, setOffset] = useState(0);
-  const [result, setResult] = useState<{ key: string; data: ExplorerPage<ExplorerVariant> | null; error: string | null } | null>(null);
-  const key = `${project}:${scenario}:${search}:${offset}`;
-  useEffect(() => {
-    if (!opened) return;
-    let active = true;
-    const query = new URLSearchParams({ without_runs: "true", limit: String(SIZE), offset: String(offset), sort: "id_desc" });
-    if (search) query.set("q", search);
-    api.explorerVariants(project, scenario, query).then(data => { if (active) setResult({ key, data, error: null }); }, error => { if (active) setResult({ key, data: null, error: error instanceof Error ? error.message : "Chưa tải được biến thể." }); });
-    return () => { active = false; };
-  }, [project, scenario, search, offset, key, opened]);
-  const data = result?.key === key ? result.data : null, error = result?.key === key ? result.error : null;
-  return <details hidden className="analysis-disclosure" onToggle={e => setOpened(e.currentTarget.open)}><summary>Biến thể chưa có lượt chạy</summary>
-    {opened && <div className="grid gap-2 pt-3">{!data && !error && <p role="status">Đang tải biến thể…</p>}{error && <p role="alert">{error}</p>}{data && <>
-      {data.total === 0 ? <p>Không có biến thể chưa chạy trong phạm vi tìm kiếm.</p> : <ul>{data.items.map(variant => <li key={variant.scenario_version_id}>Biến thể {variant.version_no} · ID {variant.scenario_version_id} — chưa có lượt chạy</li>)}</ul>}
-      <div className="flex items-center gap-3"><button className="analysis-button" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - SIZE))}>Trang trước</button><span className="text-sm">Trang {Math.floor(offset / SIZE) + 1}</span><button className="analysis-button" disabled={offset + SIZE >= data.total} onClick={() => setOffset(offset + SIZE)}>Trang sau</button></div>
-    </>}</div>}
-  </details>;
 }

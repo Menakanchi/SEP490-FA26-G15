@@ -19,12 +19,15 @@ if(browser) {
 const output=analysisArtifactPath(process.env.ANALYSIS_TEST_OUTPUT||path.join(repoRoot,"data/analysis-regression",new Date().toISOString().replace(/[:.]/g,"-")+"-"+process.pid));
 await fs.mkdir(output,{recursive:true});
 const units=["analysis-classification","analysis-metric-format","analysis-explainability","analysis-evidence","analysis-telemetry","analysis-playback","analysis-api-contract","analysis-test-infra","analysis-workflow","analysis-results","analysis-v3","analysis-db-input"];
-// These tests exercise legacy analysis controls removed in the current detail/overview UI.
-// Keep them for reference; results-ui and overview test the current screens instead.
+// Preserve tests for removed controls as historical tests; their views are no longer exposed.
 const legacyBrowsers=["analysis-integrity-ui","analysis-classification-ui","analysis-metrics-ui","analysis-explainability-ui","analysis-evidence-ui","analysis-telemetry-ui","analysis-redesign"];
-const browsers=["analysis-overview","analysis-playback-ui","analysis-workflow-ui","analysis-results-ui","analysis-v3-ui","analysis-db-input-ui"];
+// These target the legacy baseline dashboard and dataset preparation, deliberately
+// hidden from Failure Analysis. They cannot validate the new scenario explorer.
+const hiddenWorkspaceBrowsers=["analysis-overview","analysis-workflow-ui"];
+const browsers=["analysis-playback-ui","analysis-results-ui","analysis-v3-ui","analysis-db-input-ui"];
 if(browser) console.log("Legacy browser tests not run (controls no longer in current UI): "+legacyBrowsers.join(", "));
-const summary={status:"RUNNING",kind:"OFFLINE_ANALYSIS_REGRESSION",repeat,browser,results:[],legacyBrowserTestsNotRun:browser?legacyBrowsers:[],legacyBrowserReason:"Controls removed from current UI",liveBackendVerified:false,carlaRuntimeVerified:false};
+if(browser) console.log("Hidden baseline/dataset workspace tests not run: "+hiddenWorkspaceBrowsers.join(", "));
+const summary={status:"RUNNING",kind:"OFFLINE_ANALYSIS_REGRESSION",repeat,browser,results:[],legacyBrowserTestsNotRun:browser?legacyBrowsers:[],legacyBrowserReason:"Controls removed from current UI",hiddenWorkspaceBrowserTestsNotRun:browser?hiddenWorkspaceBrowsers:[],hiddenWorkspaceReason:"Baseline overview and dataset preparation are hidden from Failure Analysis",liveBackendVerified:false,carlaRuntimeVerified:false};
 const record=()=>fs.writeFile(path.join(output,"summary.json"),JSON.stringify(summary,null,2)+"\n");
 await record();
 async function execute(args,log,env) {

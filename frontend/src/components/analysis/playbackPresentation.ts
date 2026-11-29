@@ -50,8 +50,9 @@ export const eventName = (event: SimEvent, mode?: PlaybackAebMode) => {
     if (mode !== "ON") return "Mốc phanh đã ghi (chưa rõ chế độ AEB)";
     return "Bắt đầu lệnh phanh";
   }
-  if (event.kind === "fcw" && mode === "OFF") return "Mốc FCW tính toán (shadow)";
-  if (event.kind === "fcw" && mode !== "ON") return "Tín hiệu FCW đã ghi (chưa xác nhận chế độ)";
+  if (event.kind === "fcw" && mode === "OFF") return "Cảnh báo tính thử (AEB tắt)";
+  if (event.kind === "fcw" && mode !== "ON") return "Cảnh báo đã ghi (chưa rõ chế độ AEB)";
+  if (event.kind === "fcw") return "Cảnh báo va chạm";
   return vi(event.label || event.kind || "Sự kiện đã ghi");
 };
 export const eventColor = (event: SimEvent) => EVENT_COLOR[event.kind] ?? "var(--color-vehicsim-muted)";
@@ -88,8 +89,8 @@ export function frameStatus(f: Frame, t: number, events: SimEvent[], mode?: Play
   if (mode === "OFF") return { label: "AEB TẮT", cls: "bg-vehicsim-soft text-vehicsim-muted" };
   if (f.aeb && mode === "ON") return { label: "AEB ĐÃ RA QUYẾT ĐỊNH", cls: "bg-vehicsim-decision-bg text-vehicsim-decision" };
   if (f.aeb) return { label: "TÍN HIỆU AEB · CHƯA RÕ CHẾ ĐỘ", cls: "bg-vehicsim-soft text-vehicsim-muted" };
-  if (f.fcw && mode === "ON") return { label: "CẢNH BÁO FCW", cls: "bg-vehicsim-warn-bg text-vehicsim-warn" };
-  if (f.fcw) return { label: "TÍN HIỆU FCW · CHƯA RÕ CHẾ ĐỘ", cls: "bg-vehicsim-soft text-vehicsim-muted" };
-  if (f.detected) return { label: "ĐANG BÁM", cls: "bg-vehicsim-perception-bg text-vehicsim-perception" };
-  return { label: "CHƯA CÓ CỜ AEB/FCW", cls: "bg-vehicsim-soft text-vehicsim-muted" };
+  if (f.fcw && mode === "ON") return { label: "CẢNH BÁO VA CHẠM", cls: "bg-vehicsim-warn-bg text-vehicsim-warn" };
+  if (f.fcw) return { label: "CẢNH BÁO · CHƯA RÕ CHẾ ĐỘ AEB", cls: "bg-vehicsim-soft text-vehicsim-muted" };
+  if (f.detected) return { label: "ĐÃ PHÁT HIỆN", cls: "bg-vehicsim-perception-bg text-vehicsim-perception" };
+  return { label: "CHƯA GHI NHẬN TÍN HIỆU AEB", cls: "bg-vehicsim-soft text-vehicsim-muted" };
 }
