@@ -138,7 +138,7 @@ class WorkspaceServiceTest {
     @Test
     void realtimeChatOpensOnlyForTheManagerAndMembersAndSentMessagesArePushed() {
         when(repo.isMember(WS, ENGINEER)).thenReturn(true);
-        when(repo.insertMessage(WS, ENGINEER, "Đã chạy xong baseline")).thenReturn(77L);
+        when(repo.insertMessage(WS, ENGINEER, "Đã chạy xong baseline", null)).thenReturn(77L);
 
         service.openChatStream(ENGINEER, WS);
         service.openChatStream(MANAGER, WS);
@@ -158,7 +158,7 @@ class WorkspaceServiceTest {
     @Test
     void messagesAreSentUnderAnExclusiveWorkspaceLockSoIdsCommitInOrderAndArchivedWorkspacesRefuse() {
         when(repo.isMember(WS, ENGINEER)).thenReturn(true);
-        when(repo.insertMessage(WS, ENGINEER, "một")).thenReturn(1L);
+        when(repo.insertMessage(WS, ENGINEER, "một", null)).thenReturn(1L);
 
         service.sendMessage(ENGINEER, WS, "một");
         verify(repo).lockActiveWorkspaceForMessage(WS);
@@ -166,7 +166,39 @@ class WorkspaceServiceTest {
 
         when(repo.lockActiveWorkspaceForMessage(WS)).thenReturn(false);   // lưu trữ xen vào giữa lúc chờ khoá
         assertThatThrownBy(() -> service.sendMessage(ENGINEER, WS, "hai")).isInstanceOf(InvalidRequestException.class).hasMessageContaining("lưu trữ");
-        verify(repo, times(1)).insertMessage(anyLong(), anyLong(), any());
+        verify(repo, times(1)).insertMessage(anyLong(), anyLong(), any(), any());
+    }
+
+    @Test
+    void resendingWithTheSameClientIdReturnsTheStoredMessageWithoutANewRowOrPush() {
+        when(repo.isMember(WS, ENGINEER)).thenReturn(true);
+        when(repo.insertMessage(WS, ENGINEER, "Đã chạy xong", "client-id-0001")).thenReturn(9L);
+
+        var first = service.sendMessage(ENGINEER, WS, "Đã chạy xong", "client-id-0001");
+        verify(repo).insertMessage(WS, ENGINEER, "Đã chạy xong", "client-id-0001");
+        verify(chat, times(1)).publish(any());
+
+        // Lần gửi lại: tin đã có (lần trước mất phản hồi giữa đường) nên trả đúng tin cũ.
+        when(repo.findMessageByClientId(WS, ENGINEER, "client-id-0001")).thenReturn(first);
+        var again = service.sendMessage(ENGINEER, WS, "  Đã chạy xong  ", "client-id-0001");
+        assertThat(again.id()).isEqualTo(9L);
+        verify(repo, times(1)).insertMessage(anyLong(), anyLong(), any(), any());
+        verify(chat, times(1)).publish(any());
+    }
+
+    @Test
+    void reusingAClientIdForDifferentTextIsRefusedAndABlankIdCountsAsNone() {
+        when(repo.isMember(WS, ENGINEER)).thenReturn(true);
+        var stored = new com.vsos.backend.dto.workspace.WorkspaceDtos.ChatMessage(5L, WS, null, "nội dung cũ", java.time.LocalDateTime.now(), null);
+        when(repo.findMessageByClientId(WS, ENGINEER, "client-id-0002")).thenReturn(stored);
+
+        assertThatThrownBy(() -> service.sendMessage(ENGINEER, WS, "nội dung khác", "client-id-0002"))
+                .isInstanceOf(InvalidRequestException.class).hasMessageContaining("Mã tin nhắn");
+        verify(repo, never()).insertMessage(anyLong(), anyLong(), any(), any());
+
+        when(repo.insertMessage(WS, ENGINEER, "xin chào", null)).thenReturn(6L);
+        assertThat(service.sendMessage(ENGINEER, WS, "xin chào", "  ").id()).isEqualTo(6L);
+        verify(repo, never()).findMessageByClientId(WS, ENGINEER, "  ");
     }
 
     @Test
@@ -183,7 +215,7 @@ class WorkspaceServiceTest {
         assertThatThrownBy(() -> service.listMessages(ENGINEER, WS, 50, 10L, 42L)).hasMessageContaining("một mốc");
         assertThatThrownBy(() -> service.listMessages(1L, WS, 50, null, 42L)).isInstanceOf(NotFoundException.class);
         assertThatThrownBy(() -> service.sendMessage(1L, WS, "xin chào")).isInstanceOf(NotFoundException.class);
-        verify(repo, never()).insertMessage(anyLong(), anyLong(), any());
+        verify(repo, never()).insertMessage(anyLong(), anyLong(), any(), any());
     }
 
     @Test

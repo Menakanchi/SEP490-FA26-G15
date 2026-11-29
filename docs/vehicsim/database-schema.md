@@ -394,6 +394,7 @@ Kênh chat của workspace. Chưa có code.
 | `message_text` | TEXT | ✓ |  |  | Nội dung. |
 | `created_date` | DATETIME | ✓ | `CURRENT_TIMESTAMP` |  | Lúc gửi. |
 | `edited_at` | DATETIME |  |  |  | Lúc sửa gần nhất; `NULL` = chưa sửa. |
+| `client_message_id` | VARCHAR(64) ascii |  |  | UNIQUE (`workspace_id`, `sender_id`, `client_message_id`) | Mã chống gửi trùng do client sinh cho mỗi lần soạn tin (migration 029, TD-73): gửi lại cùng mã và nội dung thì backend trả tin đã lưu, không tạo tin mới. `NULL` = client không gửi mã (nhiều dòng `NULL` được phép). |
 
 #### `notifications` — FE-03-08
 

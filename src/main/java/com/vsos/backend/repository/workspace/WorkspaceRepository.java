@@ -330,11 +330,32 @@ public class WorkspaceRepository {
                 )).toList();
     }
 
-    /** Gửi tin nhắn mới vào kênh trao đổi của workspace. */
-    public long insertMessage(long workspaceId, long senderId, String messageText) {
+    /** Gửi tin nhắn mới vào kênh trao đổi của workspace; {@code clientMessageId} có thể {@code null} (client cũ). */
+    public long insertMessage(long workspaceId, long senderId, String messageText, String clientMessageId) {
         return db.insert("""
-                INSERT INTO workspace_messages (workspace_id, sender_id, message_text)
-                VALUES (?, ?, ?)
-                """, workspaceId, senderId, messageText);
+                INSERT INTO workspace_messages (workspace_id, sender_id, message_text, client_message_id)
+                VALUES (?, ?, ?, ?)
+                """, workspaceId, senderId, messageText, clientMessageId);
+    }
+
+    /**
+     * Tin đã lưu của cùng người gửi với cùng mã client, hoặc {@code null}. Dùng khoá đọc (không phải đọc snapshot) để thấy tin vừa commit
+     * của lần gửi trước dù giao dịch này đã đọc dữ liệu khác từ trước.
+     */
+    public ChatMessage findMessageByClientId(long workspaceId, long senderId, String clientMessageId) {
+        Row r = db.first("""
+                SELECT m.id, m.workspace_id, m.message_text, m.created_date, m.edited_at,
+                       u.id AS sender_id, %s AS sender_name, u.email AS sender_email
+                  FROM workspace_messages m
+                  JOIN users u ON u.id = m.sender_id
+                 WHERE m.workspace_id = ? AND m.sender_id = ? AND m.client_message_id = ?
+                   FOR SHARE OF m""".formatted(FULL_NAME.formatted("u")), workspaceId, senderId, clientMessageId);
+        return r == null ? null : new ChatMessage(
+                r.lng("id"),
+                r.lng("workspace_id"),
+                new UserRef(r.lng("sender_id"), r.str("sender_name"), r.str("sender_email")),
+                r.str("message_text"),
+                r.ts("created_date"),
+                r.ts("edited_at"));
     }
 }

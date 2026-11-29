@@ -128,6 +128,15 @@ class WorkspaceChatHttpMysqlTest {
             for (var reader : readers) assertThat(event(reader)).contains("event:message", "First demo message");
             var after = client.send(request(base + "?limit=200&after=0", readerToken).GET().build(), HttpResponse.BodyHandlers.ofString());
             assertThat(after.statusCode()).isEqualTo(200); assertThat(after.body()).contains("First demo message");
+            // TD-73: gửi lại cùng mã chống trùng (mất phản hồi) trả tin đã lưu, DB chỉ có một dòng; cùng mã khác nội dung bị từ chối.
+            String resend = Json.write(Map.of("message", "Resend demo", "client_message_id", "demo-client-0001"));
+            var first = client.send(request(base, senderToken).header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString(resend)).build(), HttpResponse.BodyHandlers.ofString());
+            var second = client.send(request(base, senderToken).header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString(resend)).build(), HttpResponse.BodyHandlers.ofString());
+            assertThat(first.statusCode()).isEqualTo(201); assertThat(second.statusCode()).isEqualTo(201);
+            assertThat(Json.parseMap(second.body()).get("id")).isEqualTo(Json.parseMap(first.body()).get("id"));
+            assertThat(db.queryForObject("SELECT COUNT(*) FROM workspace_messages WHERE message_text='Resend demo'", Integer.class)).isEqualTo(1);
+            var clash = client.send(request(base, senderToken).header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString(Json.write(Map.of("message", "Other text", "client_message_id", "demo-client-0001")))).build(), HttpResponse.BodyHandlers.ofString());
+            assertThat(clash.statusCode()).isEqualTo(400);
             assertThat(db.queryForObject("SELECT COUNT(*) FROM workspace_messages WHERE workspace_id<>?", Integer.class, workspaces.get(0))).isZero();
         } finally {
             chat.disconnect(workspaces.get(0), engineer);

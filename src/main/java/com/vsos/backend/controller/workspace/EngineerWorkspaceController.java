@@ -115,6 +115,6 @@ public class EngineerWorkspaceController {
                                                    @AuthenticationPrincipal UserDetails user) {
         long uid = VehicSimAccess.requireWorkspaceRole(user);
         access.limitChatMessages(uid);
-        return ResponseEntity.status(HttpStatus.CREATED).body(workspaces.sendMessage(uid, workspaceId, body.message()));
+        return ResponseEntity.status(HttpStatus.CREATED).body(workspaces.sendMessage(uid, workspaceId, body.message(), body.clientMessageId()));
     }
 }

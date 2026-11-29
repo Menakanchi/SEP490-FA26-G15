@@ -299,9 +299,17 @@ public class WorkspaceService {
         return repo.find(workspaceId);
     }
 
-    /** Gửi tin nhắn trao đổi trong workspace (FE-03). */
-    @Transactional
+    /** Gửi tin nhắn không kèm mã chống trùng (client cũ). */
     public ChatMessage sendMessage(long userId, long workspaceId, String messageText) {
+        return sendMessage(userId, workspaceId, messageText, null);
+    }
+
+    /**
+     * Gửi tin nhắn trao đổi trong workspace (FE-03). Có {@code clientMessageId}: gửi lại cùng mã và nội dung (sau khi mất phản hồi)
+     * trả đúng tin đã lưu, không tạo tin mới và không đẩy lại realtime; cùng mã nhưng khác nội dung bị từ chối (TD-73).
+     */
+    @Transactional
+    public ChatMessage sendMessage(long userId, long workspaceId, String messageText, String clientMessageId) {
         WorkspaceSummary ws = requireMemberOrManager(userId, workspaceId);
         requireActive(ws);
         // Khoá độc quyền: người gửi cùng workspace tuần tự để id tự tăng commit đúng thứ tự (xem lockActiveWorkspaceForMessage).
@@ -315,7 +323,17 @@ public class WorkspaceService {
         if (text.length() > 2000) {
             throw new InvalidRequestException("Nội dung tin nhắn tối đa 2000 ký tự");
         }
-        long id = repo.insertMessage(workspaceId, userId, text);
+        String key = clientMessageId == null || clientMessageId.isBlank() ? null : clientMessageId;
+        if (key != null) {
+            ChatMessage earlier = repo.findMessageByClientId(workspaceId, userId, key);
+            if (earlier != null) {
+                if (!earlier.messageText().equals(text)) {
+                    throw new InvalidRequestException("Mã tin nhắn này đã dùng cho nội dung khác");
+                }
+                return earlier;
+            }
+        }
+        long id = repo.insertMessage(workspaceId, userId, text, key);
         ChatMessage sent = new ChatMessage(id, workspaceId,
                 repo.membersOf(workspaceId).stream()
                         .filter(m -> m.userId() == userId)

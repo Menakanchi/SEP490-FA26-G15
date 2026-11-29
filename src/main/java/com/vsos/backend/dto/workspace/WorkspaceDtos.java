@@ -5,6 +5,7 @@ import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 import java.time.LocalDate;
@@ -209,9 +210,14 @@ public final class WorkspaceDtos {
             @JsonProperty("edited_at") LocalDateTime editedAt) {
     }
 
-    /** Gửi tin nhắn mới vào kênh workspace. */
+    /**
+     * Gửi tin nhắn mới vào kênh workspace. {@code client_message_id} (tuỳ chọn, 8–64 ký tự chữ, số, gạch) do client sinh cho mỗi lần soạn:
+     * gửi lại đúng mã và nội dung sau khi mất phản hồi sẽ trả lại tin đã lưu thay vì tạo tin thứ hai (TD-73).
+     */
     public record SendChatMessageRequest(
-            @NotBlank(message = "Nội dung tin nhắn không được để trống") @Size(max = 2000, message = "Nội dung tối đa 2000 ký tự") String message) {
+            @NotBlank(message = "Nội dung tin nhắn không được để trống") @Size(max = 2000, message = "Nội dung tối đa 2000 ký tự") String message,
+            @JsonProperty("client_message_id")
+            @Pattern(regexp = "^[A-Za-z0-9_-]{8,64}$", message = "Mã tin nhắn gồm 8–64 ký tự chữ, số, gạch ngang hoặc gạch dưới") String clientMessageId) {
     }
 
     // ------------------------------------------------------------------ phía thành viên (UC-21, UC-64, UC-66, UC-68)

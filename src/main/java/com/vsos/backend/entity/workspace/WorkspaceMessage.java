@@ -37,4 +37,8 @@ public class WorkspaceMessage {
 
     @Column(name = "edited_at")
     private LocalDateTime editedAt;
+
+    /** Mã chống gửi trùng do client sinh (migration 029); {@code null} khi client không gửi. */
+    @Column(name = "client_message_id", length = 64)
+    private String clientMessageId;
 }
