@@ -8,6 +8,7 @@ import { Loader2, Menu, X } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { VehicSimContextProvider } from "@/components/VehicSimContext";
 import { NotificationBell } from "@/components/NotificationBell";
+import { WorkspaceChatButton } from "@/components/workspace/WorkspaceChatButton";
 import { VehicSimSidebar } from "@/components/VehicSimSidebar";
 import { ProjectGate } from "@/components/project/ProjectShell";
 import { ProjectJourneyProvider } from "@/components/project/ProjectJourneyContext";
@@ -87,6 +88,7 @@ function WorkspaceFrame({ children }: { children: React.ReactNode }) {
           <span className={`text-[18px] font-black tracking-tight text-white ${collapsed ? "lg:sr-only" : ""}`}>VehicSim</span>
         </Link>
         <div className="ml-auto flex items-center gap-2">
+          <WorkspaceChatButton />
           <NotificationBell />
           {/* Chỉ hiện avatar; họ tên và vai trò ở tooltip để header gọn (nhãn "Hồ sơ cá nhân" giữ cho test UI). */}
           <Link href="/profile" aria-label="Hồ sơ cá nhân" title={roleLabel ? `${name} · ${roleLabel}` : name} className="flex min-h-10 min-w-10 items-center justify-center rounded-lg px-1.5 text-white transition-colors hover:bg-white/10">
