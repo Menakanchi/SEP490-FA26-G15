@@ -60,6 +60,17 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         return detail(HttpStatus.BAD_REQUEST, e.getMessage());
     }
 
+    /**
+     * File đính kèm chat vượt {@code spring.servlet.multipart.max-file-size}. Lớp cha đã khai báo handler cho lỗi này, nên override
+     * thay vì thêm {@code @ExceptionHandler} (trùng handler làm Spring không khởi động được).
+     */
+    @Override
+    protected ResponseEntity<Object> handleMaxUploadSizeExceededException(
+            org.springframework.web.multipart.MaxUploadSizeExceededException ex, org.springframework.http.HttpHeaders headers,
+            HttpStatusCode status, org.springframework.web.context.request.WebRequest request) {
+        return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE).body(Map.of("detail", "File tối đa 5 MB"));
+    }
+
     @ExceptionHandler(Vs.ArchivedProjectException.class)
     public ResponseEntity<Map<String, String>> handleArchivedProject(Vs.ArchivedProjectException e) {
         return detail(HttpStatus.CONFLICT, e.getMessage());

@@ -207,7 +207,29 @@ public final class WorkspaceDtos {
             UserRef sender,
             @JsonProperty("message_text") String messageText,
             @JsonProperty("created_date") LocalDateTime createdDate,
-            @JsonProperty("edited_at") LocalDateTime editedAt) {
+            @JsonProperty("edited_at") LocalDateTime editedAt,
+            ChatAttachment attachment) {
+        /** Tin chỉ có chữ. */
+        public ChatMessage(long id, long workspaceId, UserRef sender, String messageText, LocalDateTime createdDate, LocalDateTime editedAt) {
+            this(id, workspaceId, sender, messageText, createdDate, editedAt, null);
+        }
+    }
+
+    /** File / ảnh đính kèm của một tin chat (migration 030); nội dung tải qua {@code GET /workspaces/{id}/attachments/{attachmentId}}. */
+    public record ChatAttachment(
+            long id,
+            @JsonProperty("file_name") String fileName,
+            @JsonProperty("content_type") String contentType,
+            @JsonProperty("size_bytes") long sizeBytes,
+            @JsonProperty("is_image") boolean image) {
+    }
+
+    /** Một mục trong "File & ảnh đã gửi" của workspace. */
+    public record ChatAttachmentItem(
+            ChatAttachment attachment,
+            @JsonProperty("message_id") long messageId,
+            UserRef sender,
+            @JsonProperty("created_date") LocalDateTime createdDate) {
     }
 
     /**

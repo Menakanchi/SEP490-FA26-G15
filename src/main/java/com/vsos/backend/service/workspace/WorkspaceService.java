@@ -345,6 +345,116 @@ public class WorkspaceService {
         return sent;
     }
 
+    /** Dung lượng tối đa một file đính kèm chat (khớp {@code spring.servlet.multipart.max-file-size} và CHECK của bảng). */
+    public static final int MAX_ATTACHMENT_BYTES = 5 * 1024 * 1024;
+
+    /** Đuôi file được gửi trong chat và kiểu MIME backend gán (không tin kiểu client gửi). */
+    static final java.util.Map<String, String> ATTACHMENT_TYPES = java.util.Map.ofEntries(
+            java.util.Map.entry("png", "image/png"), java.util.Map.entry("jpg", "image/jpeg"), java.util.Map.entry("jpeg", "image/jpeg"),
+            java.util.Map.entry("gif", "image/gif"), java.util.Map.entry("webp", "image/webp"),
+            java.util.Map.entry("pdf", "application/pdf"), java.util.Map.entry("txt", "text/plain"), java.util.Map.entry("csv", "text/csv"),
+            java.util.Map.entry("docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
+            java.util.Map.entry("xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
+            java.util.Map.entry("pptx", "application/vnd.openxmlformats-officedocument.presentationml.presentation"),
+            java.util.Map.entry("zip", "application/zip"));
+
+    /**
+     * Gửi một file / ảnh kèm chú thích (có thể rỗng) vào chat workspace. Kiểm quyền và chống gửi trùng như tin chữ; file tối đa
+     * {@link #MAX_ATTACHMENT_BYTES}, đuôi trong {@link #ATTACHMENT_TYPES}; ảnh phải đúng chữ ký định dạng để không giả ảnh.
+     */
+    @Transactional
+    public ChatMessage sendAttachment(long userId, long workspaceId, String originalName, byte[] content, String caption, String clientMessageId) {
+        WorkspaceSummary ws = requireMemberOrManager(userId, workspaceId);
+        requireActive(ws);
+        if (!repo.lockActiveWorkspaceForMessage(ws.id())) {
+            throw new InvalidRequestException("Workspace đã lưu trữ, không thay đổi được");
+        }
+        String name = cleanFileName(originalName);
+        String type = ATTACHMENT_TYPES.get(extension(name));
+        if (type == null) {
+            throw new InvalidRequestException("Chỉ gửi được ảnh (png, jpg, gif, webp) hoặc file pdf, txt, csv, docx, xlsx, pptx, zip");
+        }
+        if (content == null || content.length == 0) {
+            throw new InvalidRequestException("File rỗng");
+        }
+        if (content.length > MAX_ATTACHMENT_BYTES) {
+            throw new InvalidRequestException("File tối đa 5 MB");
+        }
+        if (type.startsWith("image/") && !looksLikeImage(type, content)) {
+            throw new InvalidRequestException("Nội dung file không đúng định dạng ảnh");
+        }
+        String text = caption == null ? "" : caption.trim();
+        if (text.length() > 2000) {
+            throw new InvalidRequestException("Nội dung tin nhắn tối đa 2000 ký tự");
+        }
+        String key = clientMessageId == null || clientMessageId.isBlank() ? null : clientMessageId;
+        if (key != null && !key.matches("^[A-Za-z0-9_-]{8,64}$")) {
+            throw new InvalidRequestException("Mã tin nhắn gồm 8–64 ký tự chữ, số, gạch ngang hoặc gạch dưới");
+        }
+        if (key != null) {
+            ChatMessage earlier = repo.findMessageByClientId(workspaceId, userId, key);
+            if (earlier != null) {
+                if (earlier.attachment() == null || !earlier.messageText().equals(text) || earlier.attachment().sizeBytes() != content.length) {
+                    throw new InvalidRequestException("Mã tin nhắn này đã dùng cho nội dung khác");
+                }
+                return earlier;
+            }
+        }
+        long id = repo.insertMessage(workspaceId, userId, text, key);
+        long attachmentId = repo.insertAttachment(id, workspaceId, name, type, content);
+        ChatMessage sent = new ChatMessage(id, workspaceId, senderRef(ws, userId), text, java.time.LocalDateTime.now(), null,
+                new com.vsos.backend.dto.workspace.WorkspaceDtos.ChatAttachment(attachmentId, name, type, content.length, type.startsWith("image/")));
+        chat.publish(sent);
+        AuditLog.event("workspace.chat_attachment", "success", "workspace_id", workspaceId, "by", userId, "bytes", content.length);
+        return sent;
+    }
+
+    /** "File & ảnh đã gửi" của workspace (mới nhất trước). */
+    public List<com.vsos.backend.dto.workspace.WorkspaceDtos.ChatAttachmentItem> listAttachments(long userId, long workspaceId, int limit) {
+        requireMemberOrManager(userId, workspaceId);
+        return repo.listAttachments(workspaceId, Math.min(Math.max(limit, 1), 200));
+    }
+
+    /** Nội dung một file đính kèm; người ngoài workspace hoặc file của workspace khác nhận 404. */
+    public com.vsos.backend.repository.common.Row attachmentContent(long userId, long workspaceId, long attachmentId) {
+        requireMemberOrManager(userId, workspaceId);
+        com.vsos.backend.repository.common.Row row = repo.attachmentContent(workspaceId, attachmentId);
+        if (row == null) throw new NotFoundException("file đính kèm");
+        return row;
+    }
+
+    private UserRef senderRef(WorkspaceSummary ws, long userId) {
+        return repo.membersOf(ws.id()).stream()
+                .filter(m -> m.userId() == userId)
+                .findFirst()
+                .map(m -> new UserRef(m.userId(), m.fullName(), m.email()))
+                .orElse(new UserRef(ws.manager().id(), ws.manager().fullName(), ws.manager().email()));
+    }
+
+    static String cleanFileName(String original) {
+        String name = original == null ? "" : original.replace('\\', '/');
+        name = name.substring(name.lastIndexOf('/') + 1).replaceAll("[\\p{Cntrl}\"<>|:*?]", "_").strip();
+        if (name.isEmpty()) name = "file";
+        return name.length() > 255 ? name.substring(name.length() - 255) : name;
+    }
+
+    static String extension(String name) {
+        int dot = name.lastIndexOf('.');
+        return dot < 0 ? "" : name.substring(dot + 1).toLowerCase(java.util.Locale.ROOT);
+    }
+
+    /** Chữ ký đầu file của các định dạng ảnh cho phép. */
+    static boolean looksLikeImage(String type, byte[] b) {
+        return switch (type) {
+            case "image/png" -> b.length > 8 && (b[0] & 0xFF) == 0x89 && b[1] == 'P' && b[2] == 'N' && b[3] == 'G';
+            case "image/jpeg" -> b.length > 3 && (b[0] & 0xFF) == 0xFF && (b[1] & 0xFF) == 0xD8 && (b[2] & 0xFF) == 0xFF;
+            case "image/gif" -> b.length > 6 && b[0] == 'G' && b[1] == 'I' && b[2] == 'F' && b[3] == '8';
+            case "image/webp" -> b.length > 12 && b[0] == 'R' && b[1] == 'I' && b[2] == 'F' && b[3] == 'F'
+                    && b[8] == 'W' && b[9] == 'E' && b[10] == 'B' && b[11] == 'P';
+            default -> false;
+        };
+    }
+
     /**
      * Mở kênh chat realtime (SSE) của workspace cho Manager được gán hoặc thành viên; người ngoài 404 như khi đọc tin.
      * Kênh tự đóng sau một thời gian để client nối lại và được kiểm quyền lần nữa ({@link WorkspaceChatHub}).
