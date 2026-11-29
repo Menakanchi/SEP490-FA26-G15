@@ -552,7 +552,7 @@ export default function AebMoboStudioPage() {
                           {formatMeasurement(t.stopping_distance_m, "m", 2, true)}
                         </td>
                         <td className="px-4 py-3.5 text-center">
-                          <Tag tone={!hasCompleteTrialEvidence(t) ? "neutral" : t.constraint_violated ? "danger" : "ok"}>
+                          <Tag withIcon tone={!hasCompleteTrialEvidence(t) ? "neutral" : t.constraint_violated ? "danger" : "ok"}>
                             {!hasCompleteTrialEvidence(t) ? "Chưa đánh giá" : t.constraint_violated ? "Vi phạm" : "Hợp lệ"}
                           </Tag>
                         </td>

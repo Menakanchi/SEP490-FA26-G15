@@ -534,11 +534,7 @@ export function MoboSection({
                       </td>
                       <td className="px-3 py-2">{t.stopping_distance_m !== null ? t.stopping_distance_m.toFixed(1) : "—"}</td>
                       <td className="px-3 py-2">
-                        {t.constraint_violated ? (
-                          <span className="text-vehicsim-danger font-semibold">Vi phạm</span>
-                        ) : (
-                          <span className="text-vehicsim-ok font-semibold">Hợp lệ</span>
-                        )}
+                        <Tag withIcon tone={t.constraint_violated ? "danger" : "ok"}>{t.constraint_violated ? "Vi phạm" : "Hợp lệ"}</Tag>
                       </td>
                       <td className="px-3 py-2 text-right">
                         {t.is_pareto_optimal ? (
