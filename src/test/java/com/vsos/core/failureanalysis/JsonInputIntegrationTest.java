@@ -32,6 +32,21 @@ class JsonInputIntegrationTest {
         assertThat(at(report,"/report/aeb_timeline/event_evidence/applied_aeb_control/value")).isNull();
         assertThat(at(report,"/report/aeb_timeline/event_evidence/physical_braking_onset/value")).isNull();
         assertThat(at(report,"/report/aeb_timeline/clock_comparison/core_to_recorder/status")).isEqualTo("UNVERIFIED");
+        assertThat(at(report,"/report/physics_comparison/schema_version")).isEqualTo("vehicsim.fa-physics-comparison/v1");
+        String feasibility="/report/feasibility_results/0";
+        assertThat(((Number)at(report,feasibility+"/available_distance/value")).doubleValue()).isCloseTo(17.964,within(1e-9));
+        assertThat(((Number)at(report,feasibility+"/stopping_distance/value")).doubleValue()).isCloseTo(22.334632539191382,within(1e-9));
+        assertThat(((Number)at(report,feasibility+"/stopping_distance_components/delay_distance/value")).doubleValue()).isCloseTo(3.46825,within(1e-9));
+        assertThat(((Number)at(report,feasibility+"/stopping_distance_components/buildup_distance/value")).doubleValue()).isCloseTo(3.870110162916667,within(1e-9));
+        assertThat(((Number)at(report,feasibility+"/stopping_distance_components/constant_deceleration_distance/value")).doubleValue()).isCloseTo(14.996272376274714,within(1e-9));
+        assertThat(((Number)at(report,feasibility+"/unbuffered_stopping_margin/value")).doubleValue()).isCloseTo(-4.370632539191382,within(1e-9));
+        assertThat(at(report,feasibility+"/unbuffered_predecision_screen_windows")).isEqualTo(List.of());
+        assertThat(at(report,feasibility+"/unbuffered_screen_latest/value")).isNull();
+        assertThat(at(report,"/report/physics_comparison/items/0/comparability")).isEqualTo("CONDITIONAL_SCREEN");
+        assertThat(at(report,"/report/physics_comparison/items/0/reason_codes").toString()).contains("PRECONTACT_ORDER_UNVERIFIED");
+        assertThat(at(report,"/report/physics_comparison/items/1/comparability")).isEqualTo("NOT_COMPARABLE");
+        assertThat(at(report,"/report/physics_comparison/items/1/difference")).isNull();
+        assertThat(at(report,"/report/physics_comparison/items/3/modeled/value")).isNull();
         assertThat(((Number)at(report,"/report/objectives/stopping_distance_m/decomposition/trace_component/value")).doubleValue()).isCloseTo(14.493,within(1e-9));
         assertThat(((Number)at(report,"/report/objectives/stopping_distance_m/decomposition/extrapolated_component/value")).doubleValue()).isCloseTo(3.0247529877,within(1e-9));
         var candidates=list(report,"/report/failure_candidates");assertThat(candidates).hasSize(1);assertThat(at(candidates.getFirst(),"/type")).isEqualTo("INEFFECTIVE_BRAKING");assertThat(at(candidates.getFirst(),"/status")).isEqualTo("SUSPECTED");
@@ -61,6 +76,8 @@ class JsonInputIntegrationTest {
                 if("OFF".equals(EvidenceReport.mode(r).value())){off++;assertThat(at(report,"/report/failure_candidates")).isEqualTo(List.of());assertThat(at(report,"/report/functional_assessment/status")).isEqualTo("NOT_APPLICABLE");
                     assertThat(at(report,"/report/aeb_timeline/event_evidence/aeb_decision/status")).isEqualTo("NOT_APPLICABLE");
                     assertThat(at(report,"/report/aeb_timeline/event_evidence/command/status")).isEqualTo("NOT_APPLICABLE");
+                    assertThat(at(report,"/report/feasibility_results/0/pointwise_screens/1/event")).isEqualTo("SHADOW_DECISION");
+                    assertThat(at(report,"/report/feasibility_results/0/unbuffered_screen_latest/value")).isNull();
                     if("2511".equals(r.runKey()))assertThat(at(report,"/report/aeb_timeline/event_evidence/shadow_decision/value")).isEqualTo(2.35);
                 }else on++;
                 // Preserve the distinction between physical events, suspected symptoms and confirmed causes.
@@ -73,6 +90,8 @@ class JsonInputIntegrationTest {
                     assertThat(at(report,"/report/physical_outcome/value")).isEqualTo("COLLISION");
                     assertThat(at(report,"/report/failure_candidates/0/type")).isEqualTo("INEFFECTIVE_BRAKING");
                     assertThat(at(report,"/report/failure_candidates/0/status")).isEqualTo("SUSPECTED");
+                    assertThat(((Number)at(report,"/report/feasibility_results/0/stopping_distance/value")).doubleValue()).isCloseTo(22.334632539191382,within(1e-9));
+                    assertThat(at(report,"/report/physics_comparison/items/1/difference")).isNull();
                     String hypotheses=MiniJson.write(at(report,"/report/root_cause_hypotheses"));
                     assertThat(hypotheses).contains("current pedestrian profile requires a sensor hit", "older profiles also accept overlap");
                     Path carlaSession=Path.of("src/main/java/com/vsos/core/simulation/CarlaSession.java");

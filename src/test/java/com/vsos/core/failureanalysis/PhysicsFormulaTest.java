@@ -25,6 +25,34 @@ class PhysicsFormulaTest {
             assertThat(StoppingModel.stop(initial,parameters(8,20,.25)).distanceM()).isCloseTo(x,within(1e-7));
         }
     }
+    @Test void stoppingComponentsPartitionTrajectoryWithoutDoubleCounting(){
+        for(double speed:new double[]{0,1,8*8.0/(2*20),11.1,50/3.6}) {
+            var p=parameters(8,20,.25);var stop=StoppingModel.stop(speed,p);var b=StoppingModel.breakdown(speed,p);
+            assertThat(b.delayDistanceM()+b.buildupDistanceM()+b.constantDecelerationDistanceM()).isCloseTo(stop.distanceM(),within(1e-10));
+            assertThat(b.delaySeconds()+b.buildupSeconds()+b.constantDecelerationSeconds()).isCloseTo(stop.seconds(),within(1e-10));
+            assertThat(b.delayDistanceM()).isCloseTo(speed*.25,within(1e-10));
+            if(stop.duringBuildup())assertThat(b.constantDecelerationDistanceM()).isZero();
+        }
+    }
+    @Test void stoppingComponentsMatchIndependentIntegrationByPhase(){
+        for(double initial:new double[]{1,11.1,50/3.6}) {
+            double v=initial,delayDistance=0,rampDistance=0,constantDistance=0,time=0,h=.00001;
+            while(v>0) {
+                double mid=time+h/2,b=Math.min(8,Math.max(0,(mid-.25)*20));
+                double next=Math.max(0,v-b*h),dx=(v+next)*h/2;
+                if(mid<.25)delayDistance+=dx;else if(mid<.65)rampDistance+=dx;else constantDistance+=dx;
+                v=next;time+=h;
+            }
+            var parts=StoppingModel.breakdown(initial,parameters(8,20,.25));
+            assertThat(parts.delayDistanceM()).isCloseTo(delayDistance,within(1e-6));
+            assertThat(parts.buildupDistanceM()).isCloseTo(rampDistance,within(1e-6));
+            assertThat(parts.constantDecelerationDistanceM()).isCloseTo(constantDistance,within(1e-6));
+        }
+    }
+    @Test void stoppingComponentsRejectInvalidLimitsAndRamp(){
+        for(var p:List.of(parameters(0,20,0),parameters(8,0,0),parameters(8,20,-1),parameters(Double.POSITIVE_INFINITY,20,0)))
+            assertThatThrownBy(()->StoppingModel.breakdown(1,p)).isInstanceOf(IllegalArgumentException.class);
+    }
     @Test void stoppedTrajectoryNeverReverses(){var p=parameters(8,20,.25);var a=StoppingModel.at(1,p,10);assertThat(a.speedMps()).isZero();assertThat(a.distanceM()).isCloseTo(.4608185107,within(1e-8));}
     @Test void invalidRampInputsAreRejected(){for(var p:List.of(parameters(0,20,0),parameters(8,0,0),parameters(8,20,-1),parameters(Double.NaN,20,0)))assertThatThrownBy(()->StoppingModel.stop(1,p)).isInstanceOf(IllegalArgumentException.class);}
     @Test void availableDecelerationIsConditionalCapNotAchievement(){var e=StoppingModel.availableDeceleration(8.0,9.5,9.13,.65);assertThat(e.cap()).isCloseTo(6.3765,within(1e-12));}

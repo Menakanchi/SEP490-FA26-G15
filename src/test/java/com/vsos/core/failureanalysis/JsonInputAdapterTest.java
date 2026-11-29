@@ -68,12 +68,23 @@ class JsonInputAdapterTest {
     }
     @Test void multipleVariantsSeedsRepetitionsRemainSeparateAndPairingIsUnique()throws Exception {
         var a=document(1,1032,42,"ON");var b=document(2,1032,43,"OFF");var c=document(3,1033,42,"OFF");var d=document(4,1032,42,"OFF");var e=document(5,1032,42,"ON");map(e,"/dataset/identity").put("repetition",2L);
+        // The comparator now requires project identity as well as scenario and repetition;
+        // the earlier fixture omitted project entirely, so it cannot support pairing.
+        for(var doc:List.of(a,b,c,d,e))map(doc,"/dataset/identity").put("project_id",4L);
         try(var input=new JsonInputAdapter(write(collection(List.of(a,b,c,d,e))))){var runs=input.runs();assertThat(runs).hasSize(5);assertThat(FailureAnalysisInput.comparator(runs.get(0),runs).runKey()).isEqualTo("4");assertThat(JsonInputAdapter.declaredIdentity(runs.get(4)).toString()).contains("2");
+            assertThat(FailureAnalysisInput.comparator(runs.get(4),runs)).isNull();
             assertThat(FailureAnalysisInput.comparator(runs.get(0),List.of(runs.get(0),runs.get(1),runs.get(2)))).isNull();}
     }
     @Test void ambiguousOffPairAbstainsInsteadOfSelectingArbitrarily()throws Exception {
         var docs=List.of(document(1,1032,42,"ON"),document(2,1032,42,"OFF"),document(3,1032,42,"OFF"));
+        for(var doc:docs)map(doc,"/dataset/identity").put("project_id",4L);
         try(var input=new JsonInputAdapter(write(collection(docs)))){assertThat(FailureAnalysisInput.comparator(input.runs().getFirst(),input.runs())).isNull();}
+    }
+    @Test void comparatorRefusesMissingOrDifferentProject()throws Exception {
+        var on=document(1,1032,42,"ON");var off=document(2,1032,42,"OFF");
+        try(var input=new JsonInputAdapter(write(collection(List.of(on,off))))){assertThat(FailureAnalysisInput.comparator(input.runs().getFirst(),input.runs())).isNull();}
+        map(on,"/dataset/identity").put("project_id",4L);map(off,"/dataset/identity").put("project_id",5L);
+        try(var input=new JsonInputAdapter(write(collection(List.of(on,off))))){assertThat(FailureAnalysisInput.comparator(input.runs().getFirst(),input.runs())).isNull();}
     }
     @Test void duplicateMemberIsNeverSilentlyCollapsed()throws Exception {
         var doc=document(1,1032,42,"ON");try(var a=new JsonInputAdapter(write(collection(List.of(doc,doc))))){assertThat(a.entries()).hasSize(2);assertThat(a.runs()).isEmpty();assertThat(a.complete()).isFalse();}
