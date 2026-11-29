@@ -51,12 +51,21 @@ function ExecutionView({ id, reportId, project, canWrite, families, onExecution,
 function ReportView({ id, execution, project, canWrite, families, onExecution }: { id: string; execution: Execution; project: number; canWrite: boolean; families: { id: number; name: string }[]; onExecution: (id: string) => void }) {
   const [data, setData] = useState<DiagnosticReport | null>(null), [error, setError] = useState<unknown>(null);
   const [metadata, setMetadata] = useState<ReportMetadata | null>(null);
+  const [paired, setPaired] = useState<{ key: string; value: Record<string, unknown> } | null>(null);
   const [reanalyzing, setReanalyzing] = useState(false);
   const reanalysisPending = useRef(false);
   useEffect(() => { let active = true; const load = async () => { let offset = 0, meta: ReportMetadata | undefined; do { const p = await api.reports(project, execution.id, offset); meta = p.items.find(m => m.id === id); if (meta || p.items.length < 20) break; offset += 20; } while (offset <= 10000); if (!meta) throw new FAError("REPORT_METADATA_MISSING", "Không tìm thấy kết quả của lượt chạy."); const report = await api.report(id); matchReport(report, meta, execution); if (active) { setMetadata(meta); setData(report); } }; load().catch(e => { if (active) setError(e); }); return () => { active = false; }; }, [id, execution, project]);
   const runId = data && /^\d+$/.test(data.input.run_key) ? Number(data.input.run_key) : null;
   const validRunId = runId !== null && Number.isSafeInteger(runId) && runId > 0;
-  const legacy = data && (object(data.report.human_explanation).schema_version !== "vehicsim.fa-human-explanation/v1" || !Object.keys(object(data.report.physics_comparison)).length || !Object.keys(object(data.report.data_foundation)).length);
+  const modeEvidence = object(data?.input.mode), mode = ["OBSERVED", "DERIVED", "CONDITIONAL"].includes(String(modeEvidence.status)) ? modeEvidence.value : null;
+  const pairKey = `${project}:${id}:${runId}:${String(mode)}`;
+  useEffect(() => {
+    if (!validRunId || runId === null || (mode !== "ON" && mode !== "OFF")) return;
+    let active = true;
+    api.onOffComparison(project, id, runId, mode).then(value => { if (active) setPaired({ key: pairKey, value }); }, () => { if (active) setPaired({ key: pairKey, value: { status: "UNAVAILABLE" } }); });
+    return () => { active = false; };
+  }, [id, project, runId, validRunId, mode, pairKey]);
+  const legacy = data && (object(data.report.human_explanation).schema_version !== "vehicsim.fa-human-explanation/v1" || !Object.keys(object(data.report.physics_comparison)).length || !Object.keys(object(data.report.data_foundation)).length || object(data.report.prediction_comparison).schema_version !== "vehicsim.fa-prediction-comparison/v1");
   const reanalyze = async () => {
     if (runId === null || !validRunId || !canWrite || reanalysisPending.current) return;
     reanalysisPending.current = true; setReanalyzing(true); setError(null);
@@ -73,6 +82,6 @@ function ReportView({ id, execution, project, canWrite, families, onExecution }:
       {validRunId && <Link className="analysis-button" href={`/analysis/failures/${runId}/playback?fa_report=${encodeURIComponent(id)}&fa_execution=${encodeURIComponent(execution.id)}`}>Xem phát lại lượt {runId}</Link>}
       {legacy && <button className="analysis-button" disabled={!canWrite || !validRunId || reanalyzing} onClick={() => void reanalyze()}>{reanalyzing ? "Đang phân tích lại…" : "Phân tích lại từ kết quả đã lưu"}</button>}
     </div>
-    <FailureAnalysisV3Report data={data} declaredIdentity={metadata?.run_identity} project={project} families={families} />
+    <FailureAnalysisV3Report data={data} declaredIdentity={metadata?.run_identity} project={project} families={families} pairedComparison={paired?.key === pairKey ? paired.value : { status: "UNAVAILABLE" }} />
   </>}</>;
 }

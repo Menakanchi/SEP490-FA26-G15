@@ -12,11 +12,13 @@ const cases=Object.fromEntries(fixtures),c=cases.collection,legacy=resultFixture
 // Optional rendering of freshly generated offline backend reports. The HTTP/storage
 // envelope below is still a fixture and does not establish live DB provenance.
 if(process.env.FA_PHASE05_REPORTS) for(const member of c.execution.members) {
- const bytes=await fs.readFile(path.join(process.env.FA_PHASE05_REPORTS,"report-1033",`${member.run_key}.json`));
+ let name=path.join(process.env.FA_PHASE05_REPORTS,"report-1033",`${member.run_key}.json`);
+ try { await fs.access(name); } catch { name=path.join(process.env.FA_PHASE05_REPORTS,"sample-1033-final",`${member.run_key}.json`); }
+ const bytes=await fs.readFile(name);
  c.reportBytesBase64[member.report_id]=bytes.toString("base64");c.reports[member.report_id]=JSON.parse(bytes);
 }
 const actor={id:7,email:"fe-r4@example.invalid",full_name:"FE-R4 browser fixture",role:"ENGINEER"};
-const checks=[],screenshots=[],errors=[],requests=[];let nextStatus=null,hold=null,uploadCase=cases.standalone,explorerSummary=null,explorerSimulator="CARLA",linkMode="verified",run2499Unanalyzed=false;
+const checks=[],screenshots=[],errors=[],requests=[];let nextStatus=null,hold=null,uploadCase=cases.standalone,explorerSummary=null,explorerSimulator="CARLA",linkMode="verified",run2499Unanalyzed=false,pairMode="matched";
 const browser=await chromium.launch({headless:true,executablePath:process.env.BROWSER_EXECUTABLE||"C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe"});
 let release, page;
 try {
@@ -81,6 +83,14 @@ try {
   if(tail===`/handoffs/${f.handoff.id}/download`)return f.handoffBase64?route.fulfill({contentType:"application/json",body:Buffer.from(f.handoffBase64,"base64")}):reply({error:{code:"HANDOFF_NOT_GENERATED"}},409);
   const playbackReport=Object.keys(f.reports).find(id=>tail===`/reports/${id}/playback-link`);
   if(playbackReport) return reply({schema_version:"vehicsim.fa-playback-link/v1",project_id:project,report_id:playbackReport,execution_id:f.execution.id,run_id:2499,scenario_id:legacy.detail.scenario_id,variant_id:legacy.detail.variant_id,seed:legacy.detail.seed,aeb_mode:"ON",report_attempt:1,playback_attempt:linkMode==="wrong-attempt"?2:1,identity_status:linkMode==="unverified"?"UNVERIFIED":"VERIFIED_CURRENT_PRODUCER",projection_status:"VERIFIED_FRAMES_AND_EVENTS",event_frame_mapping:[{event:"detection",report_pointer:"/report/aeb_timeline/event_evidence/detection",frame_index:1,time_s:.25,status:"VERIFIED_EXACT_CORE_SAMPLE",clock_id:"core",scope:"OUTCOME_CORE_ONLY_NOT_RECORDER_OR_PHYSICAL_ONSET"}],reason_details:[]});
+  const pairReport=Object.keys(f.reports).find(id=>tail===`/reports/${id}/on-off-comparison`);
+  if(pairReport) {
+   const selected=Number(f.execution.members.find(member=>member.report_id===pairReport)?.run_key);
+   if(pairMode==="error") return reply({error:{code:"CAPACITY_REACHED"}},503);
+   const base={schema_version:"vehicsim.fa-on-off-comparison/v1",project_id:project,report_id:pairReport,selected_run_id:selected,selected_mode:selected===2499?"ON":"OFF"};
+   if(f!==c || ![2499,2511].includes(selected)) return reply({...base,status:"UNAVAILABLE"});
+   return reply({...base,status:"MATCHED",pairing_status:"MATCHED_DECLARED_CONTEXT",project_id:pairMode==="wrong-project"?project+1:project,report_id:pairMode==="wrong-report"?"11111111-1111-4111-8111-111111111111":pairReport,selected_run_id:pairMode==="wrong-run"?1234:selected,on_run_id:pairMode==="wrong-mode"?2511:2499,off_run_id:pairMode==="wrong-mode"?2499:2511,rows:{outcome:{on:{value:true,status:"OBSERVED"},off:{value:true,status:"OBSERVED"}},impact_speed:{on:{value:6.084,status:"OBSERVED",unit:"m/s"},off:{value:13.999,status:"OBSERVED",unit:"m/s"}},brake_command:{on:{value:true,status:"OBSERVED"},off:{value:false,status:"NOT_APPLICABLE"}},stopping_distance:{on:{value:null,status:"UNKNOWN"},off:{value:null,status:"UNKNOWN"}},distance_to_contact:{on:{value:37,status:"DERIVED",unit:"m"},off:{value:39,status:"DERIVED",unit:"m"}}}});
+  }
   const id=Object.keys(f.reports).find(id=>tail===`/reports/${id}`||tail===`/reports/${id}/download`);if(id)return route.fulfill({contentType:"application/json",body:Buffer.from(f.reportBytesBase64[id],"base64")});
   return reply({detail:"Unexpected fixture request"},404);
  });
@@ -220,7 +230,14 @@ try {
  assert.equal(await report().getByText("Dữ liệu cần bổ sung và ảnh hưởng",{exact:true}).count(),0);
  assert.equal(await report().getByText("Tham số AEB cần điều tra",{exact:true}).count(),0);
  assert.equal(await report().getByText("Xem vị trí bằng chứng trong báo cáo",{exact:true}).count(),0);
- await report().getByRole("heading",{name:"So sánh khoảng cách dừng",exact:true}).waitFor();
+ const predictionTable=report().getByRole("region",{name:"So sánh dự đoán và kết quả mô phỏng",exact:true});
+ await predictionTable.waitFor();assert.equal(await predictionTable.locator("tbody tr").count(),4);
+ if(process.env.FA_PHASE05_REPORTS){assert.match(await predictionTable.innerText(),/Khoảng dự đoán va chạm: 5 s/);assert.match(await predictionTable.innerText(),/chưa tính sai số/)}
+ const pairedTable=report().getByRole("region",{name:"So sánh AEB bật và tắt",exact:true});
+ await pairedTable.waitFor();assert.match(await pairedTable.innerText(),/13,999 m\/s/);assert.match(await pairedTable.innerText(),/37 m/);
+ assert.match(await pairedTable.innerText(),/Quãng đường dừng/);assert.match(await pairedTable.innerText(),/Không áp dụng/);
+ checks.push("four prediction rows and matched ON/OFF evidence including travel distance (HTTP fixture only)");
+ const comparisonUrl=page.url();
  await report().getByRole("region",{name:"Ba chỉ số chính",exact:true}).waitFor();
  await shot("comparison-detail");
  await page.getByRole("link",{name:"Xem phát lại lượt 2499",exact:true}).click();
@@ -257,5 +274,13 @@ try {
  assert(requests.some(r=>r.path.endsWith("/explorer/scenarios/42/runs")&&r.query.includes("root_cause=INEFFECTIVE_BRAKING_MECHANISM_INVESTIGATION")&&r.query.includes("hypothesis_status=SUSPECTED")));
  await page.getByRole("button",{name:"Xóa bộ lọc",exact:true}).click();await page.waitForURL(url=>!url.searchParams.has("fa_hyp_status")&&!url.searchParams.has("fa_cause"));
  checks.push("hypothesis type and status reach the server together; clear filters removes both");
+ for(const invalid of ["wrong-project","wrong-report","wrong-run","wrong-mode","error"]) {
+  pairMode=invalid;
+  const response=page.waitForResponse(r=>r.url().includes("/on-off-comparison"));
+  await page.goto(comparisonUrl);await report().waitFor();await response;
+  await page.waitForTimeout(100);
+  assert.equal(await pairedTable.count(),0,`${invalid} must never show paired values`);
+ }
+ checks.push("mismatched project, report, run or AEB mode and failed request cannot show stale pair");
  await fs.writeFile(path.join(output,"result.json"),JSON.stringify({status:"PASS",kind:"BROWSER_FIXTURE_ONLY",checks,screenshots,errors,liveBackendVerified:false,carlaRuntimeVerified:false},null,2));console.log("PASS V3 current browser flow; BROWSER_FIXTURE_ONLY");
 } catch(error) {await page?.screenshot({path:path.join(output,"failure.png"),fullPage:true}).catch(()=>{});await fs.writeFile(path.join(output,"failure.json"),JSON.stringify({error:String(error),requests,errors,text:await page?.locator("body").innerText().catch(()=>"")},null,2));throw error;} finally {release?.();await browser.close()}

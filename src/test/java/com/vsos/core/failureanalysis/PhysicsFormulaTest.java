@@ -6,6 +6,53 @@ import static org.assertj.core.api.Assertions.*;
 import static com.vsos.core.failureanalysis.GeometryEngine.*;
 
 class PhysicsFormulaTest {
+    @Test void constantVelocityTwoDimensionalPredictionUsesBothAxesAndAHorizon() {
+        // Front starts at x=0, pedestrian at (10,-2), moving towards the path;
+        // longitudinal overlap starts at .97 s, lateral overlap at .70 s.
+        assertThat(PredictionComparison.firstOverlap(0,4,2,10,-2,10,1,.3,5)).isCloseTo(.97,within(1e-12));
+        // A longitudinal TTC alone would falsely predict collision as this target never enters the path.
+        assertThat(PredictionComparison.firstOverlap(0,4,2,10,-2,10,0,.3,5)).isNull();
+        assertThat(PredictionComparison.firstOverlap(0,4,2,10,-2,10,1,.3,.9)).isNull();
+        assertThat(PredictionComparison.firstOverlap(0,4,2,10,-2,0,1,.3,5)).isNull();
+        assertThat(PredictionComparison.firstOverlap(0,4,2,10,-2,Double.NaN,1,.3,5)).isNull();
+    }
+    @Test void predictionRejectsInvalidEvidenceAndDoesNotCompareDifferentClocks() {
+        var result=Evidence.obj("simulator","vehicsim-kinematic-1.4","outcome",Evidence.obj(
+                "case",Evidence.obj("pedestrian_speed_mps",1),"frames",List.of(Evidence.obj("t",1,"ego_x",0,"ego_v",10,"ped_x",10,"ped_y",-2,"ped_vy",1))));
+        var bundle=Evidence.obj("vehicle",Evidence.obj("length_m",4,"width_m",2));
+        var run=new Evidence.Run("1","case","",Map.of(
+                "result",new Evidence.Artifact("result","1","",null,"application/json",Evidence.Integrity.VERIFIED,result,List.of()),
+                "bundle",new Evidence.Artifact("bundle","1","",null,"application/json",Evidence.Integrity.VERIFIED,bundle,List.of())),List.of());
+        var report=Evidence.obj("physical_outcome",Evidence.obj("status","INVALID","value","COLLISION"),
+                "impact_analysis",Evidence.obj("contact_time",Evidence.obj("status","CONFLICTING","value",2),
+                        "recorded_relative_speed",Evidence.obj("status","INVALID","value",8)),
+                "feasibility_results",List.of(Evidence.obj("reference_time",Evidence.obj("status","DERIVED","value",1),
+                        "stopping_distance",Evidence.obj("status","INVALID","value",30))));
+        var output=new PredictionComparison().build(run,report,List.of());
+        assertThat(Evidence.at(output,"/collision/predicted/value")).isEqualTo(true);
+        assertThat(Evidence.at(output,"/collision/observed/value")).isNull();
+        assertThat(Evidence.at(output,"/collision_time_s/observed/value")).isNull();
+        assertThat(Evidence.at(output,"/impact_speed_mps/observed/value")).isNull();
+        assertThat(Evidence.at(output,"/stopping_distance_m/predicted/value")).isNull();
+        assertThat(Evidence.at(output,"/collision_time_s/difference")).isNull();
+        assertThat(Evidence.at(output,"/collision_time_s/comparison_status")).isEqualTo("NOT_COMPARABLE");
+        var futureChanged=Evidence.obj("simulator","vehicsim-kinematic-1.4","outcome",Evidence.obj(
+                "case",Evidence.obj("pedestrian_speed_mps",1),"frames",List.of(
+                        Evidence.obj("t",1,"ego_x",0,"ego_v",10,"ped_x",10,"ped_y",-2,"ped_vy",1),
+                        Evidence.obj("t",2,"ego_x",999,"ego_v",0,"ped_x",-100,"ped_y",100,"ped_vy",-100))));
+        var changedRun=new Evidence.Run("1","case","",Map.of(
+                "result",new Evidence.Artifact("result","1","",null,"application/json",Evidence.Integrity.VERIFIED,futureChanged,List.of()),
+                "bundle",run.artifact("bundle")),List.of());
+        var changed=new PredictionComparison().build(changedRun,report,List.of());
+        assertThat(Evidence.at(changed,"/collision/predicted/value")).isEqualTo(Evidence.at(output,"/collision/predicted/value"));
+        assertThat(Evidence.at(changed,"/collision_time_s/predicted/value")).isEqualTo(Evidence.at(output,"/collision_time_s/predicted/value"));
+        report.put("physical_outcome",Evidence.obj("status","CONDITIONAL","value","COLLISION","clock_id","source-clock"));
+        var conditional=new PredictionComparison().build(run,report,List.of());
+        assertThat(Evidence.at(conditional,"/collision/observed/value")).isEqualTo(true);
+        assertThat(Evidence.at(conditional,"/collision/observed/status")).isEqualTo("CONDITIONAL");
+        assertThat(Evidence.at(conditional,"/collision/observed/clock_id")).isEqualTo("source-clock");
+        assertThat(Evidence.at(conditional,"/collision_time_s/observed/clock_id")).isNull();
+    }
     private StoppingModel.Parameters parameters(double cap,double jerk,double delay){return new StoppingModel.Parameters(cap,jerk,delay);}
     private Body body(){return new Body(4,2,.3,"clock","plane",10);}
     private State s(double t,double x,double y){return new State(t,new Vec(0,0),new Vec(x,y),0);}

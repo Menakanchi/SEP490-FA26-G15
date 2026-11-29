@@ -16,8 +16,8 @@ function measure(value: unknown, unit: string, allowNegative = false): Measure |
 const display = (m: Measure | null, unit: string) => m ? `${fmt(m.value)} ${unit}` : "Chưa có";
 
 /** Present the claims already made by the report; calculations and diagnosis remain on the server. */
-export function FailureAnalysisV3Report({ data, declaredIdentity, project, families = [] }: {
-  data: DiagnosticReport; declaredIdentity?: Record<string, unknown>; project?: number; families?: { id: number; name: string }[];
+export function FailureAnalysisV3Report({ data, declaredIdentity, project, families = [], pairedComparison }: {
+  data: DiagnosticReport; declaredIdentity?: Record<string, unknown>; project?: number; families?: { id: number; name: string }[]; pairedComparison?: Record<string, unknown>;
 }) {
   const report = data.report, result = diagnosticPresentation(report);
   const mode = object(data.input.mode);
@@ -70,6 +70,35 @@ export function FailureAnalysisV3Report({ data, declaredIdentity, project, famil
   const onSpeed = validPair ? measure(pair.on_relative_speed, "m/s") : null;
   const offSpeed = validPair ? measure(pair.off_relative_speed, "m/s") : null;
   const offRun = text(pair.off_run_key);
+  const prediction = object(report.prediction_comparison);
+  const oldPrediction = prediction.schema_version !== "vehicsim.fa-prediction-comparison/v1";
+  const oldOutcome = object(report.physical_outcome);
+  const oldContact = impact.admissible_recorded_contact === true;
+  const recordedOutcome = oldContact && oldOutcome.value === "COLLISION" && ["OBSERVED", "DERIVED", "CONDITIONAL"].includes(String(oldOutcome.status))
+    ? { value: true, status: oldOutcome.status } : {};
+  const paired = object(pairedComparison), pairRows = object(paired.rows);
+  const usePaired = paired.status === "MATCHED";
+  const predictionValue = (row: Record<string, unknown>, side: "predicted" | "observed", unit?: string) => {
+    const entry = object(row[side]);
+    if (!["PREDICTED", "OBSERVED", "DERIVED", "CONDITIONAL"].includes(String(entry.status))) return "Chưa thể xác định";
+    if (typeof entry.value === "boolean") return (entry.value ? "Có va chạm" : side === "predicted" ? "Không dự đoán va chạm trong khoảng xét" : "Không ghi nhận va chạm trong khoảng xét") + (entry.status === "CONDITIONAL" ? " (cần xác minh)" : "");
+    return typeof entry.value === "number" && Number.isFinite(entry.value) && entry.value >= 0 && unit && entry.unit === unit ? `${fmt(entry.value)} ${unit}${entry.status === "CONDITIONAL" ? " (cần xác minh)" : ""}` : "Chưa thể xác định";
+  };
+  const pairValue = (row: Record<string, unknown>, side: "on" | "off", kind: "outcome" | "command" | "number", unit?: string) => {
+    const entry = object(row[side]);
+    if (entry.status === "NOT_APPLICABLE") return "Không áp dụng";
+    if (!["OBSERVED", "DERIVED", "CONDITIONAL"].includes(String(entry.status))) return "Chưa xác định";
+    if (kind === "number") return typeof entry.value === "number" && Number.isFinite(entry.value) && entry.value >= 0 && unit && entry.unit === unit ? `${fmt(entry.value)} ${unit}${entry.status === "CONDITIONAL" ? " (cần xác minh)" : ""}` : "Chưa xác định";
+    const suffix = entry.status === "CONDITIONAL" ? " (cần xác minh)" : "";
+    if (kind === "outcome") return entry.value === true || entry.value === "COLLISION" ? `Có va chạm${suffix}` : entry.value === false || entry.value === "NO_COLLISION" ? `Không ghi nhận va chạm${suffix}` : "Chưa xác định";
+    return entry.value === true || entry.value === "RECORDED" ? `Đã ghi nhận${suffix}` : entry.value === false || entry.value === "NOT_RECORDED" ? `Chưa ghi nhận${suffix}` : "Chưa xác định";
+  };
+  const predictionRows = [
+    { label: "Va chạm", row: oldPrediction ? { observed: recordedOutcome } : object(prediction.collision) },
+    { label: "Thời điểm va chạm", row: oldPrediction ? { observed: oldContact ? impact.contact_time : null } : object(prediction.collision_time_s), unit: "s" },
+    { label: "Tốc độ tương đối", row: oldPrediction ? { observed: oldContact ? impact.recorded_relative_speed : null } : object(prediction.impact_speed_mps), unit: "m/s" },
+    { label: "Quãng đường dừng", row: object(prediction.stopping_distance_m), unit: "m" },
+  ];
   const hypotheses = hypothesisPresentation(report);
   const headline = result.candidates.length === 1 && result.candidates[0].supported
     ? `Có dấu hiệu ${result.candidates[0].label.toLocaleLowerCase("vi")}`
@@ -107,29 +136,43 @@ export function FailureAnalysisV3Report({ data, declaredIdentity, project, famil
     <section><h3>{simulatorName} ghi nhận</h3>
       {times.length ? <div className={styles.table}><table><tbody>{times.map(item =>
         <tr key={item.label}><th scope="row">{item.label}</th><td>{display(item.value, "s")}{item.value.conditional ? " (cần xác minh)" : ""}</td></tr>
-      )}{times.some(item => item.label === "Va chạm ghi nhận") && list(physics.items).some(item => item.id === "COLLISION_TIME" && item.comparability === "NOT_COMPARABLE") && <tr><th scope="row">Thời điểm va chạm dự đoán</th><td>Chưa có dự đoán phù hợp</td></tr>}</tbody></table></div> : <p>Chưa có mốc thời gian để hiển thị.</p>}
+      )}</tbody></table></div> : <p>Chưa có mốc thời gian để hiển thị.</p>}
       {times.length > 1 && (clocks.size > 1 || clocks.has(null)) && <p className="analysis-caption">Các mốc có thể dùng đồng hồ khác nhau; không lấy hiệu thời gian giữa chúng.</p>}
     </section>
 
-    <section><h3>So sánh khoảng cách dừng</h3>
+    <section aria-label="So sánh dự đoán và kết quả mô phỏng"><h3>So sánh dự đoán và kết quả mô phỏng</h3>
+      {typeof prediction.reference_time_s === "number" && Number.isFinite(prediction.reference_time_s) && <p>Mốc tính {fmt(prediction.reference_time_s)} s{off ? " (giả lập khi AEB tắt)" : ""}; chưa xác minh nằm trước va chạm.</p>}
+      {typeof prediction.horizon_s === "number" && Number.isFinite(prediction.horizon_s) && prediction.horizon_s > 0 && <p>Khoảng dự đoán va chạm: {fmt(prediction.horizon_s)} s sau mốc tính.</p>}
+      {text(prediction.assumptions_vi) && <p className="analysis-caption">{text(prediction.assumptions_vi)}</p>}
+      <div className={styles.table}><table><thead><tr><th scope="col">Nội dung</th><th scope="col">Tính toán</th><th scope="col">{simulatorName} ghi nhận</th></tr></thead><tbody>
+        {predictionRows.map(item => <tr key={item.label}><th scope="row">{item.label}</th><td>{predictionValue(item.row, "predicted", item.unit)}</td><td>{predictionValue(item.row, "observed", item.unit)}</td></tr>)}
+      </tbody></table></div>
+      <p className="analysis-caption">Thời gian giữa các nguồn chưa được đối chiếu. Tốc độ tính theo 2 chiều; tốc độ ghi trước va chạm có thể gồm 3 chiều, nên chưa tính sai số. Quãng dừng dùng giả định phanh riêng.</p>
+      {text(prediction.source_url)?.startsWith("https://") && <p className="analysis-caption"><a href={String(prediction.source_url)} target="_blank" rel="noreferrer">Nguồn dự đoán va chạm</a>{text(prediction.stopping_source_url)?.startsWith("https://") && <> · <a href={String(prediction.stopping_source_url)} target="_blank" rel="noreferrer">Nguồn tính quãng dừng</a></>}</p>}
       {comparable ? <>
-        <p>Tại lúc {referenceName}{reference ? ` (${display(reference, "s")})` : ""}:</p>
-        <div className={styles.table}><table><tbody>
-          <tr><th scope="row">Khoảng cách còn lại, suy ra từ vị trí trong {simulatorName}</th><td>{display(available, "m")}</td></tr>
-          <tr><th scope="row">Quãng đường cần dừng theo tính toán</th><td>{display(required, "m")}</td></tr>
-          <tr><th scope="row">Chênh lệch</th><td>{margin.value < 0 ? `Thiếu ${fmt(-margin.value)} m` : margin.value > 0 ? `Dư ${fmt(margin.value)} m` : "Vừa đủ"}</td></tr>
-        </tbody></table></div>
-        <p className="analysis-caption">Phép tính theo đường thẳng và điều kiện phanh giả định; khoảng cách suy ra từ vị trí, chưa phải khoảng hở đo giữa hai vật. Kết quả này không tự xác nhận tránh được va chạm hoặc nguyên nhân lỗi.</p>
-      </> : <p>Chưa có đủ số liệu cùng thời điểm để so sánh.</p>}
+        <p>Tại {referenceName}{reference ? ` (${display(reference, "s")})` : ""}: khoảng cách còn lại {display(available, "m")}; quãng dừng tính theo giả định {display(required, "m")} — {margin.value < 0 ? `thiếu ${fmt(-margin.value)} m` : margin.value > 0 ? `dư ${fmt(margin.value)} m` : "vừa đủ"}.</p>
+        <p className="analysis-caption">Khoảng cách suy ra từ vị trí, chưa phải khoảng hở đo giữa hai vật. Phép tính không tự xác nhận tránh được va chạm hoặc nguyên nhân lỗi.</p>
+      </> : <p>Chưa có đủ số liệu cùng thời điểm để so sánh khoảng cách dừng.</p>}
     </section>
 
-    {onSpeed && offSpeed && reduction && <section><h3>So sánh lượt bật và tắt AEB</h3>
-      <div className={styles.table}><table><tbody>
-        <tr><th scope="row">AEB bật — tốc độ tương đối trước va chạm</th><td>{display(onSpeed, "m/s")}{onSpeed.conditional ? " (cần xác minh)" : ""}</td></tr>
-        <tr><th scope="row">AEB tắt{offRun ? ` · lượt ${offRun}` : ""} — tốc độ tương đối trước va chạm</th><td>{display(offSpeed, "m/s")}{offSpeed.conditional ? " (cần xác minh)" : ""}</td></tr>
-        <tr><th scope="row">Chênh lệch (tắt − bật)</th><td>{display(reduction, "m/s")}</td></tr>
+    {(usePaired || (pairedComparison === undefined && onSpeed && offSpeed && reduction)) ? <section aria-label="So sánh AEB bật và tắt"><h3>So sánh AEB bật và tắt</h3>
+      <div className={styles.table}><table><thead><tr><th scope="col">Nội dung</th><th scope="col">AEB bật{usePaired && paired.on_run_id ? ` · lượt ${String(paired.on_run_id)}` : ""}</th><th scope="col">AEB tắt{usePaired && paired.off_run_id ? ` · lượt ${String(paired.off_run_id)}` : offRun ? ` · lượt ${offRun}` : ""}</th></tr></thead><tbody>
+        {usePaired ? <>
+          <tr><th scope="row">Kết quả</th><td>{pairValue(object(pairRows.outcome), "on", "outcome")}</td><td>{pairValue(object(pairRows.outcome), "off", "outcome")}</td></tr>
+          <tr><th scope="row">Tốc độ tương đối trước va chạm</th><td>{pairValue(object(pairRows.impact_speed), "on", "number", "m/s")}</td><td>{pairValue(object(pairRows.impact_speed), "off", "number", "m/s")}</td></tr>
+          <tr><th scope="row">Lệnh phanh AEB</th><td>{pairValue(object(pairRows.brake_command), "on", "command")}</td><td>{pairValue(object(pairRows.brake_command), "off", "command")}</td></tr>
+          <tr><th scope="row">Quãng đường dừng</th><td>{pairValue(object(pairRows.stopping_distance), "on", "number", "m")}</td><td>{pairValue(object(pairRows.stopping_distance), "off", "number", "m")}</td></tr>
+          <tr><th scope="row">Quãng đường từ đầu lượt đến trước va chạm</th><td>{pairValue(object(pairRows.distance_to_contact), "on", "number", "m")}</td><td>{pairValue(object(pairRows.distance_to_contact), "off", "number", "m")}</td></tr>
+        </> : <>
+          <tr><th scope="row">Kết quả</th><td>Chưa xác định</td><td>Chưa xác định</td></tr>
+          <tr><th scope="row">Tốc độ tương đối trước va chạm</th><td>{display(onSpeed, "m/s")}{onSpeed?.conditional ? " (cần xác minh)" : ""}</td><td>{display(offSpeed, "m/s")}{offSpeed?.conditional ? " (cần xác minh)" : ""}</td></tr>
+          <tr><th scope="row">Lệnh phanh AEB</th><td>Chưa xác định</td><td>Không áp dụng</td></tr>
+          <tr><th scope="row">Quãng đường dừng</th><td>Chưa xác định</td><td>Chưa xác định</td></tr>
+        </>}
       </tbody></table></div>
+      {!usePaired && reduction && <p>Chênh lệch tốc độ (tắt − bật): {display(reduction, "m/s")}.</p>}
       <p className="analysis-caption">Hai lượt có điều kiện khớp theo thông tin đã ghi; chênh lệch chưa chứng minh toàn bộ là do AEB.</p>
-    </section>}
+      {usePaired && <p className="analysis-caption">Quãng đường đến va chạm kết thúc tại mốc riêng của mỗi lượt.</p>}
+    </section> : <p>Chưa có dữ liệu đối chứng AEB bật/tắt phù hợp.</p>}
   </article>;
 }

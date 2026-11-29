@@ -1,5 +1,13 @@
 # Phase 05 — Giao diện phân tích lỗi và phát lại
 
+## Bổ sung đối chiếu dự đoán và AEB bật/tắt
+
+- Báo cáo có hai bảng sau diễn biến: dự đoán so với ghi nhận, và đối chứng AEB bật/tắt khi tìm được cặp CARLA duy nhất có nguồn và điều kiện phù hợp. Quãng đường đối chứng là đường đi ngang từ đầu lượt tới khung ngay trước va chạm, suy từ các vị trí liên tục; không phải quãng đường dừng. Hai điểm kết thúc tương ứng hai lượt, không chứng minh nhân quả.
+- Dự đoán giao nhau là biến thể giới hạn của phương pháp hộp bao trong Schwarz 2014, áp dụng chuyển động thẳng giữ vận tốc trong 5 giây, hộp xe thẳng trục và mục tiêu xấp xỉ 0,6 m; không mô phỏng phanh sau mốc. Quãng dừng theo P02 là phép riêng với giả định phanh, có nguồn và dẫn xuất trong hồ sơ công thức. Chưa xác minh thứ tự mốc so với va chạm, đồng hồ hoặc tương đương tốc độ 2D/3D nên không xuất sai số trực tiếp; số dừng thực chưa đủ bằng chứng để tính cùng mốc.
+- API đối chứng chỉ đọc source DB của đúng attempt, kiểm danh tính, checksum, điều kiện và tính duy nhất; thiếu hoặc mơ hồ thì không ghép. Hiện chưa hỗ trợ ghép Kinematic. Báo cáo cũ cần phân tích lại từ nguồn đã lưu để có dự đoán; không thay report đã ký, objective, schema hoặc logic MOBO.
+- Clean Java regression từ source cuối: 1.991 ca, 1.965 PASS, 26 SKIP, không failure/error, bao gồm Golden18 và handoff. Các ca MySQL/external chưa bật không tính là PASS. Mẫu 2499/2511 là export lịch sử; kiểm thử browser dùng HTTP fixture. Chưa kiểm CARLA mới hoặc MySQL thực.
+- Frontend cuối: lint, TypeScript, production build và 82/82 unit PASS; bốn suite browser FA và MOBO browser PASS với fixture. Hai lần đầu test phát lại thất bại ở thao tác bấm nhanh trong lúc chạy đồng thời các bộ kiểm thử; lượt chạy riêng đã PASS, chưa xác định chắc nguyên nhân lần thất bại. Bảy suite legacy và hai suite workspace ẩn không chạy.
+
 Ngày 29/11/2026. Kế hoạch và báo cáo duy nhất cho Phase 05. Bắt đầu trên `main-chuvvV1`, HEAD `cf6b68fa8bd6925577a2f123ca3a6b333b7a709a`; giữ nguyên thay đổi Phase 04 chưa commit và stash. Không commit, push, merge, deploy hoặc thay database nhóm.
 
 **Trạng thái:** giao diện và contract đã triển khai; nghiệm thu CARLA/MySQL/MOBO thực địa **BLOCKED**. Đã kiểm bằng output core từ mẫu lịch sử và browser với HTTP fixtures, không coi chúng là run CARLA mới, DB thật hay campaign thật. Chưa thử với người dùng thật nên không tuyên bố đã chứng minh mục tiêu đọc trong 15–30 giây.

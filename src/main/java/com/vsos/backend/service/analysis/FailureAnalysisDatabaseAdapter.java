@@ -292,6 +292,146 @@ public class FailureAnalysisDatabaseAdapter {
                 && Objects.equals(sha, memberSha);
     }
 
+    /** Compare only an unambiguous, currently persisted ON/OFF pair. This does not modify
+     * the signed report, create an execution, or treat matching declarations as causality. */
+    public Map<String,Object> onOffComparison(long project, String reportId) throws IOException {
+        Map<String,Object> report = analysis.metadata(Kind.REPORT, project, reportId);
+        Object rawId = at(report, "/run_identity/run_id/value");
+        if (rawId == null || !rawId.toString().matches("[1-9][0-9]*")) return pairUnavailable(project, reportId, rawId, "REPORT_IDENTITY_MISSING");
+        long id;
+        try { id = Long.parseLong(rawId.toString()); }
+        catch (NumberFormatException e) { return pairUnavailable(project, reportId, rawId, "REPORT_IDENTITY_INVALID"); }
+        acquire();
+        try {
+            Row current = db.run(project, id);
+            if (current == null) return pairUnavailable(project, reportId, rawId, "CURRENT_RUN_UNAVAILABLE");
+            for (String f : List.of("project_id", "run_id", "scenario_id", "variant_id", "aeb_version_id",
+                    "carla_vehicle_model_id", "seed", "aeb_mode", "repetition", "attempt", "purpose")) {
+                Object expected = identity(current, f), actual = at(report, "/run_identity/" + f + "/value");
+                if (expected == null || actual == null || !expected.toString().equals(actual.toString()))
+                    return pairUnavailable(project, reportId, rawId, "REPORT_IDENTITY_CHANGED");
+            }
+            String mode = current.str("aeb_mode");
+            if (!"ON".equals(mode) && !"OFF".equals(mode)) return pairUnavailable(project, reportId, rawId, "MODE_UNKNOWN");
+            Document selected = read(project, current);
+            if (selected.bytes() == null || !reportSourceMatches(project, report, id, current.lng("attempt"),
+                    sha256(selected.bytes()), Objects.toString(selected.provenance().get("source_id"), null)))
+                return pairUnavailable(project, reportId, rawId, "REPORT_PRODUCER_SOURCE_MISMATCH");
+            RestJsonAnalysis parser = new RestJsonAnalysis();
+            var source = parser.parseProducer(selected.bytes(), policy(RESOURCE_BYTES), sha256(selected.bytes()));
+            if (source.runs().size() != 1 || !source.complete()) return pairUnavailable(project, reportId, rawId, "SOURCE_INVALID");
+            Run selectedRun = source.runs().getFirst();
+            String opposite = "ON".equals(mode) ? "OFF" : "ON";
+            List<Row> candidates = db.oppositeModeCandidates(project, current, opposite);
+            if (candidates.size() > 16) return pairUnavailable(project, reportId, rawId, "TOO_MANY_CANDIDATES");
+            Row matchedRow = null; Run matchedRun = null; Map<String,Object> matchedComparison = null; String matchedSha = null;
+            var impact = new ImpactAnalyzer();
+            for (Row candidate : candidates) {
+                if (!opposite.equals(candidate.str("aeb_mode")) || candidate.lng("id") == id) continue;
+                boolean same = true;
+                for (String field : List.of("project_id", "scenario_id", "variant_id", "aeb_version_id",
+                        "carla_vehicle_model_id", "seed", "repetition", "simulator", "purpose")) {
+                    Object a = identity(current, field), b = identity(candidate, field);
+                    if (a == null || b == null || !a.toString().equals(b.toString())) { same = false; break; }
+                }
+                if (!same) continue;
+                Document other = read(project, candidate);
+                if (other.bytes() == null) return pairUnavailable(project, reportId, rawId, "CANDIDATE_SOURCE_UNAVAILABLE");
+                RestJsonAnalysis.Parsed parsed;
+                try { parsed = parser.parseProducer(other.bytes(), policy(RESOURCE_BYTES), sha256(other.bytes())); }
+                catch (InputRejectedException e) { return pairUnavailable(project, reportId, rawId, "CANDIDATE_SOURCE_INVALID"); }
+                if (!parsed.complete() || parsed.runs().size() != 1) return pairUnavailable(project, reportId, rawId, "CANDIDATE_SOURCE_INVALID");
+                Run r = parsed.runs().getFirst();
+                Run on = "ON".equals(mode) ? selectedRun : r, off = "OFF".equals(mode) ? selectedRun : r;
+                var comparison = impact.compare(on, off, impact.extract(on, new EvidenceValidator().validate(on)),
+                        impact.extract(off, new EvidenceValidator().validate(off)));
+                if (!List.of("MATCHED_DECLARED_CONTEXT", "MATCHED_RECORDED_CONTEXT").contains(comparison.get("pairing_status"))) continue;
+                if (matchedRow != null) return pairUnavailable(project, reportId, rawId, "AMBIGUOUS_PAIR");
+                matchedRow = candidate; matchedRun = r; matchedComparison = comparison; matchedSha = sha256(other.bytes());
+            }
+            if (matchedRow == null) return pairUnavailable(project, reportId, rawId, "NO_COMPATIBLE_PAIR");
+            Row now = db.run(project, id), otherNow = db.run(project, matchedRow.lng("id"));
+            if (now == null || otherNow == null || !signature(List.of(current, matchedRow)).equals(signature(List.of(now, otherNow)))
+                    || !signature(candidates).equals(signature(db.oppositeModeCandidates(project, now, opposite))))
+                return pairUnavailable(project, reportId, rawId, "PAIR_CHANGED_RECHECK");
+            Document selectedAgain = read(project, now), otherAgain = read(project, otherNow);
+            if (selectedAgain.bytes() == null || otherAgain.bytes() == null
+                    || !sha256(selected.bytes()).equals(sha256(selectedAgain.bytes()))
+                    || !matchedSha.equals(sha256(otherAgain.bytes()))) return pairUnavailable(project, reportId, rawId, "PAIR_CHANGED_RECHECK");
+            Run on = "ON".equals(mode) ? selectedRun : matchedRun, off = "OFF".equals(mode) ? selectedRun : matchedRun;
+            var onContact = impact.extract(on, new EvidenceValidator().validate(on));
+            var offContact = impact.extract(off, new EvidenceValidator().validate(off));
+            var timeline = new AebTimelineBuilder().build(on, new EvidenceValidator().validate(on));
+            Map<String,Object> unknown = obj("value", null, "status", "UNKNOWN");
+            Map<String,Object> rows = obj(
+                    "outcome", obj("on", contactValue(onContact), "off", contactValue(offContact)),
+                    "impact_speed", obj("on", matchedComparison.get("on_relative_speed"), "off", matchedComparison.get("off_relative_speed"), "unit", "m/s"),
+                    "brake_command", obj("on", timeline.command() == null ? unknown : obj("value", true,
+                                    "status", at(timeline.json(), "/command_onset/status"),
+                                    "source_refs", at(timeline.json(), "/command_onset/source_refs")),
+                            "off", obj("value", false, "status", "NOT_APPLICABLE")),
+                    "distance_to_contact", obj("on", recordedTravel(on, onContact), "off", recordedTravel(off, offContact), "unit", "m"),
+                    // An OFF run has no AEB brake-onset reference and canonical stopping can
+                    // include extrapolation; neither is an observed same-reference stopping distance.
+                    "stopping_distance", obj("on", unknown, "off", unknown, "unit", "m"));
+            return obj("schema_version", "vehicsim.fa-on-off-comparison/v1", "status", "MATCHED",
+                    "project_id", project, "report_id", reportId, "selected_run_id", id, "selected_mode", mode,
+                    "pairing_status", matchedComparison.get("pairing_status"), "on_run_id", Long.parseLong(on.runKey()),
+                    "off_run_id", Long.parseLong(off.runKey()), "rows", rows,
+                    "speed_basis", "RECORDED_RELATIVE_PRECONTACT_SCALAR", "scope", "OBSERVATIONAL_NOT_CAUSAL");
+        } finally { readers.release(); }
+    }
+
+    private static Map<String,Object> contactValue(ImpactAnalyzer.Contact contact) {
+        return contact.admissible() ? obj("value", true, "status", "OBSERVED") : obj("value", null, "status", "UNKNOWN");
+    }
+
+    /** Horizontal recorded polyline from recorder t=0 up to the final pre-contact frame.
+     * It is neither the AEB stopping distance nor a continuous measured trajectory. */
+    private static Map<String,Object> recordedTravel(Run run, ImpactAnalyzer.Contact contact) {
+        Map<String,Object> unknown = obj("value", null, "status", "UNKNOWN", "unit", "m");
+        if (!contact.admissible() || contact.eventFrame() == null || run.artifact("ground_truth") == null
+                || !run.artifact("ground_truth").usable()) return unknown;
+        var issues = new EvidenceValidator().validate(run);
+        if (issues.stream().anyMatch(i -> i.source().artifactId().equals(run.artifact("ground_truth").id())
+                && (i.status() == Status.INVALID || i.status() == Status.CONFLICTING))) return unknown;
+        Object rawDt = run.get("result", "/outcome/case/carla/fixed_delta_seconds");
+        Object rawRows = run.get("ground_truth", "");
+        if (!(rawDt instanceof Number step) || !Double.isFinite(step.doubleValue()) || step.doubleValue() <= 0
+                || !(rawRows instanceof List<?> rows)) return unknown;
+        long hit;
+        try { hit = Long.parseLong(contact.eventFrame()); } catch (NumberFormatException e) { return unknown; }
+        List<PhysicalBrakingAnalyzer.Position> samples = new ArrayList<>();
+        Long previous = null; String egoActor = null;
+        for (Object row : rows) {
+            if (!"ego".equals(at(row, "/role"))) continue;
+            Object f = at(row, "/frame"), t = at(row, "/sim_time_s"), x = at(row, "/x_m"), y = at(row, "/y_m"), actor = at(row, "/actor_id");
+            if (f == null || !f.toString().matches("[0-9]+") || !(t instanceof Number time)
+                    || !(x instanceof Number px) || !(y instanceof Number py) || actor == null) return unknown;
+            long frame;
+            try { frame = Long.parseLong(f.toString()); } catch (NumberFormatException e) { return unknown; }
+            if (frame >= hit) continue;
+            if (egoActor == null) egoActor = actor.toString();
+            if (!egoActor.equals(actor.toString()) || previous != null && frame != previous + 1) return unknown;
+            previous = frame;
+            samples.add(new PhysicalBrakingAnalyzer.Position(time.doubleValue(), px.doubleValue(), py.doubleValue(), null));
+        }
+        if (samples.size() < 2 || previous == null || previous != hit - 1
+                || Math.abs(samples.getFirst().time()) > 1e-9
+                || Math.abs(samples.getLast().time() - (contact.time() - step.doubleValue())) > 1e-6) return unknown;
+        var travel = PhysicalBrakingAnalyzer.travel(samples, step.doubleValue() + 1e-6, true);
+        if (travel.totalM() == null) return unknown;
+        return obj("value", travel.totalM(), "status", "DERIVED", "unit", "m",
+                "basis", "HORIZONTAL_RECORDED_PATH_START_TO_PRECONTACT", "clock_id", "recorder",
+                "source_refs", List.of(run.ref("ground_truth", "").json()),
+                "note", "POLYLINE_FROM_RECORDED_SAMPLES_NOT_STOPPING_DISTANCE");
+    }
+
+    private static Map<String,Object> pairUnavailable(long project, String reportId, Object selectedRunId, String reason) {
+        return obj("schema_version", "vehicsim.fa-on-off-comparison/v1", "status", "UNAVAILABLE", "reason_code", reason,
+                "project_id", project, "report_id", reportId, "selected_run_id", selectedRunId);
+    }
+
     public Map<String, Object> analyze(long project, long user, long id, boolean collection, String expected) throws IOException {
         analysis.requireDatabaseWrite(project);
         if (expected != null && !expected.matches("[a-f0-9]{64}")) {
