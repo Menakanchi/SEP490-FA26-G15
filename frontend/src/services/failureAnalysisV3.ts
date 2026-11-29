@@ -1,6 +1,7 @@
 import { apiRequest, apiBlob, ApiError } from "./api";
 import { FAError, uuid, source, execution, reportMetadata, handoff, approvedContext, campaignInput, page, diagnostic, errorMessage, type Resource } from "@/components/analysis/failureAnalysisV3Data";
 import { databasePage, databaseInspection, databaseId, type DatabaseKind } from "@/components/analysis/failureAnalysisDatabaseData";
+import type { PlaybackLink } from "@/components/analysis/playbackPresentation";
 
 const base = "/vehicsim/analysis/v3";
 const id = (value: string) => { if (!uuid(value)) throw new FAError("INVALID_RESOURCE_ID", "Liên kết tài nguyên không hợp lệ."); return value; };
@@ -62,6 +63,14 @@ export const failureAnalysisV3 = {
   execution: async (project: number, key: string) => request(`/executions/${id(key)}`, v => bound(key, execution(v, project))),
   reports: async (project: number, key: string, offset = 0) => request(`/executions/${id(key)}/reports?limit=20&offset=${offset}`, v => page(v, x => reportMetadata(x, project))),
   report: (key: string) => request(`/reports/${id(key)}`, diagnostic),
+  playbackLink: (project: number, reportId: string, executionId: string, runId: number) => request(`/reports/${id(reportId)}/playback-link`, value => {
+    const r = value !== null && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
+    if (r.schema_version !== "vehicsim.fa-playback-link/v1" || r.project_id !== project || r.report_id !== reportId
+      || r.execution_id !== id(executionId) || r.run_id !== runId || !Array.isArray(r.event_frame_mapping)
+      || !Array.isArray(r.reason_details) || typeof r.identity_status !== "string" || typeof r.projection_status !== "string")
+      throw new FAError("PLAYBACK_LINK_IDENTITY_MISMATCH", "Không xác minh được báo cáo và lượt phát lại thuộc cùng dữ liệu.");
+    return r as PlaybackLink;
+  }),
   handoff: (project: number, key: string) => request(`/handoffs/${id(key)}`, v => bound(key, handoff(v, project))),
   async download(kind: "sources" | "reports" | "handoffs", key: string): Promise<Blob> {
     try {

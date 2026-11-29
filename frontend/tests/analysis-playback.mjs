@@ -12,7 +12,7 @@ const code=(await load("analysis/playbackPresentation.ts"))
   .replace('"./playbackClockData"',JSON.stringify(clockUrl))
   .replace('"./analysisRunData"',JSON.stringify(url(await load("analysis/analysisRunData.ts"))))
   .replace('"@/components/vehicsimI18n"',JSON.stringify(url(await load("vehicsimI18n.ts"))));
-const {playbackPresentation:prepare,frameStatus,eventName}=await import(url(code));
+const {playbackPresentation:prepare,frameStatus,eventName,verifiedMappings}=await import(url(code));
 const ready=(patch={})=>reduce(initial,{type:"load",key:"101:0",time:1,start:1,end:4,canPlay:true,speed:.5,...patch});
 const action=(type,patch={})=>({type,key:"101:0",...patch});
 
@@ -98,4 +98,18 @@ test("20,000 records keep every sample and support exact full-resolution floor l
   assert.equal(p.frames.length,20000);
   for(let i=0;i<20000;i+=29)assert.equal(p.frames[indexAt(p.frames,frames[i].t)],frames[i]);
   assert.equal(p.frames[19000].ego_v,123.456);
+});
+test("report event jumps require verified producer, exact frame, same run identity and correct AEB mode",()=>{
+  const frame={event:"aeb_decision",report_pointer:"/report/aeb_timeline/event_evidence/aeb_decision",frame_index:1,time_s:2.35,status:"VERIFIED_EXACT_CORE_SAMPLE",clock_id:"core",scope:"OUTCOME_CORE_ONLY_NOT_RECORDER_OR_PHYSICAL_ONSET"};
+  const pb={run_id:2499,scenario_id:26,variant_id:1033,seed:49033,aeb_mode:"ON",frames:[{t:2.3},{t:2.35}]};
+  const link={run_id:2499,scenario_id:26,variant_id:1033,seed:49033,aeb_mode:"ON",report_attempt:1,playback_attempt:1,identity_status:"VERIFIED_CURRENT_PRODUCER",projection_status:"VERIFIED_FRAMES_AND_EVENTS",event_frame_mapping:[frame]};
+  assert.deepEqual(verifiedMappings(link,pb),[frame]);
+  for(const patch of [{run_id:2511},{variant_id:1034},{seed:49034},{playback_attempt:2},{identity_status:"UNVERIFIED"},{projection_status:"MISMATCH"}])
+    assert.deepEqual(verifiedMappings({...link,...patch},pb),[]);
+  for(const patch of [{time_s:2.350001},{frame_index:0},{clock_id:"recorder"},{scope:"UNKNOWN"},{report_pointer:"/bad"}])
+    assert.deepEqual(verifiedMappings({...link,event_frame_mapping:[{...frame,...patch}]},pb),[]);
+  const off={...pb,aeb_mode:"OFF"},offLink={...link,aeb_mode:"OFF"};
+  assert.deepEqual(verifiedMappings(offLink,off),[]);
+  const shadow={...frame,event:"shadow_decision",report_pointer:"/report/aeb_timeline/event_evidence/shadow_decision"};
+  assert.deepEqual(verifiedMappings({...offLink,event_frame_mapping:[shadow]},off),[shadow]);
 });

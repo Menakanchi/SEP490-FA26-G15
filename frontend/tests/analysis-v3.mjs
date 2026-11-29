@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import fs from "node:fs/promises";
+import path from "node:path";
 import {createRequire} from "node:module";
 import {pathToFileURL} from "node:url";
 import React from "react";
@@ -53,6 +54,38 @@ test("real report renders objective states, measured timeline, model screen and 
  assert.doesNotMatch(content,/Nguyên nhân đã xác nhận theo báo cáo/);
  const other=renderToStaticMarkup(React.createElement(FailureAnalysisV3Report,{data:await fixture("input-4-vehicsim-variant-1034-collection")}));
  assert.match(other,/N\/A — Không áp dụng/);assert.match(other,/Dự đoán nguy cơ và quyết định phanh/);
+ const unknown=structuredClone(await fixture("input-3-vehicsim-variant-1033-collection"));
+ unknown.input.scenario_id={value:null,status:"UNKNOWN"};unknown.input.variant_id={value:null,status:"UNKNOWN"};
+ const declaredIdentity={project_id:{value:1,status:"CONDITIONAL"},scenario_id:{value:42,status:"CONDITIONAL"},variant_id:{value:1033,status:"CONDITIONAL"}};
+ const withIdentity=renderToStaticMarkup(React.createElement(FailureAnalysisV3Report,{data:unknown,declaredIdentity,project:1,families:[{id:42,name:"Người đi bộ"}]}));
+ assert.match(withIdentity,/Họ kịch bản Người đi bộ \(theo khai báo\)/);assert.match(withIdentity,/Biến thể #1033 \(theo khai báo\)/);
+ const wrongProject=renderToStaticMarkup(React.createElement(FailureAnalysisV3Report,{data:unknown,declaredIdentity,project:2,families:[{id:42,name:"Người đi bộ"}]}));
+ assert.match(wrongProject,/Chưa xác định họ kịch bản/);assert.doesNotMatch(wrongProject,/Người đi bộ/);
+ // Synthetic presentation contract layered onto a historical fixture; not evidence of a new simulator run.
+ const modern=await fixture("input-3-vehicsim-variant-1033-collection");
+ modern.report.human_explanation={schema_version:"vehicsim.fa-human-explanation/v1",conclusion_vi:"Nghi ngờ phanh nhưng không đủ hiệu quả. Chưa xác nhận nguyên nhân.",sections:[{id:"SIMULATION",text_vi:"Có tiếp xúc ghi nhận."},{id:"PHYSICS",text_vi:"Đây là phép tính có điều kiện."},{id:"NEXT_STEPS",text_vi:"Kiểm tra đáp ứng giảm tốc."}],reasoning:[{finding_vi:"Nghi ngờ phanh không hiệu quả",why_vi:"Có lệnh tại core và tiếp xúc.",possible_causes_vi:["Kiểm tra lệnh được áp dụng."],next_step_vi:"Đối chiếu dấu vết lệnh.",supporting_evidence_refs:["/report/aeb_timeline"]}],missing_information:[{what_is_missing_vi:"Chưa xác minh đồng hồ.",effect_vi:"Chưa so sánh được thời gian.",report_ref:"/report/inconclusive_reasons/0"}],objectives:[]};
+ modern.report.root_cause_hypotheses[0].parameter_investigations=[{parameter_code:"TTC_THRESHOLD",display_name_vi:"Ngưỡng TTC",baseline_value:{value:1.5,status:"OBSERVED",unit:"s"},role_vi:"Điều kiện quyết định.",why_investigate_vi:"Đối chiếu thời điểm quyết định.",missing_evidence_vi:["Thiếu TTC nhận thức."],investigation_vi:"Kiểm tra tín hiệu.",formula_refs:["G02"]}];
+ modern.report.data_foundation={objectives:{impact_speed_mps:{basis:"EGO_SPEED_AT_CORE_COLLISION_TICK"}},source_integrity:{scope:"STANDALONE_RESULT_BYTES"}};
+ const rendered=renderToStaticMarkup(React.createElement(FailureAnalysisV3Report,{data:modern}));
+ for(const expected of ["Chưa xác nhận nguyên nhân", "Có tiếp xúc ghi nhận", "Kiểm tra lệnh được áp dụng", "Chưa xác minh đồng hồ", "Ngưỡng TTC", "1,5 s", "Thiếu TTC nhận thức", "tốc độ riêng của xe", "Công thức và bằng chứng kỹ thuật", "REF-10", "P04"]) assert(rendered.includes(expected),expected);
+ const off=structuredClone(modern);off.input.mode.value="OFF";off.report.observed_behavior.value="OFF_HYPOTHETICAL_ONLY";off.report.human_explanation.conclusion_vi="Không đánh giá lỗi AEB vì AEB đang tắt.";
+ const offView=renderToStaticMarkup(React.createElement(FailureAnalysisV3Report,{data:off}));assert.match(offView,/Không đánh giá lỗi AEB/);assert.doesNotMatch(offView,/Phát lệnh phanh tại lõi/);
+ // Optional local verification of freshly generated core output from the historical collections.
+ // These are offline sample reports, never evidence of a new CARLA run or live DB.
+ if(process.env.FA_PHASE05_REPORTS) {
+  const samples={};
+  for(const [variant,run] of [[1032,2498],[1032,2510],[1033,2499],[1033,2511],[1034,2500],[1034,2512]]) {
+   const data=JSON.parse(await fs.readFile(path.join(process.env.FA_PHASE05_REPORTS,`report-${variant}`,`${run}.json`),"utf8"));
+   assert.equal(data.input.run_key,String(run));
+   const html=renderToStaticMarkup(React.createElement(FailureAnalysisV3Report,{data}));
+   assert.match(html,/Ba chỉ số chính/);assert.doesNotMatch(html,/NaN|Infinity/);
+   samples[run]=html;
+  }
+  for(const expected of ["17,68 m/s³","6,067 m/s","17,518 m","2,35 s","2,6 s","17,964 m","22,335 m","-4,371 m","6,084 m/s","13,999 m/s","7,915 m/s","REF-10"]) assert(samples[2499].includes(expected),expected);
+  assert.match(samples[2498],/Chưa phát hiện lỗi/);assert.doesNotMatch(samples[2498],/Nghi ngờ không phanh/);
+  assert.match(samples[2500],/Nghi ngờ phanh khi không cần thiết/i);
+  for(const run of [2510,2511,2512]) {assert.match(samples[run],/AEB tắt/);assert.doesNotMatch(samples[run],/Phát lệnh phanh tại lõi/);}
+ }
 });
 test("presentation giữ riêng va chạm, dấu hiệu AEB và mức chắc chắn",()=>{
  const base=structuredClone(r.report), evidence=(value,status="OBSERVED",unit=null)=>({value,status,unit});

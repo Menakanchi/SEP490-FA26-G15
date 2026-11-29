@@ -168,8 +168,88 @@ public final class HypothesisInvestigator {
                             "No P05 physical-limit certificate or causal intervention has been supplied"),
                     "runtime_source_equivalence",missing("RUNTIME_BINARY_TO_INSPECTED_SOURCE_UNPROVEN",null),
                     "root_cause_certainty",missing("CAUSAL_TRACE_AND_APPROVED_ADJUDICATION_MISSING",null),
-                    "objective_links",links,"reason_codes",List.of("OBSERVED_SYMPTOM_CAUSAL_ALTERNATIVES_UNRESOLVED")));
+                    "objective_links",links,"parameter_investigations",parameterInvestigations(run,t,type),
+                    "reason_codes",List.of("OBSERVED_SYMPTOM_CAUSAL_ALTERNATIVES_UNRESOLVED")));
         }
         return new DiagnosisPolicy.Assessment(assessment.candidates(),List.copyOf(dossiers),assessment.functionalAssessment());
+    }
+
+    // Keep this diagnostic investigation outside root_cause_hypotheses: that list
+    // is consumed by MOBO's typed-claim/hint contract even when no candidate exists.
+    public Map<String,Object> unresolvedCommandInvestigation(Run run,AebTimelineBuilder.Timeline t) {
+        // A decision without a recorded command is a distinct investigation, not a
+        // NO_BRAKING candidate: a pending schedule, an allowed cancellation or an
+        // incomplete log may explain it, and a decision alone does not prove danger.
+        if(modeIs(run,"ON")&&t.decision()!=null&&t.command()==null) {
+            var event=t.json().get("decision");
+            return obj("id","decision-command-unresolved","type","DECISION_COMMAND_INVESTIGATION","status","INCONCLUSIVE",
+                    "related_failure_candidate_ids",List.of(),"stage","DECISION_COMMAND",
+                    "supporting_evidence",List.of(event),"counterevidence",List.of(),
+                    "alternative_hypotheses",List.of(obj("id","decision-command-unresolved:pending-or-cancelled",
+                            "status","INCONCLUSIVE","stage","DECISION_COMMAND",
+                            "mechanism","A scheduled response may still be pending, cancelled for an allowed reason, or absent from an incomplete trace.",
+                            "source_mechanism_refs",source("AebStack","control"),
+                            "missing_evidence",List.of("Complete command window, schedule, cancellation reasons and execution trace"),
+                            "root_cause_certainty",missing("CAUSAL_TRACE_AND_APPROVED_ADJUDICATION_MISSING",null))),
+                    "missing_evidence",List.of("COMPLETE_COMMAND_WINDOW","SCHEDULE_AND_CANCELLATION_TRACE","APPROVED_INTERVENTION_DUTY"),
+                    "parameter_investigations",parameterInvestigations(run,t,"DECISION_COMMAND"),
+                    "root_cause_certainty",missing("CAUSAL_TRACE_AND_APPROVED_ADJUDICATION_MISSING",null),
+                    "reason_codes",List.of(t.pending()?"RESPONSE_WINDOW_RIGHT_CENSORED":"COMMAND_ENGAGEMENT_UNRESOLVED"));
+        }
+        return null;
+    }
+
+    /** Review leads, never optimizer hints or attribution of causality to a setting. */
+    private static List<Map<String,Object>> parameterInvestigations(Run r,AebTimelineBuilder.Timeline t,String type) {
+        List<Map<String,Object>> out=new ArrayList<>();
+        if((type.equals("NO_BRAKING")&&t.detection()!=null)||type.equals("FALSE_BRAKING")||type.equals("INEFFECTIVE_BRAKING"))
+            out.add(parameter(r,t,"TTC_THRESHOLD","ttc_threshold","s",
+                    "Ngưỡng thời gian để hệ thống quyết định phanh",
+                    "Một trong các điều kiện quyết định của bộ điều khiển; còn phụ thuộc mục tiêu, khoảng cách và hành lang dự đoán.",
+                    "Cần đối chiếu thời điểm phát hiện và quyết định với TTC mà hệ thống nhận thức tại thời điểm đó.",
+                    List.of("TTC nhận thức tại từng thời điểm, điều kiện kích hoạt thực tế và yêu cầu đã duyệt", "Cơ hội can thiệp sớm hơn chưa được xác minh"),
+                    "Kiểm tra tín hiệu nhận thức và các điều kiện quyết định; không chỉ thay ngưỡng để kết luận nguyên nhân.",
+                    List.of("G02","G03"),List.of("TTC dọc không chứng minh va chạm hai chiều; dấu hiệu không xác nhận lỗi tham số.")));
+        if(t.decision()!=null&&(type.equals("INEFFECTIVE_BRAKING")||type.equals("FALSE_BRAKING")||type.equals("DECISION_COMMAND")))
+            out.add(parameter(r,t,"BRAKE_ACTIVATION_DELAY","brake_activation_delay","s",
+                    "Thời gian chờ trước khi phát lệnh phanh",
+                    "Thời gian chờ cấu hình trong lịch phát lệnh sau quyết định; không phải toàn bộ độ trễ phanh vật lý.",
+                    "Đã ghi nhận quyết định; cần kiểm tra lịch phát lệnh và trạng thái chờ hoặc hủy.",
+                    List.of("Nhật ký lệnh đầy đủ, trạng thái chờ hoặc hủy", "Dấu vết lệnh được áp dụng và thời điểm xe thực sự giảm tốc cùng đồng hồ đã xác minh"),
+                    "Đối chiếu mốc quyết định và lệnh core, sau đó kiểm tra chuỗi áp dụng và đáp ứng vật lý.",
+                    List.of("P02"),List.of("Giá trị cấu hình và phần lịch 0,10 giây trong mô hình không phải độ trễ vật lý đo được.")));
+        if(type.equals("INEFFECTIVE_BRAKING")) {
+            out.add(parameter(r,t,"MAX_DECELERATION","max_deceleration","m/s²",
+                    "Mức giảm tốc tối đa được cấu hình",
+                    "Một giới hạn đầu vào của mô hình, cùng giới hạn xe, adapter và ma sát mặt đường.",
+                    "Có lệnh core và tiếp xúc được ghi nhận; cần kiểm tra khả năng giảm tốc và các giới hạn liên quan.",
+                    List.of("Đáp ứng giảm tốc và lệnh được áp dụng có nguồn đã xác minh", "Hiệu chuẩn xe, adapter, mặt đường và sai số trong điều kiện run"),
+                    "So sánh từng giới hạn mô hình và đối chiếu đáp ứng thực tế sau khi xác minh điều kiện đo.",
+                    List.of("P01","P02"),List.of("Giới hạn nhỏ nhất trong mô hình có thể không phải cấu hình AEB; tăng cấu hình không bảo đảm xe phanh mạnh hơn.")));
+            out.add(parameter(r,t,"BRAKE_BUILDUP_RATE","brake_buildup_rate","m/s³",
+                    "Tốc độ tăng mức giảm tốc khi bắt đầu phanh",
+                    "Điều khiển tốc độ tăng giảm tốc trong mô hình; không phải mức tăng lực phanh đã đo.",
+                    "Mô hình có giai đoạn tăng giảm tốc; cần đối chiếu với đáp ứng thực khi có dữ liệu phù hợp.",
+                    List.of("Lệnh được áp dụng, đáp ứng giảm tốc theo thời gian và đồng hồ đã đối chiếu", "Hiệu chuẩn và giới hạn sai số của profile"),
+                    "Kiểm tra quãng đường tăng giảm tốc trong mô hình và so với dấu vết đáp ứng thực cùng điều kiện.",
+                    List.of("P02"),List.of("Quãng ramp lớn hoặc jerk canonical cao không tự xác nhận tham số này là nguyên nhân.")));
+        }
+        return List.copyOf(out);
+    }
+
+    private static Map<String,Object> parameter(Run r,AebTimelineBuilder.Timeline t,String code,String field,String unit,
+            String name,String role,String why,List<String> missingEvidence,String investigation,List<String> formulas,List<String> limitations) {
+        List<Object> support=new ArrayList<>();
+        if(t.detection()!=null)support.add(t.json().get("detection"));
+        if(t.decision()!=null)support.add(t.json().get("decision"));
+        if(t.command()!=null)support.add(t.json().get("command_onset"));
+        Value recorded=r.read("result","/outcome/params/"+field,unit,null);
+        if(recorded.value()!=null&&!finiteNonnegative(recorded.value()))
+            recorded=value(null,Status.INVALID,unit,null,recorded.sourceRefs(),"PARAMETER_NUMBER_INVALID");
+        return obj("parameter_code",code,"baseline_value",recorded.json(),
+                "value_scope","RECORDED_RUN_CONFIGURATION_NOT_INDEPENDENT_BASELINE_BINDING",
+                "display_name_vi",name,"role_vi",role,"why_investigate_vi",why,
+                "supporting_evidence",support,"missing_evidence_vi",missingEvidence,"investigation_vi",investigation,
+                "formula_refs",formulas,"certainty","HYPOTHESIS_NOT_CONFIRMED","limitations_vi",limitations);
     }
 }

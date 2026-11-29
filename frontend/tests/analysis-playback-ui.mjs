@@ -48,6 +48,9 @@ const original = structuredClone(detail);
 let playback = { ...original, frames, duration_s: 0.5, related_runs: [] };
 let inspectionRun = structuredClone(run);
 let apiMode="normal";
+const reportId="11111111-1111-4111-8111-111111111111",executionId="22222222-2222-4222-8222-222222222222";
+let mappingMode="verified", mappingRequests=0;
+const mapping={event:"aeb_decision",report_pointer:"/report/aeb_timeline/event_evidence/aeb_decision",frame_index:1,time_s:1.2,status:"VERIFIED_EXACT_CORE_SAMPLE",clock_id:"core",scope:"OUTCOME_CORE_ONLY_NOT_RECORDER_OR_PHYSICAL_ONSET"};
 const errors = [], writes = [], screenshots = [], requests = [], performanceResults=[];
 const browser = await chromium.launch({ headless: true, executablePath: process.env.BROWSER_EXECUTABLE || "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe" });
 try {
@@ -64,6 +67,13 @@ try {
       versions: [{ id: 7, label: "v7", status: "BASELINE" }], families: [{ id: 42, name: "Metric fixture", code: "CP" }], parameters: [], reviewer_projects: [] });
     if (p === "/vehicsim/regression") return reply({ items: [], kpis: { total: 0, passed: 0, failed: 0, running: 0 } });
     if (p === "/vehicsim/analysis/v3/explorer/scenarios/42/runs") return reply({project_id:actor.id,items:[],total:0,limit:1,offset:0});
+    if (p === `/vehicsim/analysis/v3/reports/${reportId}/playback-link`) {
+      mappingRequests++;
+      return reply({schema_version:"vehicsim.fa-playback-link/v1",project_id:actor.id,report_id:reportId,execution_id:executionId,
+        run_id:101,scenario_id:42,variant_id:201,seed:13,aeb_mode:"ON",report_attempt:1,playback_attempt:mappingMode==="attempt-mismatch"?2:1,
+        identity_status:mappingMode==="unverified"?"UNVERIFIED":"VERIFIED_CURRENT_PRODUCER",projection_status:mappingMode==="projection-mismatch"?"MISMATCH":"VERIFIED_FRAMES_AND_EVENTS",
+        event_frame_mapping:[mapping],reason_details:[]});
+    }
     if (p === "/vehicsim/analysis/v3/sources") return reply({items:[],limit:20,offset:0}); // FE-R4: empty FA storage is independent of legacy runs.
     if (/^\/vehicsim\/analysis\/v3\/database\/(runs|collections)$/.test(p)) return reply({schema_version:"vehicsim.fa-db-input/v1",selection_kind:p.endsWith("collections")?"COLLECTION":"RUN",project_id:Number(route.request().headers()["x-vehicsim-project"]),items:[],limit:20,offset:0}); // Independent database source fixture.
     if (p === "/vehicsim/notifications") return reply({ items: [], unread_count: 0 });
@@ -124,7 +134,8 @@ try {
       assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),"Playback page overflow "+width);
       await slider.focus();await slider.press("End");await page.waitForURL(u=>u.searchParams.get("t")==="0.5");
       assert(await slider.evaluate(el=>el.matches(":focus-visible")));
-      await page.getByRole("button",{name:"Về khung đầu",exact:true}).click();await page.waitForURL(u=>u.searchParams.get("t")==="0");
+      await page.getByRole("button",{name:"Về đầu",exact:true}).click();await page.waitForURL(u=>u.searchParams.get("t")==="0");
+      await page.getByText("Biểu đồ số liệu kỹ thuật",{exact:true}).click();
       const chart=page.getByRole("img",{name:"Gia tốc ego (m/s²) theo thời gian (s)",exact:true});
       assert.equal(Number(await chart.locator("[data-chart-cursor]").getAttribute("x1")),62);
       assert.equal(new URL(page.url()).searchParams.get("returnTo"),returnTo);
@@ -149,7 +160,7 @@ try {
           {t:0.25,kind:"brake_onset",label:"brake command"},{t:0.5,kind:"collision",label:"Collision"}]};
       await goto(0.25);
       const facts=page.getByRole("region",{name:"Số đo khung playback",exact:true});
-      const log=page.getByRole("region",{name:"Nhật ký sự kiện",exact:true});
+      const log=page.getByRole("region",{name:"Diễn biến đã ghi",exact:true});
       const text=await page.locator("body").innerText();
       if(mode==="OFF") {
         assert.match(text,/AEB TẮT/);
@@ -171,9 +182,9 @@ try {
       }
       await shot("aeb-mode-"+(mode??"unknown").toLowerCase());
       assert.equal(await log.locator('[data-event-id]').count(),3,"Keep original events visible");
-      await log.getByRole("button",{name:/Va chạm|Collision/i}).click();
-      await page.waitForURL(u=>u.searchParams.get("t")==="0.5");
-      assert.match(await facts.innerText(),/VA CHẠM/,"Collision remains visible in every mode");
+      assert.equal(await log.getByRole("button").count(),0,"Unverified events must not be clickable");
+      assert.equal(await time(),0.25,"Unverified collision must not move playback");
+      assert.doesNotMatch(await facts.innerText(),/VA CHẠM/,"Unverified collision clock must not label a frame");
     }
     playback={...structuredClone(original),aeb_mode:"OFF",evaluation_valid:false,frames,duration_s:0.5,related_runs:[],events:[{t:0.5,kind:"collision",label:"Collision"}]};
     await goto(0.25);
@@ -185,7 +196,7 @@ try {
     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),"Recorded scene overflow 375");
     const assertSceneLabels=async()=>{
       const scene=page.getByRole("region",{name:"Cảnh playback đã ghi",exact:true});
-      const vehicle=await scene.getByText(/^Xe Fixture car ·/).boundingBox();
+      const vehicle=await scene.getByText(/^Xe đang đánh giá ·/).boundingBox();
       const perception=await scene.getByText(/^Nhận thức · tin cậy/).boundingBox();
       assert(vehicle && perception && (vehicle.y+vehicle.height<=perception.y || perception.y+perception.height<=vehicle.y || vehicle.x+vehicle.width<=perception.x || perception.x+perception.width<=vehicle.x),"Vehicle and perception labels must not overlap");
     };
@@ -197,18 +208,35 @@ try {
     await page.waitForFunction(()=>{const t=Number(document.querySelector('[aria-label="Thời gian playback"]').value);return t>=1&&t<2;});
     await pause().click();const held=await time();
     await page.waitForTimeout(150);assert.equal(await time(),held,"Pause must freeze selected time");
-    await page.getByRole("button",{name:"Về khung đầu",exact:true}).click();assert.equal(await time(),1);
+    await page.getByRole("button",{name:"Về đầu",exact:true}).click();assert.equal(await time(),1);
     await seek(2.5);
     assert.match(await controls.innerText(),/cách 1\.300 s/);
     assert.match(await page.getByRole("region",{name:"Số đo khung playback",exact:true}).innerText(),/Khung 1.20 s · Thời gian đang xem 2.50 s/);
     await shot("irregular-gap");
-    await page.getByRole("button",{name:"Về khung đầu",exact:true}).click();
-    const log=page.getByRole("region",{name:"Nhật ký sự kiện",exact:true});
-    await log.getByRole("button",{name:/Quyết định AEB · 1\.200 s/}).click();
-    await controls.getByRole("button",{name:"Sự kiện sau ›",exact:true}).click();
-    await page.waitForURL(u=>u.searchParams.get("t")==="1.201");
-    assert.match(await log.locator('[aria-current="step"]').getAttribute("title"),/Thời điểm sự kiện đã ghi: 1.201 s/);
+    await page.getByRole("button",{name:"Về đầu",exact:true}).click();
+    const log=page.getByRole("region",{name:"Diễn biến đã ghi",exact:true});
+    assert.equal(await log.getByRole("button").count(),0,"No event jump without a verified report link");
+    assert.match(await log.innerText(),/chưa xác minh khung tương ứng/);
+    await controls.getByRole("button",{name:"Khung sau ›",exact:true}).click();
+    await page.waitForURL(u=>u.searchParams.get("t")==="1.2");
+    await controls.getByRole("button",{name:"‹ Khung trước",exact:true}).click();
+    await page.waitForURL(u=>u.searchParams.get("t")==="1");
     assert.equal(await page.getByText("VA CHẠM",{exact:true}).count(),0);
+    // An exact core sample must belong to the current report and attempt.
+    await page.goto(playbackUrl.replace("t=0.25","t=1")+`&fa_report=${reportId}&fa_execution=${executionId}`);
+    await controls.waitFor();
+    const mapped=log.getByRole("button",{name:/Hệ thống quyết định phanh · Xem khung đã đối chiếu/});
+    await mapped.waitFor();
+    assert.match(await page.locator("body").innerText(),/lần thử 1/);
+    const countBefore=mappingRequests; await mapped.click();
+    await page.waitForURL(u=>u.searchParams.get("t")==="1.2");
+    assert(mappingRequests>countBefore,"Event jump rechecks the current source");
+    assert.equal(await page.getByRole("link",{name:"Về báo cáo phân tích V3"}).getAttribute("href"),`/analysis/failures?fa_execution=${executionId}&fa_report=${reportId}`);
+    await seek(1); mappingMode="attempt-mismatch";
+    await mapped.click();
+    await page.getByRole("alert").filter({hasText:"chưa thể xác minh khung"}).waitFor();
+    assert.equal(await time(),1,"Changed attempt must not move playback");
+    mappingMode="normal";
     // Stable playback clock: speed, seek during play, rapid toggle and natural end.
     await seek(1);
     await play().click();await page.waitForFunction(()=>Number(document.querySelector('[aria-label="Thời gian playback"]').value)>1.1);
@@ -240,6 +268,7 @@ try {
     await goto(1);
     assert.match(await page.locator("[data-playback-quality]").innerText(),/1 khung trùng, 1 mốc lùi/);
     const facts=page.getByRole("region",{name:"Số đo khung playback",exact:true});
+    await facts.getByText("Thông số kỹ thuật tại khung",{exact:true}).click();
     assert.match(await facts.getByText("Khoảng cách tới vạch băng qua",{exact:true}).locator("..").innerText(),/—/);
     await shot("duplicate-timestamps");
     playback={...fixture([0,1,2]),frames:[{...frames[0],t:0},{...frames[0],t:1,ego_x:null},{...frames[0],t:2}]};
@@ -271,6 +300,7 @@ try {
     // Large recorded trace, real DOM and animation; no points removed.
     const count=20000,times=Array.from({length:count},(_,i)=>i*.013);
     playback=fixture(times);const started=Date.now();await goto(200,1);
+    await page.getByText("Biểu đồ số liệu kỹ thuật",{exact:true}).click();
     const chart=page.getByRole("img",{name:"Gia tốc ego (m/s²) theo thời gian (s)",exact:true});
     await chart.waitFor();
     await chart.locator("path[data-recorded-dots]").waitFor({state:"attached"});

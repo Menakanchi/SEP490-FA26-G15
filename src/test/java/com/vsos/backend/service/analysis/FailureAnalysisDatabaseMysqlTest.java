@@ -269,7 +269,16 @@ class FailureAnalysisDatabaseMysqlTest {
         for(String familyQuery:List.of("Real CARLA","CP-fixture","26"))
             assertThat(((Number)explorer.variants(4,26,familyQuery,true,20,0,"id_desc").get("total")).intValue()).isEqualTo(1);
         assertThat(((Number)explorer.variants(4,26,"1040",true,20,0,"id_desc").get("total")).intValue()).isEqualTo(1);
+        assertThat(((Number)explorer.variants(4,26,"fixture-013",true,20,0,"id_desc").get("total")).intValue()).isEqualTo(1);
         assertThat(((Number)explorer.variants(4,26,"other family",true,20,0,"id_desc").get("total")).intValue()).isZero();
+        // Family and run search use the same displayed family-code/version label (including partial text),
+        // while a bare numeric version remains an exact match and is still scoped to the project.
+        for (String query : List.of("12", "CP-fixture-012", "fixture-012")) {
+            assertThat(((Number)explorer.scenarios(4,query,20,0,"id_desc").get("total")).intValue()).isEqualTo(1);
+            assertThat(((Number)explorer.scenarios(2,query,20,0,"id_desc").get("total")).intValue()).isZero();
+            assertThat(((Number)explorer.runs(4,26,query,null,null,null,null,null,null,null,20,0,"id_desc").get("total")).intValue()).isEqualTo(2);
+        }
+        assertThat(((Number)explorer.runs(4,26,"CP-fixture-099",null,null,null,null,null,null,null,20,0,"id_desc").get("total")).intValue()).isZero();
         var runs=explorer.runs(4,26,null,null,null,null,null,null,null,null,20,0,"id_asc");
         assertThat(((Number)runs.get("total")).intValue()).isEqualTo(2);
         var items=(List<Map<String,Object>>)runs.get("items");
@@ -281,6 +290,14 @@ class FailureAnalysisDatabaseMysqlTest {
         assertThat(items.getLast()).containsEntry("aeb_mode","OFF").containsEntry("classification","NOT_APPLICABLE");
         assertThat(((Number)explorer.runs(4,26,null,1033L,null,"ON","SUSPECTED","INEFFECTIVE_BRAKING",null,"COLLISION",20,0,"id_desc").get("total")).intValue()).isEqualTo(1);
         assertThat(((Number)explorer.runs(4,26,null,null,null,null,null,null,"INEFFECTIVE_BRAKING_MECHANISM_INVESTIGATION",null,20,0,"id_desc").get("total")).intValue()).isEqualTo(1);
+        var hypotheses=(List<Map<String,Object>>)items.getFirst().get("root_cause_hypotheses");
+        var hypothesis=hypotheses.stream().filter(h->"INEFFECTIVE_BRAKING_MECHANISM_INVESTIGATION".equals(h.get("type"))).findFirst().orElseThrow();
+        String hypothesisStatus=hypothesis.get("status").toString();
+        assertThat(hypothesisStatus).isIn("SUSPECTED","INCONCLUSIVE");
+        assertThat(((Number)explorer.runs(4,26,null,null,null,null,null,null,hypothesis.get("type").toString(),null,20,0,"id_desc",null,null,null,null,null,hypothesisStatus).get("total")).intValue()).isEqualTo(1);
+        String otherStatus=hypothesisStatus.equals("SUSPECTED")?"INCONCLUSIVE":"SUSPECTED";
+        assertThat(((Number)explorer.runs(4,26,null,null,null,null,null,null,hypothesis.get("type").toString(),null,20,0,"id_desc",null,null,null,null,null,otherStatus).get("total")).intValue()).isZero();
+        assertThatThrownBy(()->explorer.runs(4,26,null,null,null,null,null,null,null,null,20,0,"id_desc",null,null,null,null,null,"CONFIRMED")).hasMessage("FA_REQUEST_ARGUMENT_INVALID");
         jdbc.update("UPDATE simulation_runs SET run_config_json=JSON_OBJECT('weather','RAIN','ego_speed_kmh',50,'initial_distance_m',25) WHERE id=2499");
         assertThat(((Number)explorer.runs(4,26,null,null,null,null,null,null,null,null,20,0,"id_desc","RAIN",40.0,60.0,20.0,30.0).get("total")).intValue()).isEqualTo(1);
         assertThat(((Number)explorer.runs(4,26,null,null,null,null,null,null,null,null,20,0,"id_desc","CLEAR",null,null,null,null).get("total")).intValue()).isZero();

@@ -42,6 +42,61 @@ class Batch03ContextTest {
         artifacts.put(name,new Artifact(a.id(),template.runKey(),replacement.uri(),replacement.sha256(),replacement.mediaType(),replacement.integrity(),replacement.data(),List.of()));}
     static Run changeRun(Run run,String pointer,Object value){var raw=M1CFixture.mutable(run.artifact("result").data());M1CFixture.set(raw,pointer,value);
         var artifacts=new LinkedHashMap<>(run.artifacts());replace(artifacts,"result",raw);return new Run(run.runKey(),run.caseKey(),run.directory(),artifacts,List.of());}
+    @Test void parameterInvestigationUsesRecordedBaselineWithoutAssertingItsCause() {
+        Run r=run("INEFFECTIVE_BRAKING");var report=new DiagnosticReport().analyze(r);
+        var dossier=at(report,"/report/root_cause_hypotheses/0");
+        var params=(List<?>)at(dossier,"/parameter_investigations");
+        assertThat(params.stream().map(p->at(p,"/parameter_code")).toList()).containsExactly(
+                "TTC_THRESHOLD","BRAKE_ACTIVATION_DELAY","MAX_DECELERATION","BRAKE_BUILDUP_RATE");
+        for(Object p:params) {
+            String code=at(p,"/parameter_code").toString();String key=BaselineBindingResolver.PARAMETERS.get(code);
+            assertThat(at(p,"/baseline_value/value")).isEqualTo(r.get("result","/outcome/params/"+key));
+            assertThat(at(p,"/certainty")).isEqualTo("HYPOTHESIS_NOT_CONFIRMED");
+            assertThat((List<?>)at(p,"/missing_evidence_vi")).isNotEmpty();
+            assertThat((List<?>)at(p,"/supporting_evidence")).isNotEmpty();
+        }
+        assertThat(at(report,"/report/confirmed_root_cause/value")).isNull();
+        assertThat(at(params.get(2),"/limitations_vi/0").toString()).contains("không bảo đảm");
+    }
+    @Test void recordedDecisionWithoutCommandGetsInvestigationWithoutNewFailureCandidate() {
+        Run r=run("INEFFECTIVE_BRAKING");
+        r=changeRun(r,"/outcome/metrics/brake_onset_t",null);
+        r=changeRun(r,"/evaluation/aeb_result/brake_onset_t",null);
+        var report=new DiagnosticReport().analyze(r);
+        assertThat(at(report,"/report/functional_candidates")).isEqualTo(List.of());
+        assertThat(at(report,"/report/functional_assessment/value")).isEqualTo("INCONCLUSIVE");
+        assertThat(at(report,"/report/root_cause_hypotheses")).isEqualTo(List.of());
+        var t=new AebTimelineBuilder().build(r,new EvidenceValidator().validate(r));
+        var investigation=new HypothesisInvestigator().unresolvedCommandInvestigation(r,t);
+        assertThat(at(investigation,"/id")).isEqualTo("decision-command-unresolved");
+        assertThat(at(investigation,"/status")).isEqualTo("INCONCLUSIVE");
+        assertThat(at(investigation,"/parameter_investigations/0/parameter_code")).isEqualTo("BRAKE_ACTIVATION_DELAY");
+        assertThat(at(report,"/report/human_explanation/reasoning/0/type")).isEqualTo("DECISION_COMMAND_INVESTIGATION");
+        assertThat(at(report,"/report/human_explanation/reasoning/0/parameter_investigation_refs/0")).isEqualTo("/report/unresolved_command_investigation/parameter_investigations");
+        assertThat(at(report,"/report/confirmed_root_cause/value")).isNull();
+        Run off=changeRun(r,"/outcome/case/aeb_mode","OFF");
+        var shadow=new AebTimelineBuilder().build(off,new EvidenceValidator().validate(off));
+        assertThat(new HypothesisInvestigator().unresolvedCommandInvestigation(off,shadow)).isNull();
+    }
+    @Test void missingBaselineValueIsNotSubstitutedByAnAssumedParameter() {
+        Run r=changeRun(run("INEFFECTIVE_BRAKING"),"/outcome/params/max_deceleration",null);
+        var report=new DiagnosticReport().analyze(r);
+        var params=(List<?>)at(report,"/report/root_cause_hypotheses/0/parameter_investigations");
+        Object maximum=params.stream().filter(p->"MAX_DECELERATION".equals(at(p,"/parameter_code"))).findFirst().orElseThrow();
+        assertThat(at(maximum,"/baseline_value/status")).isEqualTo("UNKNOWN");
+        assertThat(at(maximum,"/baseline_value/value")).isNull();
+        assertThat(at(maximum,"/certainty")).isEqualTo("HYPOTHESIS_NOT_CONFIRMED");
+    }
+    @Test void invalidRecordedParameterIsNotPromotedIntoObservedValue() {
+        for(Object invalid:List.of(-1.0,"not-a-number")) {
+            Run r=changeRun(run("INEFFECTIVE_BRAKING"),"/outcome/params/max_deceleration",invalid);
+            var report=new DiagnosticReport().analyze(r);
+            var params=(List<?>)at(report,"/report/root_cause_hypotheses/0/parameter_investigations");
+            Object maximum=params.stream().filter(p->"MAX_DECELERATION".equals(at(p,"/parameter_code"))).findFirst().orElseThrow();
+            assertThat(at(maximum,"/baseline_value/status")).isEqualTo("INVALID");
+            assertThat(at(maximum,"/baseline_value/value")).isNull();
+        }
+    }
     static Map<String,Object> scope(Run r,String clock) {
         Map<String,Object> hashes=new LinkedHashMap<>();for(String name:List.of("result","bundle","frames","ground_truth","collisions"))hashes.put(name,r.artifact(name).sha256());
         return obj("run_key",r.runKey(),"result_sha256",r.artifact("result").sha256(),"artifact_hashes",hashes,

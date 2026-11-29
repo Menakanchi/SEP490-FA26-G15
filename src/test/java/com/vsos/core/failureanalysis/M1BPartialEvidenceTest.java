@@ -18,6 +18,49 @@ class M1BPartialEvidenceTest {
         Files.writeString(folder.getParent().resolve("result.json"),MiniJson.write(raw));Files.writeString(folder.resolve("collisions.json"),"[]");
         try(var adapter=new RawArtifactAdapter(dir)){return adapter.read("runs/UNIT/rep1_a1");}
     }
+    @Test void plainExplanationKeepsObservedModelAndSuspectedCauseSeparate() throws Exception {
+        var r=run("vehicsim-kinematic-1.4");var ref=r.ref("result","/outcome/frames/0");
+        var gap=value(15.0,Status.OBSERVED,"m","core",List.of(ref)).json();
+        var stop=value(18.0,Status.CONDITIONAL,"m","core",List.of(ref),"MODEL_ASSUMPTIONS_REQUIRED").json();
+        var margin=value(-3.0,Status.CONDITIONAL,"m","core",List.of(ref),"MODEL_ASSUMPTIONS_REQUIRED").json();
+        var candidate=obj("id","ineffective-braking","type","INEFFECTIVE_BRAKING","status","SUSPECTED","evidence",gap,"missing_evidence",List.of("MISSING_APPLIED"));
+        var report=obj("observed_behavior",obj("value","AEB_COMMAND_ENGAGED"),"physical_outcome",obj("value","COLLISION"),
+                "functional_assessment",obj("value","INCONCLUSIVE"),"failure_candidates",List.of(candidate),
+                "root_cause_hypotheses",List.of(obj("id","response","related_failure_candidate_ids",List.of("ineffective-braking"),"counterevidence",List.of("x"),"parameter_investigations",List.of())),
+                "feasibility_results",List.of(obj("reference_basis","HYPOTHETICAL_GT_SHADOW_DECISION_NOT_OBSERVABILITY","available_distance",gap,"stopping_distance",stop,"unbuffered_stopping_margin",margin)),
+                "aeb_timeline",obj("event_evidence",obj("aeb_decision",value(2.0,Status.OBSERVED,"s","core",List.of(ref)).json(),
+                        "command",value(2.2,Status.OBSERVED,"s","core",List.of(ref)).json())),
+                "inconclusive_reasons",List.of("FUTURE_REASON_NOT_MAPPED"));
+        var explanation=new HumanReadableExplanation().build(r,report);
+        assertThat(at(explanation,"/conclusion_vi").toString()).contains("Nghi ngờ", "Chưa xác nhận nguyên nhân");
+        assertThat(at(explanation,"/sections/3/text_vi").toString()).contains("15 m", "18 m", "không chứng minh", "phanh muộn", "mốc quyết định giả định từ dữ liệu ground truth");
+        assertThat(at(explanation,"/reasoning/0/counterevidence_refs")).isEqualTo(List.of("/report/root_cause_hypotheses/0/counterevidence"));
+        assertThat(at(explanation,"/reasoning/0/parameter_investigation_refs")).isEqualTo(List.of("/report/root_cause_hypotheses/0/parameter_investigations"));
+        assertThat(at(explanation,"/missing_information/0/what_is_missing_vi").toString()).contains("FUTURE_REASON_NOT_MAPPED");
+        assertThat(MiniJson.write(explanation)).doesNotContain("NaN","Infinity");
+    }
+    @Test void plainExplanationOffAndInvalidValuesNeverInventActualBrakeOrNumbers() throws Exception {
+        var r=run("vehicsim-kinematic-1.4");
+        var report=obj("observed_behavior",obj("value","OFF_HYPOTHETICAL_ONLY"),"physical_outcome",obj("value","COLLISION"),
+                "functional_assessment",obj("status","NOT_APPLICABLE"),"failure_candidates",List.of(),
+                "aeb_timeline",obj("event_evidence",obj("shadow_decision",obj("value",2.35,"status","OBSERVED"))),
+                "data_foundation",obj("objectives",obj("stopping_distance_m",obj("final_speed",obj("value",Double.NaN,"status","OBSERVED")))),
+                "feasibility_results",List.of(obj("available_distance",obj("value",Double.POSITIVE_INFINITY,"status","OBSERVED"))));
+        var explanation=new HumanReadableExplanation().build(r,report);
+        assertThat(at(explanation,"/conclusion_vi").toString()).contains("AEB đang tắt");
+        assertThat(at(explanation,"/sections/2/text_vi").toString()).contains("quyết định giả lập", "không phải lệnh phanh thực");
+        assertThat(at(explanation,"/sections/3/text_vi").toString()).contains("Chưa đủ dữ liệu");
+        assertThat(MiniJson.write(explanation)).doesNotContain("NaN","Infinity","null");
+        assertThat(at(explanation,"/reasoning")).isEqualTo(List.of());
+    }
+    @Test void explanationRetainsRecordedCommandWhenDecisionIsMissing() throws Exception {
+        var r=run("vehicsim-kinematic-1.4");
+        var command=value(2.2,Status.OBSERVED,"s","core",List.of(r.ref("result","/outcome/metrics/brake_onset_t"))).json();
+        var report=obj("observed_behavior",obj("value","AEB_COMMAND_ENGAGED"),"failure_candidates",List.of(),
+                "aeb_timeline",obj("event_evidence",obj("command",command)));
+        var explanation=new HumanReadableExplanation().build(r,report);
+        assertThat(at(explanation,"/sections/2/text_vi").toString()).contains("Chưa ghi nhận quyết định", "Lệnh tại core được ghi ở 2,2 s", "chưa chứng minh");
+    }
     @Test void missingGeometryAndPhysicalSignalsStayUnknownWithoutThrowing() throws Exception {
         var report=new DiagnosticReport().analyze(run("carla-0.9.16-xosc15"));
         assertThat(at(report,"/report/geometry_results/0/conflict/status")).isEqualTo("UNKNOWN");

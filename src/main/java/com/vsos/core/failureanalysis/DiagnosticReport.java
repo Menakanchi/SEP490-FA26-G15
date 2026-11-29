@@ -102,6 +102,9 @@ public final class DiagnosticReport {
         envelope.put("handoff_reference",missing("MOBO_HANDOFF_OUT_OF_SCOPE_M1B",null));
         report.put("data_foundation",new DataFoundation().inspect(run,report,verified));
         report.put("physics_comparison",new PhysicsComparison().build(run,report));
+        Map<String,Object> unresolvedCommand=investigator.unresolvedCommandInvestigation(run,timeline);
+        if(unresolvedCommand!=null)report.put("unresolved_command_investigation",unresolvedCommand);
+        report.put("human_explanation",new HumanReadableExplanation().build(run,report));
         envelope.put("content_digest",EvidenceReport.contentDigest(envelope));
         @SuppressWarnings("unchecked") Map<String,Object> frozen=(Map<String,Object>)freeze(envelope);return frozen;
     }

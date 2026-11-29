@@ -9,8 +9,14 @@ const output=await prepareAnalysisArtifacts(path.join(repoRoot,"data/analysis-fe
 const base=process.env.ANALYSIS_UI_URL||"http://127.0.0.1:3143";
 const fixtures=await Promise.all(["collection","standalone","partial","blocked"].map(async name=>{const f=JSON.parse(await fs.readFile(new URL(`./fixtures/fa-v3/${name}.json`,import.meta.url),"utf8"));f.reports=Object.fromEntries(Object.entries(f.reportBytesBase64).map(([id,value])=>[id,JSON.parse(Buffer.from(value,"base64"))]));return [name,f]}));
 const cases=Object.fromEntries(fixtures),c=cases.collection,legacy=resultFixture();
+// Optional rendering of freshly generated offline backend reports. The HTTP/storage
+// envelope below is still a fixture and does not establish live DB provenance.
+if(process.env.FA_PHASE05_REPORTS) for(const member of c.execution.members) {
+ const bytes=await fs.readFile(path.join(process.env.FA_PHASE05_REPORTS,"report-1033",`${member.run_key}.json`));
+ c.reportBytesBase64[member.report_id]=bytes.toString("base64");c.reports[member.report_id]=JSON.parse(bytes);
+}
 const actor={id:7,email:"fe-r4@example.invalid",full_name:"FE-R4 browser fixture",role:"ENGINEER"};
-const checks=[],screenshots=[],errors=[],requests=[];let nextStatus=null,hold=null,uploadCase=cases.standalone,explorerSummary=null,explorerSimulator="CARLA";
+const checks=[],screenshots=[],errors=[],requests=[];let nextStatus=null,hold=null,uploadCase=cases.standalone,explorerSummary=null,explorerSimulator="CARLA",linkMode="verified";
 const browser=await chromium.launch({headless:true,executablePath:process.env.BROWSER_EXECUTABLE||"C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe"});
 let release, page;
 try {
@@ -30,7 +36,7 @@ try {
   if(p===`/vehicsim/analysis/runs/${legacy.run.run_id}`)return reply({run:legacy.run,detail:legacy.detail});
   if(/^\/vehicsim\/runs\/(2499|2500)\/playback$/.test(p)) {
    const runId=Number(p.split("/")[3]);
-   return reply({...legacy.detail,run_id:runId,frames:legacy.frames,duration_s:0.5,related_runs:[]});
+   return reply({...legacy.detail,run_id:runId,aeb_mode:runId===2499?"ON":"OFF",frames:legacy.frames,duration_s:0.5,related_runs:[]});
   }
   if(p==="/vehicsim/analysis/v3/explorer/scenarios") {
    const rows=project===1?[{scenario_id:42,code:"CP",name:"Họ kiểm thử",category:"CP_CROSSING",variant_count:2,analyzed_count:1,confirmed_count:0,suspected_count:1,no_failure_count:null,unknown_count:0}]:[];
@@ -43,8 +49,8 @@ try {
    const rows=project===1?[{project_id:project,scenario_id:42,scenario_version_id:1033,version_no:3,run_id:2499,random_seed:49033,repetition:1,attempt:1,simulator_type:"CARLA",simulator_version:"carla-test",aeb_mode:"ON",status:"COMPLETED",report_id:member.report_id,execution_id:c.execution.id,analysis_status:"ANALYZED",classification:"SUSPECTED",physical_outcome:"COLLISION",failure_candidates:[{type:"INEFFECTIVE_BRAKING",status:"SUSPECTED"}],root_cause_hypotheses:[{type:"INEFFECTIVE_BRAKING_MECHANISM_INVESTIGATION",status:"SUSPECTED"}],objectives}]:[];
    if(rows.length && explorerSimulator==="CARLA") rows.push({...rows[0],run_id:2500,aeb_mode:"OFF",report_id:null,execution_id:null,analysis_status:"NOT_ANALYZED",classification:"NOT_APPLICABLE",failure_candidates:[],root_cause_hypotheses:[]});
    if(explorerSimulator!=="CARLA") for(const row of rows) {row.simulator_type=explorerSimulator;row.report_id=null;row.execution_id=null;row.analysis_status="NOT_ANALYZED";row.classification="NOT_ANALYZED";}
-   const q=url.searchParams.get("q")||"",mode=url.searchParams.get("aeb_mode"),state=url.searchParams.get("classification"),type=url.searchParams.get("failure_type"),cause=url.searchParams.get("root_cause");
-   const items=rows.filter(row=>(!q||["2499","1033","42","CP","Họ kiểm thử"].some(v=>v.toLocaleLowerCase("vi").includes(q.toLocaleLowerCase("vi"))))&&(!mode||mode===row.aeb_mode)&&(!state||state===row.classification)&&(!type||row.failure_candidates.some(x=>x.type===type))&&(!cause||row.root_cause_hypotheses.some(x=>x.type===cause)));
+   const q=url.searchParams.get("q")||"",mode=url.searchParams.get("aeb_mode"),state=url.searchParams.get("classification"),type=url.searchParams.get("failure_type"),cause=url.searchParams.get("root_cause"),hypStatus=url.searchParams.get("hypothesis_status");
+   const items=rows.filter(row=>(!q||["2499","1033","42","CP","Họ kiểm thử"].some(v=>v.toLocaleLowerCase("vi").includes(q.toLocaleLowerCase("vi"))))&&(!mode||mode===row.aeb_mode)&&(!state||state===row.classification)&&(!type||row.failure_candidates.some(x=>x.type===type))&&(!(cause||hypStatus)||row.root_cause_hypotheses.some(x=>(!cause||x.type===cause)&&(!hypStatus||x.status===hypStatus))));
    return reply({project_id:project,items,total:items.length,limit:20,offset:Number(url.searchParams.get("offset")||0)});
   }
   if(p==="/vehicsim/analysis/v3/explorer/scenarios/42/variants") {const q=url.searchParams.get("q")||"",found=project===1&&["","CP","42","1034","4"].includes(q);return reply({project_id:project,items:found?[{scenario_id:42,scenario_version_id:1034,version_no:4,run_count:0}]:[],total:found?1:0,limit:20,offset:0});}
@@ -70,6 +76,8 @@ try {
   if(tail===`/executions/${f.execution.id}/reports`)return reply(f.reportsPage);
   if(tail===`/handoffs/${f.handoff.id}`)return reply(f.handoff);
   if(tail===`/handoffs/${f.handoff.id}/download`)return f.handoffBase64?route.fulfill({contentType:"application/json",body:Buffer.from(f.handoffBase64,"base64")}):reply({error:{code:"HANDOFF_NOT_GENERATED"}},409);
+  const playbackReport=Object.keys(f.reports).find(id=>tail===`/reports/${id}/playback-link`);
+  if(playbackReport) return reply({schema_version:"vehicsim.fa-playback-link/v1",project_id:project,report_id:playbackReport,execution_id:f.execution.id,run_id:2499,scenario_id:legacy.detail.scenario_id,variant_id:legacy.detail.variant_id,seed:legacy.detail.seed,aeb_mode:"ON",report_attempt:1,playback_attempt:linkMode==="wrong-attempt"?2:1,identity_status:linkMode==="unverified"?"UNVERIFIED":"VERIFIED_CURRENT_PRODUCER",projection_status:"VERIFIED_FRAMES_AND_EVENTS",event_frame_mapping:[{event:"detection",report_pointer:"/report/aeb_timeline/event_evidence/detection",frame_index:1,time_s:.25,status:"VERIFIED_EXACT_CORE_SAMPLE",clock_id:"core",scope:"OUTCOME_CORE_ONLY_NOT_RECORDER_OR_PHYSICAL_ONSET"}],reason_details:[]});
   const id=Object.keys(f.reports).find(id=>tail===`/reports/${id}`||tail===`/reports/${id}/download`);if(id)return route.fulfill({contentType:"application/json",body:Buffer.from(f.reportBytesBase64[id],"base64")});
   return reply({detail:"Unexpected fixture request"},404);
  });
@@ -109,7 +117,7 @@ try {
  await page.waitForURL(url=>url.searchParams.get("fa_q")==="2499");
  await page.getByRole("button",{name:"Họ kiểm thử · CP",exact:true}).click();
  await page.getByRole("button",{name:/Biến thể 3 · ID 1033/}).click();
- assert.match(await page.getByRole("region",{name:"Bảng biến thể và lượt chạy"}).innerText(),/Phanh không hiệu quả/);
+ assert.match(await page.getByRole("region",{name:"Bảng biến thể và lượt chạy"}).innerText(),/Phanh nhưng không đủ hiệu quả/);
  await shot("scenario-runs");
  assert.equal(await page.getByText("Biến thể chưa có lượt chạy",{exact:true}).isVisible(),false);
  assert.equal(requests.filter(r=>r.path.includes("/explorer/scenarios/42/variants")).length,0);
@@ -183,7 +191,20 @@ try {
  await openExecution(c);assert.equal(new URL(page.url()).searchParams.get("fa_execution"),c.execution.id);
  assert.equal(await page.getByRole("button",{name:/^Xem kết quả /}).count(),2);
  await page.getByRole("button",{name:"Xem kết quả 2499",exact:true}).click();await report().waitFor();
- assert.match(await report().innerText(),/Nghi ngờ|Cần kiểm tra/);assert.match(await report().innerText(),/Nguyên nhân/);
+ assert.match(await report().innerText(),/Nghi ngờ|Cần kiểm tra/);assert.match(await report().innerText(),/nguyên nhân/i);
+ await report().getByText("Công thức và bằng chứng kỹ thuật",{exact:true}).click();
+ assert.equal(await report().getByRole("link",{name:/REF-01/}).getAttribute("href"),"https://doi.org/10.3390/s19214671");
+ assert.match(await report().getByRole("link",{name:/REF-10/}).getAttribute("href"),/^https:\/\/publikationen\.bibliothek\.kit\.edu\//);
+ await shot("formula-detail");
+ await page.getByRole("link",{name:"Xem phát lại lượt 2499",exact:true}).click();
+ const mapped=page.getByRole("button",{name:/Hệ thống phát hiện mục tiêu · Xem khung đã đối chiếu/});await mapped.waitFor();
+ await mapped.click();await page.waitForURL(url=>Number(url.searchParams.get("t"))===.25);
+ assert(requests.filter(r=>r.path.endsWith("/playback-link")).length>=2,"verified jump rechecks the link");
+ await page.getByRole("link",{name:"Về báo cáo phân tích V3",exact:true}).click();await report().waitFor();
+ linkMode="wrong-attempt";await page.getByRole("link",{name:"Xem phát lại lượt 2499",exact:true}).click();
+ await page.getByText(/Chưa xác minh được báo cáo và dữ liệu phát lại cùng nguồn/).waitFor();assert.equal(await mapped.count(),0);
+ await page.getByRole("link",{name:"Về báo cáo phân tích V3",exact:true}).click();await report().waitFor();linkMode="verified";
+ checks.push("report/playback navigation and exact mapping recheck; mismatched attempt cannot jump (HTTP fixture only)");
  const deep=page.url();await page.reload();await report().waitFor();assert.equal(page.url(),deep);
  await page.getByRole("button",{name:"Xem kết quả 2511",exact:true}).click();await report().getByText(/Lượt chạy 2511/).waitFor();assert.match(await report().innerText(),/AEB tắt/);
  checks.push("saved source, collection execution, selected report and OFF reference remain available after reload");
@@ -201,5 +222,14 @@ try {
  await openExecution(c);await page.getByRole("button",{name:"Xem kết quả 2499",exact:true}).click();await report().waitFor();
  for(const width of [320,375,768,1440]){await page.setViewportSize({width,height:900});assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),"overflow "+width)}
  assert.deepEqual(errors,[]);await shot("current-report");
+ await page.goto(base+"/analysis/failures?fa_scenario=42");await page.getByText("Tìm kiếm nâng cao",{exact:true}).click();
+ await page.getByLabel("Nguyên nhân nghi ngờ").selectOption("INEFFECTIVE_BRAKING_MECHANISM_INVESTIGATION");
+ const hypothesisRequest=page.waitForResponse(response=>response.url().includes("/explorer/scenarios/42/runs")&&new URL(response.url()).searchParams.get("hypothesis_status")==="SUSPECTED");
+ await page.getByLabel("Trạng thái giả thuyết").selectOption("SUSPECTED");
+ await page.waitForURL(url=>url.searchParams.get("fa_hyp_status")==="SUSPECTED");
+ await hypothesisRequest;
+ assert(requests.some(r=>r.path.endsWith("/explorer/scenarios/42/runs")&&r.query.includes("root_cause=INEFFECTIVE_BRAKING_MECHANISM_INVESTIGATION")&&r.query.includes("hypothesis_status=SUSPECTED")));
+ await page.getByRole("button",{name:"Xóa bộ lọc",exact:true}).click();await page.waitForURL(url=>!url.searchParams.has("fa_hyp_status")&&!url.searchParams.has("fa_cause"));
+ checks.push("hypothesis type and status reach the server together; clear filters removes both");
  await fs.writeFile(path.join(output,"result.json"),JSON.stringify({status:"PASS",kind:"BROWSER_FIXTURE_ONLY",checks,screenshots,errors,liveBackendVerified:false,carlaRuntimeVerified:false},null,2));console.log("PASS V3 current browser flow; BROWSER_FIXTURE_ONLY");
 } catch(error) {await page?.screenshot({path:path.join(output,"failure.png"),fullPage:true}).catch(()=>{});await fs.writeFile(path.join(output,"failure.json"),JSON.stringify({error:String(error),requests,errors,text:await page?.locator("body").innerText().catch(()=>"")},null,2));throw error;} finally {release?.();await browser.close()}
