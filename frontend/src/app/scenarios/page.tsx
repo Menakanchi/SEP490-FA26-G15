@@ -746,7 +746,7 @@ function ActiveRuns({
 /** Tách lượt đang chạy khỏi lượt đang chờ (PENDING/QUEUED, PAUSED), mỗi loại một dòng để cột hẹp không cắt chữ. */
 /** Đã có biến thể chạy xong với bản cơ sở hiện hành (mọi bộ mô phỏng) chưa; backend chỉ đếm lượt baseline AEB bật của xe đang dùng. */
 function baselineRan(f: FamilyItem): boolean {
-  return Object.values(f.baseline_progress ?? {}).some((p) => p.completed_variants > 0);
+  return Object.values(f.baseline_progress ?? {}).some((p) => (p.completed_any_variants ?? p.completed_variants) > 0);
 }
 
 function waitingRunsLines(runs: Record<string, number>): string[] {
