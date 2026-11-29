@@ -81,6 +81,7 @@ public class ProjectAccess {
                 && ("ARCHIVED".equals(selected.str("status")) || "ARCHIVED".equals(selected.str("workspace_status")))) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Project hoặc workspace đã lưu trữ, chỉ có thể xem dữ liệu");
         }
+        request.setAttribute(ExportAuditFilter.VERIFIED_PROJECT, selected.lng("id"));
         return selected;
     }
 

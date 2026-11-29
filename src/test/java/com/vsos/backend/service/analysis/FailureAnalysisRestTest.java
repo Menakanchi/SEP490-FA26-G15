@@ -122,6 +122,22 @@ class FailureAnalysisRestTest {
         mvc.perform(get(BASE+"/sources").header("X-VehicSim-Project","2").with(user(person(RoleCode.ENGINEER))))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.items.length()").value(0));
     }
+    @Test void downloadAuditRecordsResponseWithoutPayloadOrQuery() throws Exception {
+        String sid = json(upload()).get("id").toString();
+        var logger = (ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory.getLogger("audit");
+        var events = new ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent>();
+        events.start(); logger.addAppender(events);
+        try {
+            mvc.perform(get(BASE+"/sources/"+sid+"/download?ignored=secret-marker").with(user(person(RoleCode.ENGINEER))))
+                    .andExpect(status().isOk()).andExpect(header().string("Cache-Control",org.hamcrest.Matchers.containsString("no-store")));
+            mvc.perform(get(BASE+"/sources/"+sid+"/download").header("X-VehicSim-Project","2").with(user(person(RoleCode.ENGINEER))))
+                    .andExpect(status().isNotFound());
+            assertThat(events.list).extracting(e->e.getFormattedMessage())
+                    .anyMatch(s->s.contains("event=data.export")&&s.contains("requested_id="+sid)&&s.contains("status=200"))
+                    .anyMatch(s->s.contains("event=data.export")&&s.contains("status=404"))
+                    .allMatch(s->!s.contains("secret-marker")&&!s.contains("fa@example.com"));
+        } finally { logger.detachAppender(events); events.stop(); }
+    }
     @Test void roleBasedMutationsUseExistingEngineerPolicy()throws Exception {
         byte[] valid=FailureAnalysisServiceTest.input("result_run2499_full_dataset.json");
         for(RoleCode role:RoleCode.values()) {

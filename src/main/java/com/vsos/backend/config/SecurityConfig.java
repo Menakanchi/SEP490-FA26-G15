@@ -1,6 +1,7 @@
 package com.vsos.backend.config;
 
 import com.vsos.backend.security.JwtAuthenticationFilter;
+import com.vsos.backend.security.ExportAuditFilter;
 import com.vsos.backend.security.LegacyAwarePasswordEncoder;
 import com.vsos.backend.security.ProjectScope;
 import jakarta.servlet.http.HttpServletResponse;
@@ -92,7 +93,8 @@ public class SecurityConfig {
                 )
                 .sessionManagement(sess -> sess.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authenticationProvider(authenticationProvider())
-                .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class);
+                .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class)
+                .addFilterAfter(new ExportAuditFilter(), JwtAuthenticationFilter.class);
 
         return http.build();
     }
