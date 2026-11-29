@@ -181,7 +181,6 @@ export default function ProfilePage() {
               <label htmlFor="profile-password-confirm" className={labelClass}>Xác nhận mật khẩu mới</label>
               <input id="profile-password-confirm" type="password" autoComplete="new-password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} className={inputClass} required />
             </div>
-            <p className="text-xs leading-relaxed text-vehicsim-muted">Khi đổi mật khẩu, các phiên đăng nhập khác của tài khoản sẽ kết thúc.</p>
             <FormFeedback feedback={passwordFeedback} />
             <div className="flex justify-end border-t border-vehicsim-line pt-4">
               <PillButton type="submit" variant="dark" disabled={passwordSaving}>{passwordSaving ? "Đang cập nhật…" : "Đổi mật khẩu"}</PillButton>

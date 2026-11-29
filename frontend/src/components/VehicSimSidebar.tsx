@@ -181,6 +181,7 @@ const GROUPS: Group[] = [
       { label: "Tài khoản", href: "/admin/users" },
       { label: "Workspace", href: "/admin/workspaces" },
       { label: "Tài liệu kỹ thuật", href: "/admin/tech-references" },
+      { label: "Model xe", href: "/admin/vehicles" },
     ],
   },
 ];
