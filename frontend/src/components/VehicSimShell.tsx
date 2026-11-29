@@ -85,7 +85,8 @@ function WorkspaceFrame({ children }: { children: React.ReactNode }) {
         </a>
         <Link href={user?.roleCode === "MANAGER" ? "/workspace" : user?.roleCode === "ADMIN" ? "/admin/users" : "/"} className={`inline-flex min-h-11 shrink-0 items-center gap-2.5 font-bold transition-[width] ${collapsed ? "lg:w-[72px] lg:px-[23px]" : "lg:w-[272px] lg:px-6"}`}>
           <Image src="/vehicsim/logo.svg" alt="" width={26} height={26} />
-          <span className={`text-[18px] font-black tracking-tight text-white ${collapsed ? "lg:sr-only" : ""}`}>VehicSim</span>
+          {/* Màn rất hẹp (< 360px) chỉ hiện biểu tượng để các nút bên phải không tràn ngang; chữ vẫn là tên của link. */}
+          <span className={`text-[18px] font-black tracking-tight text-white max-[359px]:sr-only ${collapsed ? "lg:sr-only" : ""}`}>VehicSim</span>
         </Link>
         <div className="ml-auto flex items-center gap-1 sm:gap-2">
           <Link href="/huong-dan" aria-label={t("Hướng dẫn sử dụng")} title={t("Hướng dẫn sử dụng")}
@@ -97,11 +98,12 @@ function WorkspaceFrame({ children }: { children: React.ReactNode }) {
           {/* Bấm ảnh đại diện mở menu Hồ sơ / Đăng xuất. */}
           <UserMenu />
           <button type="button" ref={menuButton} onKeyDown={onMenuKeyDown}
-            aria-expanded={menuOpen} aria-controls="vehicsim-navigation"
+            aria-expanded={menuOpen} aria-controls="vehicsim-navigation" aria-label="Menu"
             onClick={() => setOpenMenuPath(menuOpen ? null : pathname)}
             className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-2.5 text-[13px] font-semibold text-slate-200 hover:bg-slate-800 lg:hidden">
             {menuOpen ? <X aria-hidden className="size-4" /> : <Menu aria-hidden className="size-4" />}
-            Menu
+            {/* Màn rất hẹp chỉ hiện icon để thanh trên cùng không tràn ngang (tên "Menu" giữ ở aria-label). */}
+            <span className="hidden sm:inline">Menu</span>
           </button>
         </div>
       </header>

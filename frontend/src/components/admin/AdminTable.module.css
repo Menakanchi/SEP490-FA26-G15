@@ -77,4 +77,4 @@
 }
 /* Dòng bấm được để mở chi tiết; thao tác sửa / xoá nằm trong hộp thoại chi tiết. */
 .clickable { cursor: pointer; }
-.clickable:focus-visible :is(td, th) { outline: 2px solid var(--admin-focus); outline-offset: -2px; }
+.clickable:focus-visible { outline: 2px solid var(--admin-focus); outline-offset: -2px; }

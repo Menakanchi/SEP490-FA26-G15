@@ -80,6 +80,7 @@ try {
     };
     if (p === "/auth/login") return reply({ access_token: "fe-r2-fixture-session-" + actor.id, token_type: "bearer", expires_in: 3600, user: actor });
     if (p === "/auth/me") return reply(actor);
+    if (p === "/auth/logout") return route.fulfill({ status: 204, headers: { "Access-Control-Allow-Origin": "*" } });
     if (p === "/vehicsim/context" && contextFailure) return reply({ detail: "Fixture context temporarily unavailable" }, 503);
     if (p === "/vehicsim/projects") return reply({items:[],total:0,page:1,page_size:9,active_count:0,archived_count:0});
     if (p === "/vehicsim/context") return reply({ ...context, project: { id: project, name: project === secondProject ? "UI Project B fixture" : "UI Project A fixture" },
@@ -246,7 +247,7 @@ try {
   staleSave.release(); await page.waitForFunction(before => window.__analysisDecoded.filter(url => url.includes("analysis/selections")).length > before, savesDecoded);
   assert.equal(new URL(page.url()).searchParams.get("dataset_id"), null); assert.equal(await snapshotPanel.getByRole("heading", { name: /Tập đã chốt #/ }).count(), 0);
   assert.equal(await rows.first().getAttribute("data-run-id"), String(runs.at(-1).run_id + 5000)); assert.deepEqual(await draft(draftKey(user.id)), expectedDraft);
-  await page.getByRole("button", { name: "Đăng xuất", exact: true }).click(); await page.waitForURL(u => u.pathname === "/login");
+  await page.getByRole("button", { name: "Tài khoản", exact: true }).click(); await page.getByRole("menuitem", { name: "Đăng xuất", exact: true }).click(); await page.waitForURL(u => u.pathname === "/login");
   actor = { ...user, id: user.id + 1, email: "fe-r2-second-actor@example.invalid" }; defaultProject = secondProject;
   await login(); await goto("view=dataset&page_size=50"); assert.equal(await dataset.locator("tr[data-draft-run]").count(), 0); assert.deepEqual(await draft(draftKey(user.id)), expectedDraft);
   assert.deepEqual(await draft(draftKey(actor.id, secondProject)), {});

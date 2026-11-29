@@ -71,11 +71,12 @@ try{
       return reply(row??{},row?200:404);
     }
     if(p==="/vehicsim/admin/workspaces"||p==="/vehicsim/admin/tech-references")return reply({items:[],total:0,page:1,page_size:20});
+    if(p==="/vehicsim/my-workspaces")return reply([]); // nút chat trên thanh trên cùng
     unexpected.push(p);return reply({detail:`Unhandled fixture ${p}`},404);
   });
   const page=await context.newPage();page.setDefaultTimeout(15000);page.on("pageerror",error=>errors.push(error.message));
   const frame=page.locator("[data-admin-frame]");
-  const rowButtons=()=>frame.getByRole("button",{name:/^Chỉnh sửa tài khoản /});
+  const rowButtons=()=>frame.getByRole("row",{name:/^Xem chi tiết tài khoản /});
   const readCount=()=>requests.filter(r=>r.path==="/vehicsim/admin/users"&&r.method==="GET").length;
   const ready=async()=>{
     const params=new URL(page.url()).searchParams;
@@ -182,7 +183,7 @@ try{
     release("search");await (await late).finished();await settle();
     assert.equal(await frame.getByRole("alert").count(),0);
     assert.equal(await rowButtons().count(),1);assert.equal(query().q,"fixture-001@example.invalid");
-    assert.equal(await rowButtons().first().getAttribute("aria-label"),"Chỉnh sửa tài khoản fixture-001@example.invalid");
+    assert.equal(await rowButtons().first().getAttribute("aria-label"),"Xem chi tiết tài khoản fixture-001@example.invalid");
     await checkFocus();delaySearch=null;
   }
   await submit("not-present-anywhere");
@@ -219,7 +220,7 @@ try{
   await dialog.getByRole("button",{name:"Tạo mới",exact:true}).click();assert.equal(writes.length,0);
   await dialog.getByRole("button",{name:"Xác nhận tạo",exact:true}).click();await dialog.waitFor({state:"hidden"});await ready();
   assert.equal(writes.length,1);assert.equal(page.url(),scoped);assert.equal(query().page,"3");
-  await rowButtons().first().click();await dialog.waitFor();
+  await rowButtons().first().click();await page.locator("dialog[open]").getByRole("button",{name:"Chỉnh sửa",exact:true}).click();await dialog.waitFor();
   await dialog.getByLabel("Tên *",{exact:true}).fill("Updated");
   await dialog.getByLabel("Vai trò *",{exact:true}).selectOption("REVIEWER");
   await dialog.getByRole("button",{name:"Lưu thay đổi",exact:true}).click();assert.equal(writes.length,1);
@@ -229,11 +230,11 @@ try{
   await shot("search-after-confirmed-edit");
   await goto("?q=Fixture&status=ACTIVE&role=ENGINEER");
   scoped=page.url();const target=await rowButtons().first().getAttribute("aria-label");
-  await rowButtons().first().click();await dialog.waitFor();
+  await rowButtons().first().click();await page.locator("dialog[open]").getByRole("button",{name:"Chỉnh sửa",exact:true}).click();await dialog.waitFor();
   await dialog.getByLabel("Tài khoản đang hoạt động",{exact:true}).uncheck();
   await dialog.getByRole("button",{name:"Lưu thay đổi",exact:true}).click();
   await dialog.getByRole("button",{name:"Xác nhận lưu",exact:true}).click();await dialog.waitFor({state:"hidden"});await ready();
-  assert.equal(page.url(),scoped);assert.equal(await frame.getByRole("button",{name:target,exact:true}).count(),0);
+  assert.equal(page.url(),scoped);assert.equal(await frame.getByRole("row",{name:target,exact:true}).count(),0);
   assert.equal(await input.inputValue(),"Fixture");assert.equal(writes.length,3);
   assert.deepEqual(writes.map(write=>write.method),["POST","PUT","PUT"]);
   assert.deepEqual(unexpected,[]);assert.deepEqual(errors,[]);

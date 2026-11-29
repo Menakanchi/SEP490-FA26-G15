@@ -66,12 +66,13 @@ try{
       return reply(row??{},row?200:404);
     }
     if(p==="/vehicsim/admin/workspaces"||p==="/vehicsim/admin/tech-references")return reply({items:[],total:0,page:1,page_size:20});
+    if(p==="/vehicsim/my-workspaces")return reply([]); // nút chat trên thanh trên cùng
     unexpected.push(p);return reply({detail:`Unhandled fixture ${p}`},404);
   });
   const page=await context.newPage();page.setDefaultTimeout(15000);page.on("pageerror",error=>errors.push(error.message));
   const frame=page.locator("[data-admin-frame]");
   const region=()=>frame.getByRole("region",{name:"Bảng tài khoản, cuộn ngang",exact:true});
-  const rowButtons=()=>frame.getByRole("button",{name:/^Chỉnh sửa tài khoản /});
+  const rowButtons=()=>frame.getByRole("row",{name:/^Xem chi tiết tài khoản /});
   const readCount=()=>requests.filter(r=>r.path==="/vehicsim/admin/users"&&r.method==="GET").length;
   const lastRead=()=>requests.filter(r=>r.path==="/vehicsim/admin/users"&&r.method==="GET").at(-1);
   const ready=async()=>{
@@ -106,14 +107,14 @@ try{
   assert.equal(await frame.getByRole("button",{name:"Trước",exact:true}).isDisabled(),true);
   assert.equal(await frame.getByText("Bạn",{exact:true}).count(),1);
   assert.equal(await frame.getByRole("columnheader",{name:"Tài khoản",exact:true}).count(),1);
-  assert.equal(await region().getByRole("columnheader").count(),4);
+  assert.equal(await region().getByRole("columnheader").count(),3);
   assert.equal(await region().getByRole("columnheader",{name:"Ngày tạo",exact:true}).count(),0);
   for(const [width,height] of [[1920,1080],[1366,768],[768,1024],[390,844],[320,568]]){
     await page.setViewportSize({width,height});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
     await shot(`users-${width}`);
   }
   await region().focus();await page.keyboard.press("ArrowRight");await page.waitForFunction(()=>document.querySelector('[aria-label="Bảng tài khoản, cuộn ngang"]').scrollLeft>0);
-  const sticky=await rowButtons().first().boundingBox();assert.ok(sticky.x>=0&&sticky.x+sticky.width<=320);
+  const sticky=await rowButtons().first().boundingBox();assert.ok(sticky.x<320&&sticky.x+sticky.width>0,"Cả dòng bấm được nên khi cuộn ngang dòng vẫn nằm trong khung nhìn");
   assert.equal(await region().evaluate(el=>getComputedStyle(el).outlineWidth),"3px");
   await rowButtons().first().focus();
   assert(await rowButtons().first().evaluate(el=>parseFloat(getComputedStyle(el).outlineWidth)>=2),"Row action retains visible keyboard focus");
@@ -131,9 +132,9 @@ try{
     assert.match(await rows.nth(1).getByRole("rowheader").innerText(),/Tài khoản #902/,"Whitespace-only identity uses the ID fallback");
     assert.match(await rows.nth(2).getByRole("rowheader").innerText(),/fallback@example.invalid/,"Missing full name falls back to available email");
     assert.equal(await rows.nth(0).getByText("Chưa rõ",{exact:true}).count(),2,"Missing role/status are not invented");
-    assert.deepEqual(await rowButtons().evaluateAll(buttons=>buttons.map(button=>button.getAttribute("aria-label"))),["Chỉnh sửa tài khoản #901","Chỉnh sửa tài khoản #902","Chỉnh sửa tài khoản fallback@example.invalid"],"Missing emails keep distinct action names");
+    assert.deepEqual(await rowButtons().evaluateAll(buttons=>buttons.map(button=>button.getAttribute("aria-label"))),["Xem chi tiết tài khoản #901","Xem chi tiết tài khoản #902","Xem chi tiết tài khoản fallback@example.invalid"],"Missing emails keep distinct action names");
   }
-  await frame.getByRole("button",{name:"Chỉnh sửa tài khoản #901",exact:true}).click();
+  await frame.getByRole("row",{name:"Xem chi tiết tài khoản #901",exact:true}).click();
   await frame.getByRole("alert").filter({hasText:"không khớp hoặc không đầy đủ"}).waitFor();
   assert.equal(requests.at(-1).path,"/vehicsim/admin/users/901");
   assert.equal(await page.getByRole("dialog").count(),0,"Incomplete detail still cannot open an unsafe editor");
@@ -201,17 +202,18 @@ try{
   // Existing Editor is reused; detail failure leaves the table intact and confirmed writes remain authoritative.
   const target=users.find(row=>row.role==="ENGINEER"&&row.is_active);
   await goto("?role=ENGINEER&status=ACTIVE&sort=name");const beforeEdit=page.url();
-  const editButton=()=>frame.getByRole("button",{name:`Chỉnh sửa tài khoản ${target.email}`,exact:true});
+  const editButton=()=>frame.getByRole("row",{name:`Xem chi tiết tài khoản ${target.email}`,exact:true});
   detailMode="error";await editButton().click();await frame.getByRole("alert").filter({hasText:"không mở được"}).waitFor();assert.equal(await rowButtons().count(),8);
-  detailMode="slow";await editButton().click();assert.equal(await rowButtons().first().isDisabled(),true);
+  detailMode="slow";await editButton().click();
   assert.equal(await frame.getByRole("button",{name:"Thêm mới",exact:true}).isDisabled(),true);
-  assert.equal(await editButton().innerText(),"Đang mở…");
+  assert.equal(await editButton().getAttribute("aria-busy"),"true");
   assert.equal(await page.getByRole("dialog").count(),0,"Pending detail is not shown as an opened editor");
   const detailResponse=page.waitForResponse(r=>new URL(r.url()).pathname.endsWith(`/users/${target.id}`));detailMode="normal";release("detail");await detailResponse;
+  await page.locator("dialog[open]").getByRole("button",{name:"Chỉnh sửa",exact:true}).click();
   const dialog=page.getByRole("dialog",{name:"Chỉnh sửa · Tài khoản",exact:true});await dialog.waitFor();
   assert.equal(await dialog.getByLabel("Email *",{exact:true}).inputValue(),target.email);
   await dialog.getByRole("button",{name:"Hủy",exact:true}).click();assert.equal(page.url(),beforeEdit);assert.equal(writes.length,0);
-  await editButton().click();await dialog.waitFor();await dialog.getByLabel("Tên *",{exact:true}).fill("Giữ dữ liệu");
+  await editButton().click();await page.locator("dialog[open]").getByRole("button",{name:"Chỉnh sửa",exact:true}).click();await dialog.waitFor();await dialog.getByLabel("Tên *",{exact:true}).fill("Giữ dữ liệu");
   await dialog.getByRole("button",{name:"Lưu thay đổi",exact:true}).click();assert.equal(writes.length,0);
   await dialog.getByRole("button",{name:"Xác nhận lưu",exact:true}).click();await dialog.getByRole("alert").filter({hasText:"lưu thất bại"}).waitFor();
   assert.equal(await dialog.getByLabel("Tên *",{exact:true}).inputValue(),"Giữ dữ liệu");assert.equal(target.is_active,true);
@@ -226,7 +228,7 @@ try{
   await feedback.getByText("Bộ lọc được giữ nguyên; tài khoản không còn khớp sẽ không xuất hiện trong kết quả.",{exact:true}).waitFor();
   await shot("saved-filtered-1366");
   await frame.getByRole("button",{name:"Thêm mới",exact:true}).click();await page.getByRole("dialog",{name:"Thêm mới · Tài khoản",exact:true}).waitFor();await page.keyboard.press("Escape");assert.equal(writes.length,2);
-  await goto("?role=ADMIN");await frame.getByRole("button",{name:`Chỉnh sửa tài khoản ${actor.email}`,exact:true}).click();await dialog.waitFor();
+  await goto("?role=ADMIN");await frame.getByRole("row",{name:`Xem chi tiết tài khoản ${actor.email}`,exact:true}).click();await page.locator("dialog[open]").getByRole("button",{name:"Chỉnh sửa",exact:true}).click();await dialog.waitFor();
   assert.equal(await dialog.getByRole("combobox",{name:/^Vai trò/}).isDisabled(),true);assert.equal(await dialog.getByLabel("Tài khoản đang hoạt động",{exact:true}).isDisabled(),true);await page.keyboard.press("Escape");
 
   for(const nextRole of roles.filter(value=>value!=="ADMIN")){

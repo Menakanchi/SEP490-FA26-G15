@@ -37,7 +37,7 @@ try{
   if(p==="/vehicsim/projects")return reply({items:[],total:0,page:1,page_size:20,active_count:0,archived_count:0});
   if(p==="/vehicsim/vehicles")return reply([vehicle]);
   if(p==="/vehicsim/vehicles/8")return reply({...vehicle,physics:{drag_coefficient:null,center_of_mass_m:null,tire_friction:null,max_brake_torque_nm:null,wheelbase_m:null,max_speed_mps:null},sensors:[],usage:[]});
-  if(p==="/vehicsim/context")return reply({project:{id:1,name:"Fixture"},workspace:null,vehicle:{id:1,name:"Fixture"},simulator:currentSimulator,system:{id:1,baseline:dashboardVersions[0]},versions:dashboardVersions,families:[],parameters:[],reviewer_projects:[],reviewer_can_decide:false});
+  if(p==="/vehicsim/context")return reply({project:{id:1,name:"Fixture"},workspace:role==="ENGINEER"||role==="REVIEWER"?{id:1,name:"Fixture workspace"}:null,vehicle:{id:1,name:"Fixture"},simulator:currentSimulator,system:{id:1,baseline:dashboardVersions[0]},versions:dashboardVersions,families:[],parameters:[],reviewer_projects:[],reviewer_can_decide:false});
   if(p==="/vehicsim/families")return reply([dashboardFamily()]);
   if(p==="/vehicsim/regression")return reply({items:[],kpis:{total:0,passed:0,failed:0,running:0}});
   if(p==="/vehicsim/recommendations")return reply([]);
@@ -59,6 +59,7 @@ try{
    const items=resource==="users"&&behavior!=="empty"?[row]:[];
    return reply({items,total:items.length,page:1,page_size:Number(url.searchParams.get("page_size")||20)});
   }
+  if(p==="/vehicsim/my-workspaces")return reply([]); // nút chat trên thanh trên cùng
   unexpected.push(p);return reply({detail:"Unhandled fixture "+p},404);
  });
  const page=await context.newPage();page.setDefaultTimeout(15000);
@@ -95,11 +96,11 @@ try{
   if(width<1024){await page.getByRole("button",{name:"Menu",exact:true}).focus();await page.keyboard.press("Enter");}
   assert.equal(await nav().getByText("Hệ thống & Quản trị",{exact:true}).count(),1);
   assert.equal(await nav().getByText("Quản trị hệ thống",{exact:true}).count(),1);
-  assert.deepEqual(await nav().locator("a[href]").evaluateAll(nodes=>nodes.map(n=>n.getAttribute("href"))),resources.map(r=>"/admin/"+r),"Admin navigation contains only the three administration pages");
+  assert.deepEqual(await nav().locator("a[href]").evaluateAll(nodes=>nodes.map(n=>n.getAttribute("href"))),[...resources.map(r=>"/admin/"+r),"/admin/vehicles"],"Admin navigation contains only the administration pages (gồm Model xe, ADR-077)");
   for(const technicalSection of ["Tổng quan & Thiết bị","Quy trình kiểm thử (5 bước)","Không gian làm việc"]){
    assert.equal(await nav().getByText(technicalSection,{exact:true}).count(),0,`Admin must not see ${technicalSection}`);
   }
-  assert.deepEqual(await nav().locator('a[href^="/admin/"]').evaluateAll(nodes=>nodes.map(n=>n.getAttribute("href"))),resources.map(r=>"/admin/"+r));
+  assert.deepEqual(await nav().locator('a[href^="/admin/"]').evaluateAll(nodes=>nodes.map(n=>n.getAttribute("href"))),[...resources.map(r=>"/admin/"+r),"/admin/vehicles"]);
   assert.equal(await nav().locator('[aria-current="page"]').getAttribute("href"),"/admin/users");
   assert.equal(await page.getByRole("link",{name:/Tổng quan quản trị/}).count(),0);
   await shot("entry-"+width);
@@ -129,7 +130,7 @@ try{
  mode="empty";await entry();await frame.getByText("Chưa có tài khoản",{exact:true}).waitFor();await shot("entry-empty");
  for(const state of ["error","forbidden","network","malformed"]){
   mode=state;await entry();await frame.getByRole("alert").first().waitFor();await shot("entry-"+state);
-  assert(await page.getByRole("link",{name:"Hồ sơ cá nhân",exact:true}).isVisible());
+  assert(await page.getByRole("button",{name:"Tài khoản",exact:true}).isVisible());
   mode="normal";await frame.getByRole("button",{name:"Thử lại",exact:true}).click();await ready("Tài khoản");
  }
  // A delayed users response cannot replace a different resource after navigation.
