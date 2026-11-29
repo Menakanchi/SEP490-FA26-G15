@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import path from "node:path";
 
 const base = process.env.MFA_UI_URL || "http://127.0.0.1:3118";
-const browser = await chromium.launch({ headless: true });
+const browser = await chromium.launch({ headless: true, ...(process.env.BROWSER_EXECUTABLE ? { executablePath: process.env.BROWSER_EXECUTABLE } : {}) });
 const session = { access_token: "fixture-token", token_type: "bearer", expires_in: 900,
   user: { id: 1, email: "fixture@example.invalid", full_name: "Fixture", role: "EXPERIENCER" } };
 const requests = [];

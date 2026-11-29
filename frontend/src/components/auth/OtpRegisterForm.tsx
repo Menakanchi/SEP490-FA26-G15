@@ -4,7 +4,8 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { homeFor, useAuth } from "@/context/AuthContext";
-import { requestRegisterCode } from "@/services/api";
+import { ApiError, requestRegisterCode } from "@/services/api";
+import { FieldError, useFieldErrors } from "@/components/auth/useFieldErrors";
 import { AuthCard, inputClass, labelClass, linkClass, primaryButtonClass } from "@/components/auth/AuthCard";
 import { OtpCodeField } from "@/components/auth/OtpCodeField";
 import { Lock, Loader2, Mail, Send, User as UserIcon, UserPlus } from "lucide-react";
@@ -13,21 +14,22 @@ const MIN_PASSWORD_LENGTH = 8;
 
 /**
  * Đăng ký 2 bước có xác minh email (TD-35): (1) email -> mã 6 số; (2) mã + họ tên + mật khẩu -> tài khoản EXPERIENCER và đăng nhập
- * luôn. Chỉ ai nhận được thư mới tạo được tài khoản; bước xin mã luôn trả cùng một câu nên không lộ email nào đã đăng ký.
+ * luôn. Chỉ ai nhận được thư mới tạo được tài khoản; bước xin mã báo email đã đăng ký theo ADR-070.
  * Là luồng mặc định ở production (backend `REGISTRATION_MODE=auto`).
  */
 export function OtpRegisterForm() {
+  const { errors, invalid, clear, setField } = useFieldErrors();
   const router = useRouter();
   const { registerWithCode } = useAuth();
 
   const [step, setStep] = useState<"email" | "verify">("email");
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
-  const [lastName, setLastName] = useState("");
-  const [middleName, setMiddleName] = useState("");
-  const [firstName, setFirstName] = useState("");
+  const [codeError, setCodeError] = useState<string | null>(null);
+  const [fullName, setFullName] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [fieldError, setFieldError] = useState<string | null>(null);
   const [password, setPassword] = useState("");
-  const [confirm, setConfirm] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -45,7 +47,8 @@ export function OtpRegisterForm() {
       await sendCode();
       setStep("verify");
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Không gửi được mã. Vui lòng thử lại.");
+      if (err instanceof ApiError && err.status === 409) setField("register-email", err.message);
+      else setError(err instanceof Error ? err.message : "Không gửi được mã. Vui lòng thử lại.");
     } finally {
       setLoading(false);
     }
@@ -54,22 +57,32 @@ export function OtpRegisterForm() {
   const handleVerifySubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    if (password.length < MIN_PASSWORD_LENGTH) {
-      setError(`Mật khẩu phải có ít nhất ${MIN_PASSWORD_LENGTH} ký tự.`);
+    setFieldError(null);
+    setCodeError(null);
+    const names = fullName.trim().split(/\s+/);
+    if (names.length < 2 || names.some((part) => !part)) {
+      setFieldError("Vui lòng nhập đầy đủ họ và tên.");
       return;
     }
-    if (password !== confirm) {
-      setError("Mật khẩu nhập lại không khớp.");
+    if (fullName.trim().length > 150) {
+      setFieldError("Họ và tên tối đa 150 ký tự.");
+      return;
+    }
+    if (names[0].length > 80 || names[names.length - 1].length > 80 || names.slice(1, -1).join(" ").length > 80) {
+      setFieldError("Họ, tên đệm và tên cần có tối đa 80 ký tự mỗi phần.");
+      return;
+    }
+    if (new TextEncoder().encode(password).length > 72) {
+      setFieldError("Mật khẩu không được vượt quá 72 byte.");
       return;
     }
     setLoading(true);
     try {
-      // Backend tách họ tên theo thói quen tiếng Việt: từ đầu là họ, từ cuối là tên, phần giữa là tên đệm.
-      const fullName = [lastName, middleName, firstName].map((part) => part.trim()).filter(Boolean).join(" ");
       const user = await registerWithCode({ email: email.trim(), code, full_name: fullName, password });
       router.push(homeFor(user.role));
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Đăng ký không thành công. Vui lòng thử lại.");
+      if (err instanceof ApiError && err.status === 400 && err.message.startsWith("Mã xác minh không đúng")) setCodeError(err.message);
+      else setError(err instanceof Error ? err.message : "Đăng ký không thành công. Vui lòng thử lại.");
     } finally {
       setLoading(false);
     }
@@ -102,6 +115,7 @@ export function OtpRegisterForm() {
             </label>
             <input
               id="register-email"
+              onInvalid={invalid} aria-invalid={!!errors["register-email"]}
               type="email"
               required
               maxLength={255}
@@ -109,8 +123,10 @@ export function OtpRegisterForm() {
               className={inputClass}
               placeholder="ten@vidu.vn"
               value={email}
-              onChange={(e) => setEmail(e.target.value)}
+              onChange={(e) => { setEmail(e.target.value); clear("register-email"); }}
+              aria-describedby={errors["register-email"] ? "register-email-error" : undefined}
             />
+            <FieldError id="register-email" message={errors["register-email"]} />
           </div>
           <button type="submit" disabled={loading} className={primaryButtonClass}>
             {loading ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}
@@ -139,46 +155,12 @@ export function OtpRegisterForm() {
       footer={footer}
     >
       <form onSubmit={handleVerifySubmit} className="flex flex-col gap-4">
-        <OtpCodeField email={email.trim()} value={code} onChange={setCode} onResend={sendCode} />
+        <OtpCodeField email={email.trim()} value={code} onChange={value => { setCode(value); setCodeError(null); }} onResend={sendCode} error={codeError} />
 
         <div>
-          <span className={labelClass}>
-            <UserIcon className="size-3.5" /> Họ và tên <span className="text-vehicsim-danger">*</span>
-          </span>
-          <div className="grid grid-cols-3 gap-2">
-            <input
-              aria-label="Họ"
-              type="text"
-              required
-              maxLength={80}
-              autoComplete="family-name"
-              className={inputClass}
-              placeholder="Họ"
-              value={lastName}
-              onChange={(e) => setLastName(e.target.value)}
-            />
-            <input
-              aria-label="Tên đệm"
-              type="text"
-              maxLength={80}
-              autoComplete="additional-name"
-              className={inputClass}
-              placeholder="Đệm"
-              value={middleName}
-              onChange={(e) => setMiddleName(e.target.value)}
-            />
-            <input
-              aria-label="Tên"
-              type="text"
-              required
-              maxLength={80}
-              autoComplete="given-name"
-              className={inputClass}
-              placeholder="Tên"
-              value={firstName}
-              onChange={(e) => setFirstName(e.target.value)}
-            />
-          </div>
+          <label htmlFor="register-name" className={labelClass}><UserIcon className="size-3.5" /> Họ và tên <span className="text-vehicsim-danger">*</span></label>
+          <input id="register-name" onInvalid={invalid} aria-invalid={!!errors["register-name"] || !!(fieldError && !fieldError.startsWith("Mật khẩu"))} required autoComplete="name" className={inputClass} placeholder="Nguyễn Văn An" value={fullName} onChange={(e) => { setFullName(e.target.value); setFieldError(null); clear("register-name"); }} aria-describedby={(errors["register-name"] || (fieldError && !fieldError.startsWith("Mật khẩu"))) ? "register-name-error" : undefined} />
+          <FieldError id="register-name" message={errors["register-name"] || (fieldError && !fieldError.startsWith("Mật khẩu") ? fieldError : null)} />
         </div>
 
         <div>
@@ -187,7 +169,8 @@ export function OtpRegisterForm() {
           </label>
           <input
             id="register-password"
-            type="password"
+            onInvalid={invalid} aria-invalid={!!errors["register-password"] || !!fieldError?.startsWith("Mật khẩu")}
+            type={showPassword ? "text" : "password"}
             required
             minLength={MIN_PASSWORD_LENGTH}
             maxLength={72}
@@ -195,24 +178,11 @@ export function OtpRegisterForm() {
             className={inputClass}
             placeholder={`Ít nhất ${MIN_PASSWORD_LENGTH} ký tự`}
             value={password}
-            onChange={(e) => setPassword(e.target.value)}
+            onChange={(e) => { setPassword(e.target.value); setFieldError(null); clear("register-password"); }}
+            aria-describedby={errors["register-password"] || fieldError?.startsWith("Mật khẩu") ? "register-password-error" : undefined}
           />
-        </div>
-
-        <div>
-          <label htmlFor="register-confirm" className={labelClass}>
-            <Lock className="size-3.5" /> Nhập lại mật khẩu <span className="text-vehicsim-danger">*</span>
-          </label>
-          <input
-            id="register-confirm"
-            type="password"
-            required
-            autoComplete="new-password"
-            className={inputClass}
-            placeholder="••••••••"
-            value={confirm}
-            onChange={(e) => setConfirm(e.target.value)}
-          />
+          <button type="button" onClick={() => setShowPassword(!showPassword)} aria-pressed={showPassword} className="mt-1 min-h-11 text-sm font-semibold text-vehicsim-primary underline">{showPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"}</button>
+          <FieldError id="register-password" message={errors["register-password"] || (fieldError?.startsWith("Mật khẩu") ? fieldError : null)} />
         </div>
 
         <button type="submit" disabled={loading || code.length !== 6} className={primaryButtonClass}>

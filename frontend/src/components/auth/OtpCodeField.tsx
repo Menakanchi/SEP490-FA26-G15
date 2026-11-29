@@ -13,6 +13,7 @@ interface OtpCodeFieldProps {
   onChange: (code: string) => void;
   onResend: () => Promise<void>;
   conditionalDelivery?: boolean;
+  error?: string | null;
 }
 
 /**
@@ -21,9 +22,10 @@ interface OtpCodeFieldProps {
  * `autoComplete="one-time-code"` cho phép trình duyệt / điện thoại tự điền mã
  * từ email hoặc SMS. Chỉ nhận chữ số: ký tự khác bị bỏ ngay khi gõ hoặc dán.
  */
-export function OtpCodeField({ email, value, onChange, onResend, conditionalDelivery = false }: OtpCodeFieldProps) {
+export function OtpCodeField({ email, value, onChange, onResend, conditionalDelivery = false, error }: OtpCodeFieldProps) {
   const [secondsLeft, setSecondsLeft] = useState(RESEND_COOLDOWN_SECONDS);
   const [resending, setResending] = useState(false);
+  const [resendError, setResendError] = useState<string | null>(null);
 
   useEffect(() => {
     if (secondsLeft <= 0) return;
@@ -33,9 +35,12 @@ export function OtpCodeField({ email, value, onChange, onResend, conditionalDeli
 
   const handleResend = async () => {
     setResending(true);
+    setResendError(null);
     try {
       await onResend();
       setSecondsLeft(RESEND_COOLDOWN_SECONDS);
+    } catch (error) {
+      setResendError(error instanceof Error ? error.message : "Không gửi lại được mã. Vui lòng thử lại.");
     } finally {
       setResending(false);
     }
@@ -48,6 +53,8 @@ export function OtpCodeField({ email, value, onChange, onResend, conditionalDeli
       </label>
       <input
         id="otp-code"
+        aria-invalid={!!error}
+        aria-describedby={error ? "otp-code-error" : undefined}
         type="text"
         inputMode="numeric"
         autoComplete="one-time-code"
@@ -59,7 +66,9 @@ export function OtpCodeField({ email, value, onChange, onResend, conditionalDeli
         value={value}
         onChange={(e) => onChange(e.target.value.replace(/\D/g, "").slice(0, 6))}
       />
-      <div className="mt-1.5 flex items-center justify-between text-[12px] text-vehicsim-faint">
+      {error && <p id="otp-code-error" role="alert" className="mt-1 text-sm text-vehicsim-danger">{error}</p>}
+      {resendError && <p role="alert" className="mt-1 text-sm text-vehicsim-danger">{resendError}</p>}
+      <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-[12px] text-vehicsim-faint">
         <span>
           {conditionalDelivery ? "Nếu email hợp lệ, mã sẽ được gửi tới " : "Mã đã gửi tới "}<strong className="font-semibold text-vehicsim-ink">{email}</strong>
         </span>

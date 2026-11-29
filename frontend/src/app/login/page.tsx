@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { homeFor, useAuth } from "@/context/AuthContext";
 import { AuthCard, inputClass, labelClass, linkClass, primaryButtonClass } from "@/components/auth/AuthCard";
+import { FieldError, useFieldErrors } from "@/components/auth/useFieldErrors";
 import { Lock, Mail, Loader2, ShieldCheck } from "lucide-react";
 import { ApiError } from "@/services/api";
 
@@ -54,12 +55,14 @@ function MfaDialog({ loading, error, onCancel, onSubmit }: {
 }
 
 export default function LoginPage() {
+  const { errors, invalid, clear } = useFieldErrors();
   const router = useRouter();
   const { login } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showMfa, setShowMfa] = useState(false);
   const [mfaError, setMfaError] = useState<string | null>(null);
+  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -108,14 +111,16 @@ export default function LoginPage() {
           </label>
           <input
             id="login-email"
+            onInvalid={invalid} aria-invalid={!!errors["login-email"]} aria-describedby={errors["login-email"] ? "login-email-error" : undefined}
             type="email"
             required
             autoComplete="email"
             className={inputClass}
             placeholder="ten@vidu.vn"
             value={email}
-            onChange={(e) => setEmail(e.target.value)}
+            onChange={(e) => { setEmail(e.target.value); clear("login-email"); }}
           />
+          <FieldError id="login-email" message={errors["login-email"]} />
         </div>
 
         <div>
@@ -129,14 +134,17 @@ export default function LoginPage() {
           </div>
           <input
             id="login-password"
-            type="password"
+            onInvalid={invalid} aria-invalid={!!errors["login-password"]} aria-describedby={errors["login-password"] ? "login-password-error" : undefined}
+            type={showPassword ? "text" : "password"}
             required
             autoComplete="current-password"
             className={inputClass}
             placeholder="••••••••"
             value={password}
-            onChange={(e) => setPassword(e.target.value)}
+            onChange={(e) => { setPassword(e.target.value); clear("login-password"); }}
           />
+          <FieldError id="login-password" message={errors["login-password"]} />
+          <button type="button" onClick={() => setShowPassword(!showPassword)} aria-pressed={showPassword} className="mt-1 min-h-11 text-sm font-semibold text-vehicsim-primary underline">{showPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"}</button>
         </div>
 
         <button type="submit" disabled={loading} className={primaryButtonClass}>
