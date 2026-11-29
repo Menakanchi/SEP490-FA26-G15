@@ -1067,6 +1067,8 @@ export interface WorkspaceChatMessage {
 
 export interface SendChatMessageRequest {
   message: string;
+  /** Mã chống gửi trùng cho mỗi lần soạn tin (8–64 ký tự chữ, số, gạch); gửi lại cùng mã thì không tạo tin thứ hai. */
+  client_message_id?: string;
 }
 
 /** `PUT /workspaces/{id}`: tên (≤ 150 ký tự, không trùng) và mô tả (≤ 10000 ký tự, trống = xoá). */

@@ -18,9 +18,10 @@ export async function login(base, email) {
   return (await r.json()).access_token;
 }
 
-export async function post(base, token, workspace, text) {
+export async function post(base, token, workspace, text, clientMessageId) {
   const r = await fetch(`${base}/api/v1/vehicsim/workspaces/${workspace}/messages`, {
-    method: "POST", headers: headers(token, { "Content-Type": "application/json" }), body: JSON.stringify({ message: text }),
+    method: "POST", headers: headers(token, { "Content-Type": "application/json" }),
+    body: JSON.stringify(clientMessageId ? { message: text, client_message_id: clientMessageId } : { message: text }),
   });
   return { status: r.status, body: await r.text() };
 }

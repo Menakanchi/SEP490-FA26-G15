@@ -107,14 +107,16 @@ const removeMember = (workspace, userId) => fetch(`${A}/api/v1/vehicsim/workspac
   await admin(A, adm, "POST", "/workspaces/1/restore"); stream.close();
 }
 
-// ---- S9: mất phản hồi POST rồi gửi lại (không có khoá chống trùng)
+// ---- S9: mất phản hồi POST rồi gửi lại (mã chống gửi trùng, TD-73)
 {
-  const text = tag + "-resend";
+  const text = tag + "-resend", cid = "lab-" + tag;
   await ctl("cutresp");
-  let clientError = null; try { await post(PROXY, mgr, 1, text); } catch (e) { clientError = String(e.cause?.code || e.message); }
-  await sleep(500); await post(A, mgr, 1, text);                    // người dùng bấm Gửi lại (ô nhập giữ nội dung khi lỗi)
+  let clientError = null; try { await post(PROXY, mgr, 1, text, cid); } catch (e) { clientError = String(e.cause?.code || e.message); }
+  await sleep(500); const again = await post(A, mgr, 1, text, cid); // người dùng bấm Gửi lại (ô nhập giữ nội dung và mã khi lỗi)
   const copies = (await list(A, mgr, 1)).messages.filter((m) => m.message_text === text).length;
-  check("S9", "mất phản hồi POST rồi gửi lại: chỉ có đúng 1 tin", [true, 1], [clientError !== null, copies]);
+  check("S9", "mất phản hồi POST rồi gửi lại cùng mã: chỉ có đúng 1 tin, lần gửi lại nhận lại tin đã lưu", [true, 1, 201], [clientError !== null, copies, again.status]);
+  const other = await post(A, mgr, 1, text + "-khac", cid);
+  check("S9b", "cùng mã nhưng khác nội dung bị từ chối, không tạo tin", [400, 0], [other.status, (await list(A, mgr, 1)).messages.filter((m) => m.message_text === text + "-khac").length]);
 }
 
 // ---- S10: nhiều người gửi đồng thời qua hai backend; thăm dò bằng con trỏ after=<id lớn nhất đã thấy> có bỏ sót tin nào không (TD-74)

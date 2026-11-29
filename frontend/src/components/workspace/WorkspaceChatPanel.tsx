@@ -7,6 +7,16 @@ import { ApiError } from "@/services/api";
 import { vehicsimApi } from "@/services/vehicsim";
 import type { WorkspaceChatMessage } from "@/types/vehicsim";
 
+/** Mã ngẫu nhiên 32 ký tự hex cho một lần soạn tin; `randomUUID` chỉ có ở ngữ cảnh an toàn nên có đường dự phòng. */
+export function newClientMessageId(): string {
+  const c = globalThis.crypto;
+  if (typeof c?.randomUUID === "function") return c.randomUUID();
+  const bytes = new Uint8Array(16);
+  if (c?.getRandomValues) c.getRandomValues(bytes);
+  else for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
 /** Số tin mỗi lần tải (lần mở và mỗi lần bấm "Xem tin cũ hơn"). */
 const CHAT_PAGE = 50;
 /** Số tin tối đa của một lần tải bù khi nối lại kênh (bằng trần của API); đủ 200 thì tải tiếp trang kế. */
@@ -52,6 +62,7 @@ export function WorkspaceChatPanel({ workspaceId, writable = true, className, on
   const [hasOlder, setHasOlder] = useState(false);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const boxRef = useRef<HTMLDivElement>(null);
+  const draftRef = useRef<{ id: string; text: string; workspaceId: number } | null>(null);
   const lastMessageId = messages.length ? messages[messages.length - 1].id : undefined;
   const lastMessageRef = useRef<number | undefined>(undefined);
   /** Vị trí cuộn trước khi chèn tin cũ lên đầu, để khung chat không nhảy. */
@@ -170,11 +181,17 @@ export function WorkspaceChatPanel({ workspaceId, writable = true, className, on
 
   const send = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!text.trim() || sending) return;
+    const body = text.trim();
+    if (!body || sending) return;
     setSending(true);
     setError(null);
+    // Mã chống gửi trùng gắn với nội dung đang soạn: gửi lại sau khi mất phản hồi dùng đúng mã cũ, sửa nội dung thì lấy mã mới.
+    if (draftRef.current?.text !== body || draftRef.current.workspaceId !== workspaceId) {
+      draftRef.current = { id: newClientMessageId(), text: body, workspaceId };
+    }
     try {
-      const sent = await vehicsimApi.sendWorkspaceMessage(workspaceId, { message: text.trim() });
+      const sent = await vehicsimApi.sendWorkspaceMessage(workspaceId, { message: body, client_message_id: draftRef.current.id });
+      draftRef.current = null;
       setMessages((prev) => appendMessages(prev, [sent]));
       setText("");
     } catch (err) {
