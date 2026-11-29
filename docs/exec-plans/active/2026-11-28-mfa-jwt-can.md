@@ -17,3 +17,8 @@ Ngày 28/11/2026. Mục tiêu: TOTP tự nguyện, thu hồi JWT khi đăng xu�
 - CAN/ABS chưa có nguồn dữ liệu thực tương đương nghiên cứu (TD-69), chưa phát hiện/phân loại tấn công hoặc kiểm CARLA thật; frame sai chỉ là bằng chứng chất lượng dữ liệu. Các mục này tiếp tục mở, không suy ra trạng thái an toàn.
 - Đã đọc `AGENTS.md`, `CLAUDE.md`, quy tắc tên gói, `database-schema.md`, `01_schema.sql`, hướng dẫn frontend, ADR index và bốn tài liệu người dùng. Schema cũ được mô tả 34 bảng trong chỉ dẫn bàn giao, trong khi code sau migration 026 có 36 bảng; sau 027/028 là 39. Không tự nâng database hoặc khởi động lại backend đang dùng.
 - Đã xóa hai container demo và dữ liệu tmpfs; junction đến `frontend/node_modules` đã tháo an toàn. Bản sao kiểm thử trong thư mục temp còn lại vì lệnh xóa đệ quy bị kiểm duyệt tự động từ chối `blocked by policy`; cần người vận hành tự xử lý theo chính sách máy.
+
+## Cập nhật tiếp 29/11/2026
+
+- Đối chiếu timestamp giữa `frames` và `ground_truth` chuẩn hóa frame ID thập phân, nên `10` và `010` không thể che sai lệch đồng hồ; phép ghép sự kiện va chạm dùng cùng cách chuẩn hóa. Đây là kiểm tra tính nhất quán nguồn, không chứng minh giả mạo hay an toàn CAN.
+- Trần số phiên đang hoạt động và chuyển tiếp JWT cũ vẫn chưa triển khai. Test ở trên không chứng minh các yêu cầu đó. TD-69 vẫn mở do chưa có trace CAN/bốn bánh và bằng chứng nguồn.
