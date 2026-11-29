@@ -222,13 +222,9 @@ export default function AebMoboTrialsPage() {
                       {formatObjective(t.stopping_distance_m)}
                     </td>
                     <td className="px-3 py-3.5">
-                      {!hasCompleteTrialEvidence(t) ? (
-                        <span className="text-vehicsim-muted">Chưa đánh giá</span>
-                      ) : t.constraint_violated ? (
-                        <span className="font-bold text-vehicsim-danger">Vi phạm</span>
-                      ) : (
-                        <span className="font-bold text-vehicsim-ok">Thỏa mãn</span>
-                      )}
+                      <Tag withIcon tone={!hasCompleteTrialEvidence(t) ? "neutral" : t.constraint_violated ? "danger" : "ok"}>
+                        {!hasCompleteTrialEvidence(t) ? "Chưa đánh giá" : t.constraint_violated ? "Vi phạm" : "Thỏa mãn"}
+                      </Tag>
                     </td>
                     <td className="px-3 py-3.5 text-right">
                       {t.is_pareto_optimal && isFeasibleTrial(t) ? (

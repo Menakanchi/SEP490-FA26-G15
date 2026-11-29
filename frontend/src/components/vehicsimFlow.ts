@@ -9,7 +9,7 @@ export function teamJourneyLinks(reviewer: boolean): Record<JourneyStepKey, { la
       { label: "Nhập tham số", href: "/scenarios?new=1" },
     ],
     BASELINE: [
-      ...(!reviewer ? [{ label: "Chạy baseline", href: "/scenarios/run" }] : []),
+      ...(!reviewer ? [{ label: "Chạy CARLA", href: "/scenarios/run" }] : []),
       { label: "Dữ liệu CARLA", href: "/analysis/carla" },
     ],
     RESULTS: [{ label: "Kết quả & phân tích", href: "/analysis/failures" }],

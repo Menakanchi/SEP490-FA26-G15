@@ -161,7 +161,7 @@ export function VersionTable({
                     </div>
                   </td>
                   <td className="px-3 py-3.5">
-                    <Tag tone={STATUS_TONE[v.status]}>{STATUS_LABEL[v.status]}</Tag>
+                    <Tag withIcon tone={STATUS_TONE[v.status]}>{STATUS_LABEL[v.status]}</Tag>
                   </td>
                   {KEY_PARAMS.map((code) => {
                     const differs = baseline && v.id !== baseline.id && v.parameters[code] !== baseline.parameters[code];

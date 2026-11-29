@@ -231,7 +231,7 @@ export default function WorkspaceReportsPage() {
                     <span className="flex min-w-0 flex-1 flex-col gap-[3px]">
                       <span className="flex min-w-0 flex-wrap items-center gap-2 text-[14px] font-bold text-vehicsim-ink">
                         <span className="min-w-0 break-words">{r.title}</span>
-                        <Tag tone={STATUS[r.status].tone}>{STATUS[r.status].label}</Tag>
+                        <Tag withIcon tone={STATUS[r.status].tone}>{STATUS[r.status].label}</Tag>
                       </span>
                       <span className="truncate text-[12px] text-vehicsim-faint">
                         {r.submitted_by.full_name} · {r.project.name}

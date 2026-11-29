@@ -65,3 +65,29 @@ div[data-nextjs-data-runtime-error-collapsed-action],
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
 }
+
+/* Tailwind v4 preflight đặt `cursor: default` cho <button>: mọi phần tử bấm được hiện con trỏ bàn tay, phần tử bị khóa hiện not-allowed.
+   Nằm trong layer base nên class tiện ích (cursor-*) và CSS module của component vẫn ghi đè được. */
+@layer base {
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  [role="menuitem"],
+  [role="tab"],
+  [role="option"],
+  [role="switch"],
+  summary,
+  select:not(:disabled),
+  label[for],
+  input:is([type="checkbox"], [type="radio"], [type="submit"], [type="button"], [type="reset"], [type="file"], [type="range"], [type="color"]):not(:disabled),
+  a[href] {
+    cursor: pointer;
+  }
+
+  button:disabled,
+  [role="button"][aria-disabled="true"],
+  select:disabled,
+  input:disabled,
+  textarea:disabled {
+    cursor: not-allowed;
+  }
+}

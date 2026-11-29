@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { ChevronDown, ChevronRight, FolderOpen, House, LogOut, Settings } from "lucide-react";
+import { ChevronDown, ChevronRight, FolderOpen, House, LogOut, PanelLeftClose, PanelLeftOpen, Settings } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { useVehicSimContext } from "@/components/VehicSimContext";
 import { cx } from "@/components/VehicSimUi";
@@ -11,7 +11,8 @@ import { MEMBER_ROLES, WORKSPACE_ROLES } from "@/components/workspaceAccess";
 import { JOURNEY_STEPS, isVerifyEvidence, stepSummary, statusOf } from "@/components/project/journey";
 import { useJourney } from "@/components/project/ProjectJourneyContext";
 import { ProjectSwitcher } from "@/components/project/ProjectShell";
-import { PROJECT_CONTEXT_CLASS, ProjectIdentity, StepStatusIcon } from "@/components/project/ProjectUi";
+import { PROJECT_CONTEXT_CLASS, ProjectAvatar, ProjectIdentity, StepStatusIcon } from "@/components/project/ProjectUi";
+import { useSidebarCompact } from "@/components/SidebarCollapse";
 import { teamJourneyLinks } from "@/components/vehicsimFlow";
 import { vehicsimApi } from "@/services/vehicsim";
 import type { JourneyStepKey } from "@/types/vehicsim";
@@ -106,11 +107,11 @@ const GROUPS: Group[] = [
   },
   {
     key: "simulation",
-    label: "Chạy baseline",
+    label: "Chạy CARLA",
     icon: svgIcon("/vehicsim/icon-play.svg"),
     prefix: "/scenarios/run",
     children: [
-      { label: "Chạy baseline", href: "/scenarios/run" },
+      { label: "Chạy CARLA", href: "/scenarios/run" },
       { label: "Dữ liệu CARLA", href: "/analysis/carla" },
     ],
   },
@@ -240,6 +241,7 @@ function NavGroups({ groups, sections }: NavGroupsProps) {
   const pathname = usePathname();
   const search = useSearchParams();
   const [expandedKeys, setExpandedKeys] = useState<Record<string, boolean>>({});
+  const { compact } = useSidebarCompact();
 
   const navSections: NavSection[] = sections ?? (groups ? [{ id: "default", groups }] : []);
   const allGroups = navSections.flatMap((s) => s.groups);
@@ -264,6 +266,35 @@ function NavGroups({ groups, sections }: NavGroupsProps) {
 
   const bestChild = candidateChildren[0]?.child ?? null;
   const activeGroupKey = candidateChildren[0]?.groupKey ?? null;
+
+  if (compact) {
+    // Sidebar thu gọn: mỗi nhóm một icon, bấm vào mở trang đầu của nhóm; tên nhóm ở tooltip và aria-label.
+    return (
+      <nav aria-label="Điều hướng VehicSim" className="flex flex-col items-center gap-1">
+        {navSections.map((sec, secIdx) => (
+          <Fragment key={sec.id}>
+            {secIdx > 0 && <span aria-hidden className="my-2 h-px w-8 shrink-0 bg-slate-800" />}
+            {sec.groups.map((g) => {
+              const hasChildren = Boolean(g.children && g.children.length > 0);
+              const highlighted = activeGroupKey === g.key || (g.active ?? (!hasChildren && getMatchScore(g.href, pathname, search) > 0));
+              const target = g.href ?? g.children?.find((c) => c.href)?.href;
+              const tip = g.hint ? `${g.label} · ${g.hint}` : g.label;
+              const icon = g.icon ?? <span aria-hidden className="text-[13px] font-black">{[...g.label][0]}</span>;
+              const cls = cx(
+                "grid size-11 shrink-0 place-items-center rounded-xl transition-colors",
+                highlighted ? "bg-emerald-500/25 text-emerald-300" : "text-slate-300 hover:bg-white/10 hover:text-white",
+              );
+              return g.note || !target ? (
+                <span key={g.key} role="img" aria-label={`${g.label} (${g.note ?? "chưa hỗ trợ"})`} title={`${g.label} — ${g.note ?? "chưa hỗ trợ"}`} className={cx(cls, "cursor-not-allowed opacity-50")}>{icon}</span>
+              ) : (
+                <Link key={g.key} href={target} aria-label={g.label} title={tip} aria-current={highlighted ? "page" : undefined} className={cls}>{icon}</Link>
+              );
+            })}
+          </Fragment>
+        ))}
+      </nav>
+    );
+  }
 
   return (
     <nav aria-label="Điều hướng VehicSim" className="flex flex-col gap-3">
@@ -583,8 +614,8 @@ function ExperiencerNav() {
           { label: "Sinh từ mô tả", href: "/scenarios/new" },
           { label: "Nhập tham số", href: "/scenarios?new=1" },
         ]),
-        step("BASELINE", 2, "Chạy baseline", [
-          { label: "Chạy baseline", href: "/scenarios/run" },
+        step("BASELINE", 2, "Chạy CARLA", [
+          { label: "Chạy CARLA", href: "/scenarios/run" },
           { label: "Dữ liệu CARLA", href: "/analysis/carla" },
         ]),
         step("RESULTS", 3, "Xem kết quả", [
@@ -629,10 +660,37 @@ export function VehicSimSidebar() {
   const { user, logout } = useAuth();
   const [loggingOut, setLoggingOut] = useState(false);
   const [logoutError, setLogoutError] = useState("");
+  const { ctx } = useVehicSimContext();
+  const { compact, collapsed, toggle } = useSidebarCompact();
+  const toggleLabel = collapsed ? "Mở rộng thanh bên" : "Thu gọn thanh bên";
 
   return (
-    <aside className="flex flex-col gap-4 px-3.5 py-4 lg:sticky lg:top-0 lg:max-h-dvh lg:overflow-y-auto">
-      {user?.roleCode === "EXPERIENCER" ? (
+    <aside className={cx("flex flex-col gap-4 py-4 lg:sticky lg:top-0 lg:max-h-dvh lg:overflow-y-auto", compact ? "items-center px-2" : "px-3.5")}>
+      <button
+        type="button"
+        onClick={toggle}
+        aria-label={toggleLabel}
+        title={toggleLabel}
+        aria-expanded={!collapsed}
+        aria-controls="vehicsim-navigation"
+        className={cx(
+          "hidden min-h-9 items-center gap-2 rounded-lg px-2 text-[12.5px] font-semibold text-slate-400 transition-colors hover:bg-white/10 hover:text-white lg:flex",
+          compact ? "size-11 justify-center" : "self-end",
+        )}
+      >
+        {collapsed ? <PanelLeftOpen aria-hidden className="size-5" /> : <PanelLeftClose aria-hidden className="size-4" />}
+        {!compact && "Thu gọn"}
+      </button>
+      {compact ? (
+        <>
+          {ctx?.project && (user?.roleCode === "EXPERIENCER" || user?.roleCode === "ENGINEER" || user?.roleCode === "REVIEWER") && (
+            <Link href="/projects" aria-label={`Project đang mở: ${ctx.project.name}`} title={`Project đang mở: ${ctx.project.name}`} className="rounded-lg ring-1 ring-slate-700 hover:ring-emerald-400">
+              <ProjectAvatar name={ctx.project.name} />
+            </Link>
+          )}
+          {user?.roleCode === "EXPERIENCER" ? <ExperiencerNav /> : <TeamNav role={user?.roleCode ?? ""} />}
+        </>
+      ) : user?.roleCode === "EXPERIENCER" ? (
         <>
           <ProjectSwitcher />
           <ExperiencerNav />
@@ -646,7 +704,7 @@ export function VehicSimSidebar() {
         </>
       )}
 
-      <div className="border-t border-slate-800 pt-2.5">
+      <div className={cx("border-t border-slate-800 pt-2.5", compact && "w-full")}>
         <button
           type="button"
           title="Đăng xuất khỏi phiên làm việc"
@@ -664,10 +722,13 @@ export function VehicSimSidebar() {
               setLoggingOut(false);
             }
           }}
-          className="flex min-h-[44px] w-full items-center gap-2.5 rounded-xl px-3 text-[14px] font-bold text-slate-300 transition-colors hover:bg-rose-500/20 hover:text-rose-300"
+          className={cx(
+            "flex min-h-[44px] w-full items-center gap-2.5 rounded-xl text-[14px] font-bold text-slate-300 transition-colors hover:bg-rose-500/20 hover:text-rose-300",
+            compact ? "justify-center" : "px-3",
+          )}
         >
           <LogOut aria-hidden className="size-4.5 shrink-0" />
-          {loggingOut ? "Đang đăng xuất…" : "Đăng xuất"}
+          {!compact && (loggingOut ? "Đang đăng xuất…" : "Đăng xuất")}
         </button>
         {logoutError && <p role="alert" className="px-3 text-sm text-rose-200">{logoutError}</p>}
       </div>

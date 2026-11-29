@@ -291,13 +291,13 @@ export default function DescribeScenarioPage() {
             <p className="text-[13px] text-vehicsim-ink">
               {created.variants} biến thể
               {created.queued_runs
-                ? ` · đã xếp ${created.queued_runs} lượt chạy cơ sở — theo dõi tiến độ ở màn Chạy baseline.`
-                : " · chưa chạy cơ sở — bấm “Chạy cơ sở” ở màn Chạy baseline."}
+                ? ` · đã xếp ${created.queued_runs} lượt chạy cơ sở — theo dõi tiến độ ở màn Chạy CARLA.`
+                : " · chưa chạy cơ sở — bấm “Chạy cơ sở” ở màn Chạy CARLA."}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <PillButton variant="dark" href={`/scenarios?family=${created.scenario_id}`}>
-              Tiếp tục: Chạy baseline
+              Tiếp tục: Chạy CARLA
             </PillButton>
             <PillButton href={`/analysis/carla?family=${created.scenario_id}`}>Chạy trên CARLA</PillButton>
             <PillButton

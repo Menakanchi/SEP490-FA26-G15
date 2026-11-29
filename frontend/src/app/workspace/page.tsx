@@ -83,7 +83,7 @@ export default function WorkspacesPage() {
                           </div>
                         ))}
                       </dl>
-                      <Tag tone={w.status === "ACTIVE" ? "ok" : "neutral"}>{w.status === "ACTIVE" ? "Hoạt động" : "Đã lưu trữ"}</Tag>
+                      <Tag withIcon tone={w.status === "ACTIVE" ? "ok" : "neutral"}>{w.status === "ACTIVE" ? "Hoạt động" : "Đã lưu trữ"}</Tag>
                     </Link>
                   </li>
                 ))}

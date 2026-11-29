@@ -50,6 +50,7 @@ import type {
   VehicleSummary,
   WorkspaceDetail,
   WorkspaceMember,
+  WorkspaceMemberProfile,
   WorkspaceMemberCandidate,
   WorkspaceMemberRole,
   WorkspaceReport,
@@ -256,6 +257,8 @@ export const vehicsimApi = {
   workspaces: () => apiRequest<WorkspaceSummary[]>("/vehicsim/workspaces"),
   workspace: (id: number) => apiRequest<WorkspaceDetail>(`/vehicsim/workspaces/${id}`),
   workspaceMembers: (id: number) => apiRequest<WorkspaceMember[]>(`/vehicsim/workspaces/${id}/members`),
+  /** Hồ sơ một thành viên: chỉ Manager được gán của workspace / ADMIN (ADR-074). */
+  workspaceMemberProfile: (id: number, userId: number) => apiRequest<WorkspaceMemberProfile>(`/vehicsim/workspaces/${id}/members/${userId}`),
   workspaceMemberCandidates: (id: number, q: string) =>
     apiRequest<WorkspaceMemberCandidate[]>(`/vehicsim/workspaces/${id}/member-candidates${query({ q })}`),
   /** Thêm một tài khoản EXPERIENCER và cấp role cho người đó (ADR-045). */

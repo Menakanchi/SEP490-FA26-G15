@@ -4,6 +4,7 @@ import com.vsos.backend.config.OpenApiConfig;
 import com.vsos.backend.dto.workspace.WorkspaceDtos.AddMemberRequest;
 import com.vsos.backend.dto.workspace.WorkspaceDtos.MemberCandidate;
 import com.vsos.backend.dto.workspace.WorkspaceDtos.MemberItem;
+import com.vsos.backend.dto.workspace.WorkspaceDtos.MemberProfile;
 import com.vsos.backend.dto.workspace.WorkspaceDtos.RemoveMemberResult;
 import com.vsos.backend.dto.workspace.WorkspaceDtos.ReportDecisionRequest;
 import com.vsos.backend.dto.workspace.WorkspaceDtos.ReportItem;
@@ -82,6 +83,13 @@ public class WorkspaceController {
     @GetMapping("/workspaces/{workspaceId}/members")
     public List<MemberItem> members(@PathVariable long workspaceId, @AuthenticationPrincipal UserDetails user) {
         return workspaces.members(VehicSimAccess.requireWorkspaceRole(user), workspaceId);
+    }
+
+    @Operation(summary = "Hồ sơ một thành viên: liên hệ, hoạt động, project, task và báo cáo trong workspace (Manager được gán / ADMIN, ADR-074)")
+    @GetMapping("/workspaces/{workspaceId}/members/{memberUserId}")
+    public MemberProfile memberProfile(@PathVariable long workspaceId, @PathVariable long memberUserId, @AuthenticationPrincipal UserDetails user) {
+        // Service chỉ cho Manager được gán của workspace hoặc ADMIN; mọi người khác nhận 404 (không lộ workspace / thành viên).
+        return workspaces.memberProfile(VehicSimAccess.userId(user), VehicSimAccess.roleOf(user), workspaceId, memberUserId);
     }
 
     @Operation(summary = "M4 — Tìm tài khoản EXPERIENCER để thêm, chỉ theo email đúng hoàn toàn (trống hoặc khớp một phần: danh sách rỗng)")

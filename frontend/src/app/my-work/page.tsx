@@ -364,7 +364,7 @@ function MyWorkContent() {
                             ))}
                           </select>
                         ) : (
-                          <Tag tone={STATUS[t.task.status].tone}>{STATUS[t.task.status].label}</Tag>
+                          <Tag withIcon tone={STATUS[t.task.status].tone}>{STATUS[t.task.status].label}</Tag>
                         )}
                       </span>
                       <span className="flex w-[140px] shrink-0 items-center gap-2 pr-3">
@@ -425,7 +425,7 @@ function MyWorkContent() {
                 <div key={r.id} className="flex flex-col gap-1 border-t border-solid border-vehicsim-line px-5 py-3">
                   <span className="flex items-center gap-2">
                     <span className="min-w-0 flex-1 truncate text-[13px] font-bold text-vehicsim-ink">{r.title}</span>
-                    <Tag tone={REPORT_STATUS[r.status].tone}>{REPORT_STATUS[r.status].label}</Tag>
+                    <Tag withIcon tone={REPORT_STATUS[r.status].tone}>{REPORT_STATUS[r.status].label}</Tag>
                     <span className="w-[90px] text-right text-[12px] text-vehicsim-faint">{fmt.date(r.created_date)}</span>
                   </span>
                   <span className="text-[12px] text-vehicsim-faint">

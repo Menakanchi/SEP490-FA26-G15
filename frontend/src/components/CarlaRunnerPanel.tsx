@@ -5,7 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { CarlaRunVideo } from "@/components/CarlaRunVideo";
 import { useVehicSimContext } from "@/components/VehicSimContext";
-import { Card, ErrorNote, PillButton, StatCard, Tag, cx, runCode, simulatorLabel } from "@/components/VehicSimUi";
+import { AebSwitch, Card, ErrorNote, PillButton, StatCard, Tag, cx, runCode, simulatorLabel } from "@/components/VehicSimUi";
 import { vi } from "@/components/vehicsimI18n";
 import { useAuth } from "@/context/AuthContext";
 import { vehicsimApi } from "@/services/vehicsim";
@@ -263,10 +263,10 @@ export function CarlaRunnerPanel({ tab, onViewRuns }: { tab: "run" | "history" |
           <div key={run.id} className={cx("flex flex-wrap items-center justify-between gap-x-5 gap-y-2 px-4 py-3.5 text-[13px]", selected === run.id && "bg-vehicsim-soft")}>
             <div className="flex min-w-0 flex-wrap items-center gap-2">
               <span className="mr-1 font-bold tabular-nums text-vehicsim-ink">{runCode(run.id)}</span>
-              <Tag tone={run.status === "FAILED" ? "danger" : run.status === "COMPLETED" ? "ok" : "neutral"}>{statusLabel[run.status]}</Tag>
+              <Tag withIcon tone={run.status === "FAILED" ? "danger" : run.status === "COMPLETED" ? "ok" : "neutral"}>{statusLabel[run.status]}</Tag>
               {ctx?.families.find(f => f.id === run.scenario_id) && <Tag tone="neutral">{ctx.families.find(f => f.id === run.scenario_id)?.name}</Tag>}
               {isAdmin && projectName(run.project_id) && <Tag tone="neutral">{projectName(run.project_id)}</Tag>}
-              {run.aeb_mode === "OFF" && <Tag tone="neutral">AEB tắt</Tag>}
+              {run.aeb_mode === "OFF" && <AebSwitch on={false} />}
               {run.regression_test_id != null && <Tag tone="neutral">Hồi quy</Tag>}
               {run.optimization_trial_id != null && <Tag tone="neutral">Tối ưu</Tag>}
             </div>

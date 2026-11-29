@@ -319,7 +319,7 @@ export function ProjectSwitcher() {
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
-        className={cx(PROJECT_CONTEXT_CLASS, "flex w-full items-center gap-3 text-left hover:bg-slate-800")}
+        className={cx(PROJECT_CONTEXT_CLASS, "flex w-full cursor-pointer items-center gap-3 text-left transition-colors hover:border-slate-600 hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-emerald-400")}
       >
         {!current && <FolderOpen className="size-5 text-vehicsim-muted" />}
         <ProjectIdentity project={current} label="Project đang mở" fallback={choosing ? "Chưa chọn project" : "Đang tải…"} />
