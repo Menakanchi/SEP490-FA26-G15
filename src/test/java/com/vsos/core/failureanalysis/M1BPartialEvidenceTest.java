@@ -57,4 +57,60 @@ class M1BPartialEvidenceTest {
             assertThat(at(new DiagnosticReport().analyze(r),"/report/physical_outcome/value")).isEqualTo("COLLISION");
         }
     }
+
+    private Map<String,Object> timelineWithRecorder(String frames,String groundTruth) throws Exception {
+        run("carla-0.9.16-xosc15");Path sensors=dir.resolve("runs/UNIT/rep1_a1/sensors");
+        Files.writeString(sensors.resolve("frames.csv"),"frame,sim_time_s,brake\n"+frames);
+        if(groundTruth!=null)Files.writeString(sensors.resolve("ground_truth.csv"),"frame,sim_time_s,actor_id,role\n"+groundTruth);
+        try(var adapter=new RawArtifactAdapter(dir)) {
+            var r=adapter.read("runs/UNIT/rep1_a1");return new AebTimelineBuilder().build(r,new EvidenceValidator().validate(r)).json();
+        }
+    }
+    @Test void clockSupportIsOnlyForMatchedRecorderFrames() throws Exception {
+        var t=timelineWithRecorder("10,0.0,0\n11,0.01,0\n", "10,0.0,100,ego\n");
+        assertThat(at(t,"/clock_comparison/recorder_frames_to_ground_truth/status")).isEqualTo("VERIFIED_MATCHED_FRAMES");
+        assertThat(at(t,"/clock_comparison/recorder_frames_to_ground_truth/matched_rows")).isEqualTo(1);
+        assertThat(at(t,"/clock_comparison/core_to_recorder/status")).isEqualTo("UNVERIFIED");
+        assertThat(at(t,"/clock_comparison/core_to_recorder/offset_s")).isNull();
+        assertThat(at(t,"/event_evidence/physical_braking_onset/value")).isNull();
+    }
+    @Test void conflictingRecorderClockDoesNotInventOffsetOrEraseCoreEvents() throws Exception {
+        var t=timelineWithRecorder("10,0.0,0\n11,0.01,0\n", "10,0.005,100,ego\n");
+        assertThat(at(t,"/clock_comparison/recorder_frames_to_ground_truth/status")).isEqualTo("INCOMPATIBLE");
+        assertThat(at(t,"/clock_comparison/core_to_recorder/offset_s")).isNull();
+        assertThat(at(t,"/event_evidence/last_core_sample/value")).isEqualTo(.01);
+    }
+    @Test void missingRecorderMappingAndFrameGapsAreNotClaimedAsSynchronized() throws Exception {
+        var t=timelineWithRecorder("10,0.0,0\n12,0.02,0\n", "13,0.03,100,ego\n");
+        assertThat(at(t,"/clock_comparison/recorder_frames_to_ground_truth/status")).isEqualTo("UNVERIFIED");
+        assertThat(at(t,"/clock_comparison/recorder_trace/frame_id_gaps")).isEqualTo(1);
+        assertThat(at(t,"/event_evidence/scenario_end/value")).isNull();
+    }
+    @Test void timestampRepeatedOnDifferentFramesOrMovingBackwardsIsInvalid() throws Exception {
+        var t=timelineWithRecorder("10,0.01,0\n11,0.01,0\n", "10,0.01,100,ego\n");
+        assertThat(at(t,"/clock_comparison/recorder_frames_to_ground_truth/status")).isEqualTo("INVALID");
+    }
+    @Test void invalidRecorderTimeOrFrameCannotSupportClockComparison() throws Exception {
+        for(String rows:List.of("10,-1,0\n", "10,NaN,0\n", "bad,0.01,0\n",
+                "11,0.01,0\n10,0.02,0\n", "10,0.01,0\n10,0.02,0\n")) {
+            var t=timelineWithRecorder(rows,"10,0.01,100,ego\n");
+            assertThat(at(t,"/clock_comparison/recorder_frames_to_ground_truth/status")).as(rows).isEqualTo("INVALID");
+            assertThat(at(t,"/clock_comparison/core_to_recorder/offset_s")).isNull();
+        }
+    }
+    @Test void aebOffDecisionIsExplicitlyShadowAndNotAppliedControl() throws Exception {
+        Run source=run("carla-0.9.16-xosc15");
+        @SuppressWarnings("unchecked") var data=(Map<String,Object>)MiniJson.parse(MiniJson.write(source.artifact("result").data()));
+        @SuppressWarnings("unchecked") var outcome=(Map<String,Object>)data.get("outcome");
+        @SuppressWarnings("unchecked") var metrics=(Map<String,Object>)outcome.get("metrics");
+        metrics.put("aeb_decision_t",.01);outcome.put("case",obj("aeb_mode","OFF"));
+        var artifacts=new LinkedHashMap<>(source.artifacts());var old=source.artifact("result");
+        artifacts.put("result",new Artifact(old.id(),source.runKey(),old.uri(),old.sha256(),old.mediaType(),old.integrity(),data,old.issues(),old.provenance()));
+        var r=new Run(source.runKey(),source.caseKey(),source.directory(),artifacts,source.identityIssues());
+        var t=new AebTimelineBuilder().build(r,new EvidenceValidator().validate(r)).json();
+        assertThat(at(t,"/event_evidence/aeb_decision/status")).isEqualTo("NOT_APPLICABLE");
+        assertThat(at(t,"/event_evidence/shadow_decision/value")).isEqualTo(.01);
+        assertThat(at(t,"/event_evidence/applied_aeb_control/status")).isEqualTo("NOT_APPLICABLE");
+        assertThat(at(t,"/event_evidence/physical_braking_onset/value")).isNull();
+    }
 }

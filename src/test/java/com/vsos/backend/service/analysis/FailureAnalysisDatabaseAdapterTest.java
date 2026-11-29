@@ -40,6 +40,118 @@ class FailureAnalysisDatabaseAdapterTest {
         var uploaded=service.ingest(4,7,new java.io.ByteArrayInputStream(raw),raw.length,null);
         assertThat(uploaded.get("identity_disagreement")).isEqualTo("NONE_DETECTED");
     }
+    @Test void playbackLinkPinsOriginalAttemptAndRefusesChangedProjectionOrForeignProject() throws Exception {
+        var execution=adapter.analyze(4,7,2499,false,null);
+        String report=service.list(Kind.REPORT,4,execution.get("id").toString(),20,0).getFirst().get("id").toString();
+        Map<String,Object> producer=FailureAnalysisJson.object(raw);
+        var playback=new LinkedHashMap<>(row.asMap());
+        playback.put("simulator_type","CARLA");
+        playback.put("telemetry_json",new String(FailureAnalysisJson.bytes(obj("frames",at(producer,"/outcome/frames"),
+                "events",at(producer,"/outcome/events"))),java.nio.charset.StandardCharsets.UTF_8));
+        when(repo.playbackRun(4,2499)).thenReturn(new Row(playback));
+        var link=adapter.playbackLink(4,report);
+        assertThat(link).containsEntry("report_id",report).containsEntry("execution_id",execution.get("id"))
+                .containsEntry("identity_status","VERIFIED_CURRENT_PRODUCER")
+                .containsEntry("producer_sha256",sha256(raw)).containsEntry("projection_status","VERIFIED_FRAMES_AND_EVENTS");
+        var mappings=com.vsos.backend.common.Json.asList(link.get("event_frame_mapping"));
+        assertThat(link).containsEntry("event_mapping_status","PARTIAL_EXACT_CORE_FRAMES");
+        assertThat(mappings).anySatisfy(m -> {
+            assertThat(at(m,"/event")).isEqualTo("aeb_decision");
+            assertThat(((Number)at(m,"/frame_index")).intValue()).isEqualTo(235);
+            assertThat(at(m,"/time_s")).isEqualTo(2.35);
+            assertThat(at(m,"/status")).isEqualTo("VERIFIED_EXACT_CORE_SAMPLE");
+        });
+        assertThat(com.vsos.backend.common.Json.asList(link.get("reason_codes"))).contains("EVENT_CLOCK_OR_FRAME_LINK_UNVERIFIED");
+        assertThatThrownBy(()->adapter.playbackLink(2,report)).hasMessage("RESOURCE_NOT_FOUND");
+
+        var changed=new LinkedHashMap<>(playback);changed.put("attempt",row.lng("attempt")+1);
+        when(repo.playbackRun(4,2499)).thenReturn(new Row(changed));
+        assertThat(com.vsos.backend.common.Json.asList(adapter.playbackLink(4,report).get("reason_codes"))).contains("REPORT_PLAYBACK_ATTEMPT_MISMATCH");
+        changed=new LinkedHashMap<>(playback);changed.put("scenario_version_id",999L);
+        when(repo.playbackRun(4,2499)).thenReturn(new Row(changed));
+        assertThat(com.vsos.backend.common.Json.asList(adapter.playbackLink(4,report).get("reason_codes"))).contains("REPORT_IDENTITY_MISMATCH:variant_id");
+        changed=new LinkedHashMap<>(playback);changed.put("telemetry_json","{\"frames\":[],\"events\":[]}");
+        when(repo.playbackRun(4,2499)).thenReturn(new Row(changed));
+        assertThat(adapter.playbackLink(4,report)).containsEntry("projection_status","MISMATCH")
+                .containsEntry("event_frame_mapping",List.of());
+    }
+    @Test void playbackLinkAcceptsDatabaseCollectionOnlyWhenMemberShaMatches() throws Exception {
+        var execution=adapter.analyze(4,7,1033,true,null);
+        String report=service.list(Kind.REPORT,4,execution.get("id").toString(),20,0).getFirst().get("id").toString();
+        Map<String,Object> producer=FailureAnalysisJson.object(raw);
+        var playback=new LinkedHashMap<>(row.asMap());
+        playback.put("telemetry_json",new String(FailureAnalysisJson.bytes(obj("frames",at(producer,"/outcome/frames"),
+                "events",at(producer,"/outcome/events"))),java.nio.charset.StandardCharsets.UTF_8));
+        when(repo.playbackRun(4,2499)).thenReturn(new Row(playback));
+        assertThat(adapter.playbackLink(4,report)).containsEntry("identity_status","VERIFIED_CURRENT_PRODUCER")
+                .containsEntry("producer_sha256",sha256(raw)).containsEntry("projection_status","VERIFIED_FRAMES_AND_EVENTS");
+    }
+    @Test void playbackLinkReportsMissingOfficialSourceAndNeverReadsDisk() throws Exception {
+        var execution=adapter.analyze(4,7,2499,false,null);
+        String report=service.list(Kind.REPORT,4,execution.get("id").toString(),20,0).getFirst().get("id").toString();
+        when(repo.playbackRun(4,2499)).thenReturn(row);
+        String source=execution.get("source_id").toString();
+        store.rows.remove(source);
+        assertThat(com.vsos.backend.common.Json.asList(adapter.playbackLink(4,report).get("reason_codes"))).contains("DB_RESULT_NOT_PERSISTED");
+        assertThat(Files.exists(runs.runDir(2499).resolve("result.json"))).isTrue();
+    }
+    @Test void playbackLinkRechecksAttemptAndProjectionBeforeReturningVerified() throws Exception {
+        var execution=adapter.analyze(4,7,2499,false,null);
+        String report=service.list(Kind.REPORT,4,execution.get("id").toString(),20,0).getFirst().get("id").toString();
+        Map<String,Object> producer=FailureAnalysisJson.object(raw);
+        var playback=new LinkedHashMap<>(row.asMap());
+        playback.put("telemetry_json",new String(FailureAnalysisJson.bytes(obj("frames",at(producer,"/outcome/frames"),
+                "events",at(producer,"/outcome/events"))),java.nio.charset.StandardCharsets.UTF_8));
+        var changedAttempt=new LinkedHashMap<>(playback);changedAttempt.put("attempt",row.lng("attempt")+1);
+        var changedTelemetry=new LinkedHashMap<>(playback);changedTelemetry.put("telemetry_json","{\"frames\":[],\"events\":[]}");
+        for (Row changed : Arrays.asList(new Row(changedAttempt),new Row(changedTelemetry),null)) {
+            when(repo.playbackRun(4,2499)).thenReturn(new Row(playback),changed);
+            var link=adapter.playbackLink(4,report);
+            assertThat(link).containsEntry("identity_status","UNVERIFIED").containsEntry("projection_status","UNVERIFIED")
+                    .containsEntry("event_mapping_status","UNVERIFIED").containsEntry("event_frame_mapping",List.of());
+            assertThat(com.vsos.backend.common.Json.asList(link.get("reason_codes"))).contains("PLAYBACK_CHANGED_RECHECK");
+        }
+    }
+    @Test void playbackLinkDoesNotClaimMissingEventsWereVerified() throws Exception {
+        Map<String,Object> producer=FailureAnalysisJson.object(raw);
+        ((Map<String,Object>)producer.get("outcome")).remove("events");
+        byte[] missingEvents=FailureAnalysisJson.bytes(producer);
+        store.rows.clear();service.persistProducerResult(row,missingEvents);
+        var execution=adapter.analyze(4,7,2499,false,null);
+        String report=service.list(Kind.REPORT,4,execution.get("id").toString(),20,0).getFirst().get("id").toString();
+        var playback=new LinkedHashMap<>(row.asMap());
+        playback.put("telemetry_json",new String(FailureAnalysisJson.bytes(obj("frames",at(producer,"/outcome/frames"))),java.nio.charset.StandardCharsets.UTF_8));
+        when(repo.playbackRun(4,2499)).thenReturn(new Row(playback));
+        var link=adapter.playbackLink(4,report);
+        assertThat(link).containsEntry("identity_status","VERIFIED_CURRENT_PRODUCER")
+                .containsEntry("projection_status","VERIFIED_FRAMES_EVENTS_UNAVAILABLE");
+        assertThat(com.vsos.backend.common.Json.asList(link.get("reason_codes"))).contains("PLAYBACK_EVENTS_UNAVAILABLE");
+    }
+    @Test void uploadedIdenticalBytesAreNotAnOfficialDatabaseReportSource() throws Exception {
+        var upload=service.ingest(4,7,new java.io.ByteArrayInputStream(raw),raw.length,null);
+        var execution=service.analyze(4,upload.get("id").toString(),null);
+        String report=service.list(Kind.REPORT,4,execution.get("id").toString(),20,0).getFirst().get("id").toString();
+        when(repo.playbackRun(4,2499)).thenReturn(row);
+        var link=adapter.playbackLink(4,report);
+        assertThat(link).containsEntry("identity_status","UNVERIFIED");
+        assertThat(com.vsos.backend.common.Json.asList(link.get("reason_codes"))).contains("REPORT_PRODUCER_SOURCE_MISMATCH");
+    }
+    @Test void approvedContextStyleCollectionMembersAreBoundToOfficialSource() throws Exception {
+        var execution=adapter.analyze(4,7,1033,true,null);
+        byte[] collection=service.download(Kind.SOURCE,4,execution.get("source_id").toString());
+        var producer=service.producerResult(row);
+        var provenance=obj("origin","MODULE2_RESULT_DATABASE","selection_kind","COLLECTION","project_id",4,
+                "members",obj("2499",obj("source_id",producer.id(),"source_sha256",sha256(raw),"attempt",row.lng("attempt"))));
+        String source=service.ingestDatabase(4,7,collection,provenance).get("id").toString();
+        var current=service.analyze(4,source,null);
+        String report=service.list(Kind.REPORT,4,current.get("id").toString(),20,0).getFirst().get("id").toString();
+        Map<String,Object> document=FailureAnalysisJson.object(raw);
+        var playback=new LinkedHashMap<>(row.asMap());
+        playback.put("telemetry_json",new String(FailureAnalysisJson.bytes(obj("frames",at(document,"/outcome/frames"),
+                "events",at(document,"/outcome/events"))),java.nio.charset.StandardCharsets.UTF_8));
+        when(repo.playbackRun(4,2499)).thenReturn(new Row(playback));
+        assertThat(adapter.playbackLink(4,report)).containsEntry("identity_status","VERIFIED_CURRENT_PRODUCER");
+    }
     @Test void noForeignProjectAndNoWritesToProducerRepository() {
         assertThatThrownBy(()->adapter.inspect(2,2499,false)).hasMessage("DB_SELECTION_NOT_FOUND");verify(repo,never()).artifacts(eq(2L),anyLong());
     }

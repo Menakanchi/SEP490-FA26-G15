@@ -35,6 +35,14 @@ public class FailureAnalysisDatabaseRepository {
                 + "WHERE project_id=? AND id=? AND simulator_type='CARLA' AND status='COMPLETED'", project, id);
     }
 
+    /** Read-only playback projection; unlike the CARLA intake list, supports every completed simulator. */
+    public Row playbackRun(long project, long id) {
+        return db.first("SELECT " + IDENTITY + ",simulator_type,telemetry_json, "
+                + "(SELECT s.name FROM scenarios s WHERE s.id=simulation_runs.scenario_id AND s.project_id=simulation_runs.project_id) AS scenario_family "
+                + "FROM simulation_runs "
+                + "WHERE project_id=? AND id=? AND status='COMPLETED'", project, id);
+    }
+
     public Row variant(long project, long id) {
         return db.first("SELECT v.id,v.scenario_id,v.version_no FROM scenario_versions v JOIN scenarios s ON s.id=v.scenario_id "
                 + "WHERE s.project_id=? AND v.id=?", project, id);

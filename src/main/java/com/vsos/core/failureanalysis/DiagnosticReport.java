@@ -100,6 +100,7 @@ public final class DiagnosticReport {
         input.put("analysis_context_version",supplied.schemaVersion());input.put("analysis_context_as_of",supplied.asOf()==null?null:supplied.asOf().toString());
         envelope.put("implementation_stage","M1B");envelope.put("analyzer_build_id","failure-analysis-m1b/1.0.3-batch03");
         envelope.put("handoff_reference",missing("MOBO_HANDOFF_OUT_OF_SCOPE_M1B",null));
+        report.put("data_foundation",new DataFoundation().inspect(run,report,verified));
         envelope.put("content_digest",EvidenceReport.contentDigest(envelope));
         @SuppressWarnings("unchecked") Map<String,Object> frozen=(Map<String,Object>)freeze(envelope);return frozen;
     }

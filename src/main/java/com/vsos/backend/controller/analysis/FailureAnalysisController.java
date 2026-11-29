@@ -218,6 +218,11 @@ public class FailureAnalysisController {
         return download(Kind.REPORT, project(user), id);
     }
 
+    @GetMapping("/reports/{id}/playback-link")
+    public Map<String, Object> reportPlaybackLink(@AuthenticationPrincipal UserDetails user, @PathVariable String id) throws IOException {
+        return database.playbackLink(project(user), id);
+    }
+
     @GetMapping("/handoffs/{id}")
     public Map<String, Object> handoff(@AuthenticationPrincipal UserDetails user, @PathVariable String id) {
         return service.metadata(Kind.HANDOFF, project(user), id);

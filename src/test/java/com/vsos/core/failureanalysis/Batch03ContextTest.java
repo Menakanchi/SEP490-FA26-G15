@@ -180,6 +180,17 @@ class Batch03ContextTest {
         assertThat(at(report,"/report/feasibility_results/0/calibration_applicability")).isEqualTo(expected);assertThat(at(report,"/report/physical_feasibility/status")).isEqualTo("UNKNOWN");}
     @Test void missingResidualIsNotFabricatedEvenInDomain(){Run r=run("INEFFECTIVE_BRAKING");var p=mutate(calibration(r,"pedal_to_deceleration",.9),"/payload/predicates/measured_residual/source_refs",List.of());
         var report=analyze(r,context(p));assertThat(at(report,"/report/calibration_applicability/0/status")).isEqualTo("IN_DOMAIN");assertThat(at(report,"/report/calibration_applicability/0/measured_residual/status")).isEqualTo("UNKNOWN");}
+    @Test void foundationPreservesReviewedCalibrationDomainAndMissingResidual(){Run r=run("INEFFECTIVE_BRAKING");
+        var good=analyze(r,context(calibration(r,"conditional_braking_model",.9)));
+        assertThat(at(good,"/report/data_foundation/calibration/fields/conditional_braking_model/status")).isEqualTo("IN_DOMAIN");
+        var outside=analyze(r,context(calibration(r,"conditional_braking_model",.75)));
+        assertThat(at(outside,"/report/data_foundation/calibration/fields/conditional_braking_model/status")).isEqualTo("OUT_OF_DOMAIN");
+        assertThat(at(outside,"/report/data_foundation/reason_details/0/missing_vi").toString()).contains("ngoài phạm vi");
+        var missing=mutate(calibration(r,"pedal_to_deceleration",.9),"/payload/predicates/measured_residual/source_refs",List.of());
+        var report=analyze(r,context(missing));
+        assertThat(at(report,"/report/data_foundation/calibration/fields/pedal_to_deceleration/reviewed_evidence/measured_residual/status")).isEqualTo("UNKNOWN");
+        assertThat(at(report,"/report/physical_feasibility/status")).isEqualTo("UNKNOWN");
+    }
     @Test void suppliedVerifiedBaselineUsesExistingBindingChecksOnly() throws Exception {Run r=run("INEFFECTIVE_BRAKING");var original=M1CFixture.create().input().members().getFirst().baselineBinding();
         var binding=M1CFixture.change(original,"/run/result_sha256",r.artifact("result").sha256());var empty=AnalysisContext.empty();
         var c=new AnalysisContext(empty.schemaVersion(),empty.packages(),empty.sources(),empty.authorities(),AS_OF,binding);

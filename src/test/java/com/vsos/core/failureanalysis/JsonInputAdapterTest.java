@@ -146,4 +146,87 @@ class JsonInputAdapterTest {
         var p=InputResourcePolicy.defaults();var small=new InputResourcePolicy(p.maxArchiveBytes(),64,p.maxTotalBytes(),p.maxCompressionRatio(),p.maxMembers(),p.maxRuns(),p.maxRecords(),p.maxRunRecords(),p.maxRowChars(),p.maxColumns(),p.maxJsonDepth(),p.maxStringChars(),p.maxTokenChars(),p.maxJsonValues(),p.maxRetainedChargeBytes(),p.maxWork());
         Path path=write(document(1,1032,42,"ON"));assertThatThrownBy(()->new JsonInputAdapter(path,small,null)).isInstanceOf(InputRejectedException.class).hasMessageContaining("RESOURCE_LIMIT_EXCEEDED");
     }
+    @Test void foundationKeepsCanonicalValuesAndDoesNotClaimStoppedOrCalibrated()throws Exception {
+        var doc=document(1,1032,42,"ON");map(doc,"/outcome/metrics").put("ego_final_speed_mps",3.);
+        try(var a=new JsonInputAdapter(write(doc))){var report=new DiagnosticReport().analyze(a.runs().getFirst());
+            assertThat(at(report,"/report/data_foundation/objectives/stopping_distance_m/end_state")).isEqualTo("MOVING_AT_END");
+            assertThat(at(report,"/report/objectives/stopping_distance_m/canonical_value/value")).isEqualTo(4.);
+            assertThat(at(report,"/report/objectives/stopping_distance_m/decomposition/extrapolated_component/value")).isNull();
+            assertThat(at(report,"/report/data_foundation/calibration/fields/conditional_braking_model/status")).isEqualTo("UNKNOWN");
+            assertThat(at(report,"/report/data_foundation/groups/physical_braking/status")).isEqualTo("MISSING");
+            assertThat(at(report,"/report/data_foundation/groups/baseline_parameters/status")).isEqualTo("MISSING");
+            assertThat(at(report,"/report/data_foundation/reason_details").toString()).contains("còn di chuyển","Chưa");
+        }
+    }
+    @ParameterizedTest @ValueSource(strings={"carla-0.9.16-xosc8","carla-0.9.16-xosc15","unrecognized"})
+    void foundationRecordsImpactBasisOnlyForExplicitSimulatorProfiles(String simulator)throws Exception {
+        var doc=document(1,1032,42,"ON");doc.put("simulator",simulator);map(doc,"/dataset/identity").put("simulator",simulator);
+        try(var a=new JsonInputAdapter(write(doc))){var report=new DiagnosticReport().analyze(a.runs().getFirst());
+            assertThat(at(report,"/report/data_foundation/objectives/impact_speed_mps/basis")).isEqualTo(
+                    simulator.endsWith("xosc8")?"EGO_SPEED_AT_CORE_COLLISION_TICK":simulator.endsWith("xosc15")?"RELATIVE_SPEED_AT_CORE_COLLISION_TICK":"UNKNOWN");
+            assertThat(at(report,"/report/objectives/impact_speed_mps/canonical_value/value")).isEqualTo(3.);
+        }
+    }
+    @Test void foundationDoesNotTreatZeroRoundedFinalSpeedAsProvedPhysicalStop()throws Exception {
+        var doc=document(1,1032,42,"ON");map(doc,"/outcome/metrics").put("ego_final_speed_mps",0.);
+        try(var a=new JsonInputAdapter(write(doc))){var report=new DiagnosticReport().analyze(a.runs().getFirst());
+            assertThat(at(report,"/report/data_foundation/objectives/stopping_distance_m/end_state")).isEqualTo("RECORDED_ZERO_AT_END");
+            assertThat(at(report,"/report/data_foundation/groups/stopped/label_vi")).isEqualTo("Tốc độ cuối được ghi nhận");
+            assertThat(at(report,"/report/data_foundation/groups/stopped/limitations_vi").toString()).contains("không chứng minh");
+        }
+    }
+    @ParameterizedTest @ValueSource(strings={"ON","OFF"})
+    void foundationDoesNotDescribeExtrapolationWhenCanonicalStoppingDistanceIsAbsent(String mode)throws Exception {
+        var doc=document(1,1032,42,mode);map(doc,"/outcome/metrics").put("ego_final_speed_mps",3.);
+        map(doc,"/outcome/metrics").put("stopping_distance_m",null);map(doc,"/evaluation/aeb_result").put("stopping_distance_m",null);
+        try(var a=new JsonInputAdapter(write(doc))){var report=new DiagnosticReport().analyze(a.runs().getFirst());
+            assertThat(at(report,"/report/data_foundation/objectives/stopping_distance_m/end_state")).isEqualTo("MOVING_AT_END");
+            assertThat(at(report,"/report/objectives/stopping_distance_m/canonical_value/value")).isNull();
+            assertThat(at(report,"/report/data_foundation/reason_details").toString()).doesNotContain("STOPPING_DISTANCE_MAY_INCLUDE_MODEL_TAIL");
+        }
+    }
+    @Test void foundationMarksOffDecisionAsShadowNotAppliedDecision()throws Exception {
+        var doc=document(1,1032,42,"OFF");map(doc,"/outcome/metrics").put("aeb_decision_t",.01);
+        try(var a=new JsonInputAdapter(write(doc))){var report=new DiagnosticReport().analyze(a.runs().getFirst());
+            assertThat(at(report,"/report/data_foundation/groups/decision/evidence/0/status")).isEqualTo("NOT_APPLICABLE");
+            assertThat(at(report,"/report/data_foundation/groups/decision/evidence/0/semantic")).isEqualTo("NOT_APPLICABLE");
+            assertThat(at(report,"/report/data_foundation/groups/decision/evidence/1/value")).isEqualTo(.01);
+            assertThat(at(report,"/report/data_foundation/reason_details").toString()).doesNotContain("CLOCK_OR_PHYSICAL_ONSET_UNVERIFIED");
+            assertThat(at(report,"/report/failure_candidates")).isEqualTo(List.of());
+        }
+    }
+    @Test void foundationDoesNotExplainCommandToPhysicalDelayWhenCommandWasNotObserved()throws Exception {
+        var doc=document(1,1032,42,"ON");
+        try(var a=new JsonInputAdapter(write(doc))){var report=new DiagnosticReport().analyze(a.runs().getFirst());
+            assertThat(at(report,"/report/aeb_timeline/command_onset/value")).isNull();
+            assertThat(at(report,"/report/data_foundation/reason_details").toString()).doesNotContain("CLOCK_OR_PHYSICAL_ONSET_UNVERIFIED");
+        }
+    }
+    @Test void foundationDistinguishesStandaloneResultBytesFromCollectionContainerHash()throws Exception {
+        var doc=document(1,1032,42,"ON");
+        Path standalone=write(doc),container=write(collection(List.of(doc,document(2,1032,42,"OFF"))));
+        try(var a=new JsonInputAdapter(standalone);var b=new JsonInputAdapter(container)){
+            var standaloneInfo=at(new DiagnosticReport().analyze(a.runs().getFirst()),"/report/data_foundation/source_integrity");
+            var memberInfo=at(new DiagnosticReport().analyze(b.runs().getFirst()),"/report/data_foundation/source_integrity");
+            assertThat(at(standaloneInfo,"/scope")).isEqualTo("STANDALONE_RESULT_BYTES");
+            assertThat(at(standaloneInfo,"/sha256")).isEqualTo(sha256(Files.readAllBytes(standalone)));
+            assertThat(at(memberInfo,"/scope")).isEqualTo("COLLECTION_CONTAINER_BYTES_NOT_MEMBER_BYTES");
+            assertThat(at(memberInfo,"/sha256")).isEqualTo(sha256(Files.readAllBytes(container)));
+            assertThat(at(memberInfo,"/sha256")).isNotEqualTo(at(standaloneInfo,"/sha256"));
+            assertThat(at(memberInfo,"/integrity")).isEqualTo("UNVERIFIED");
+            assertThat(at(memberInfo,"/provenance/json_root_pointer")).isEqualTo("/runs/0/result");
+        }
+    }
+    @ParameterizedTest @ValueSource(strings={"CARLA","KINEMATIC"})
+    void foundationReportsProfileSpecificJerkWithoutReplacingCanonical(String profile)throws Exception {
+        var doc=document(1,1032,42,"ON");
+        if(profile.equals("CARLA"))map(doc,"/outcome/case").put("carla",obj("fixed_delta_seconds",.01,"jerk_filtered",obj(
+                "signal","ego_a","window","T_AEB to end of run","filter",obj("type","butterworth","order_per_pass",6,"cutoff_hz",10,"passes","forward + backward (zero phase)"))));
+        else {doc.put("simulator","vehicsim-kinematic-1.4");map(doc,"/dataset/identity").put("simulator","vehicsim-kinematic-1.4");}
+        try(var a=new JsonInputAdapter(write(doc))){var report=new DiagnosticReport().analyze(a.runs().getFirst());
+            assertThat(at(report,"/report/data_foundation/objectives/rms_jerk_mps3/filter")).isEqualTo(profile.equals("CARLA")?"BUTTERWORTH_FORWARD_BACKWARD":"RAW_UNFILTERED");
+            assertThat(at(report,"/report/data_foundation/objectives/rms_jerk_mps3/method_status")).isEqualTo("CONDITIONAL");
+            assertThat(at(report,"/report/objectives/rms_jerk_mps3/canonical_value/value")).isEqualTo(2.);
+        }
+    }
 }

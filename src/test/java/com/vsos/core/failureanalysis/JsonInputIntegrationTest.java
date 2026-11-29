@@ -24,6 +24,14 @@ class JsonInputIntegrationTest {
         assertThat(at(report,"/report/objectives/rms_jerk_mps3/canonical_value/value")).isEqualTo(17.68);
         assertThat(at(report,"/report/objectives/impact_speed_mps/canonical_value/value")).isEqualTo(6.067);
         assertThat(at(report,"/report/objectives/stopping_distance_m/canonical_value/value")).isEqualTo(17.518);
+        assertThat(at(report,"/report/data_foundation/objectives/stopping_distance_m/end_state")).isEqualTo("MOVING_AT_END");
+        assertThat(at(report,"/report/data_foundation/objectives/stopping_distance_m/final_speed/value")).isEqualTo(5.867);
+        assertThat(at(report,"/report/data_foundation/calibration/fields/conditional_braking_model/status")).isEqualTo("UNKNOWN");
+        assertThat(at(report,"/report/data_foundation/reason_details").toString()).contains("còn di chuyển", "ước tính");
+        assertThat(at(report,"/report/aeb_timeline/event_evidence/aeb_decision/value")).isEqualTo(2.35);
+        assertThat(at(report,"/report/aeb_timeline/event_evidence/applied_aeb_control/value")).isNull();
+        assertThat(at(report,"/report/aeb_timeline/event_evidence/physical_braking_onset/value")).isNull();
+        assertThat(at(report,"/report/aeb_timeline/clock_comparison/core_to_recorder/status")).isEqualTo("UNVERIFIED");
         assertThat(((Number)at(report,"/report/objectives/stopping_distance_m/decomposition/trace_component/value")).doubleValue()).isCloseTo(14.493,within(1e-9));
         assertThat(((Number)at(report,"/report/objectives/stopping_distance_m/decomposition/extrapolated_component/value")).doubleValue()).isCloseTo(3.0247529877,within(1e-9));
         var candidates=list(report,"/report/failure_candidates");assertThat(candidates).hasSize(1);assertThat(at(candidates.getFirst(),"/type")).isEqualTo("INEFFECTIVE_BRAKING");assertThat(at(candidates.getFirst(),"/status")).isEqualTo("SUSPECTED");
@@ -50,7 +58,11 @@ class JsonInputIntegrationTest {
                 assertThat(at(report,"/input/declared_identity/variant_id/value")).isEqualTo(variant);
                 assertThat(at(report,"/input/seed/value")).isEqualTo(at(doc,"/seed"));
                 for(String key:CanonicalObjectiveReader.KEYS){assertThat(at(report,"/report/objectives/"+key+"/canonical_value/value")).isEqualTo(at(doc,"/outcome/metrics/"+key));assertThat(at(report,"/report/objectives/"+key+"/declared_metadata/value")).isEqualTo(at(doc,"/dataset/objectives/"+key));}
-                if("OFF".equals(EvidenceReport.mode(r).value())){off++;assertThat(at(report,"/report/failure_candidates")).isEqualTo(List.of());assertThat(at(report,"/report/functional_assessment/status")).isEqualTo("NOT_APPLICABLE");}else on++;
+                if("OFF".equals(EvidenceReport.mode(r).value())){off++;assertThat(at(report,"/report/failure_candidates")).isEqualTo(List.of());assertThat(at(report,"/report/functional_assessment/status")).isEqualTo("NOT_APPLICABLE");
+                    assertThat(at(report,"/report/aeb_timeline/event_evidence/aeb_decision/status")).isEqualTo("NOT_APPLICABLE");
+                    assertThat(at(report,"/report/aeb_timeline/event_evidence/command/status")).isEqualTo("NOT_APPLICABLE");
+                    if("2511".equals(r.runKey()))assertThat(at(report,"/report/aeb_timeline/event_evidence/shadow_decision/value")).isEqualTo(2.35);
+                }else on++;
                 // Preserve the distinction between physical events, suspected symptoms and confirmed causes.
                 // These expectations characterize the supplied producer exports, not certified ground truth.
                 if ("2498".equals(r.runKey())) {
