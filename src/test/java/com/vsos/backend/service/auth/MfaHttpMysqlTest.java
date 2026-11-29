@@ -116,7 +116,38 @@ class MfaHttpMysqlTest {
             redis.delete("ratelimit:login_acct:user" + id + "@example.invalid");
             redis.delete("ratelimit:mfa_manage:" + id);
             redis.delete("mfa:pending:" + id);
+            redis.delete("ratelimit:vs_carla_result:" + id);
         }
+    }
+
+    @Test void oversizedCarlaUploadsAreBoundedWithKnownAndUnknownLength() throws Exception {
+        String password = "Demo-only-2026!";
+        for (long id : new long[]{firstId, secondId}) {
+            jdbc.update("INSERT INTO users(id,email,password_hash,role_id,last_name,first_name) SELECT ?,?,?,id,'Demo','User' FROM roles WHERE code='EXPERIENCER'", id, "user" + id + "@example.invalid", encoder.encode(password));
+            jdbc.update("INSERT INTO projects(id,name,created_by_user_id) VALUES (?, 'Demo only', ?)", id, id);
+        }
+        String token = login(firstId, password, null), other = login(secondId, password, null);
+        String path = "/api/v1/vehicsim/runs/999999999/carla-result";
+        byte[] tooLarge = new byte[com.vsos.backend.common.analysis.FailureAnalysisJson.SOURCE_BYTES + 1];
+        java.util.Arrays.fill(tooLarge, (byte) 'x');
+        var known = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path)).timeout(Duration.ofSeconds(15))
+                .header("Content-Type", "application/json").header("Authorization", "Bearer " + token)
+                .POST(HttpRequest.BodyPublishers.ofByteArray(tooLarge)).build();
+        assertThat(http.send(known, HttpResponse.BodyHandlers.ofString()).statusCode()).isEqualTo(413);
+        var unknown = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path)).timeout(Duration.ofSeconds(15))
+                .header("Content-Type", "application/json").header("Authorization", "Bearer " + token)
+                .POST(HttpRequest.BodyPublishers.ofInputStream(() -> new java.io.ByteArrayInputStream(tooLarge))).build();
+        assertThat(http.send(unknown, HttpResponse.BodyHandlers.ofString()).statusCode()).isEqualTo(413);
+        var otherProject = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path)).timeout(Duration.ofSeconds(15))
+                .header("Content-Type", "application/json").header("Authorization", "Bearer " + token)
+                .header("X-VehicSim-Project", Long.toString(secondId)).POST(HttpRequest.BodyPublishers.ofByteArray(tooLarge)).build();
+        assertThat(http.send(otherProject, HttpResponse.BodyHandlers.ofString()).statusCode()).isEqualTo(403);
+        var pending = new java.util.ArrayList<java.util.concurrent.CompletableFuture<HttpResponse<String>>>();
+        for (int i = 0; i < 12; i++) pending.add(http.sendAsync(known, HttpResponse.BodyHandlers.ofString()));
+        for (var result : pending) assertThat(result.get().statusCode()).isEqualTo(413);
+        assertThat(request("GET", "/api/v1/auth/me", other, null).statusCode()).isEqualTo(200);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM projects WHERE id=? AND created_by_user_id=?", Integer.class, secondId, secondId)).isEqualTo(1);
+        assertThat(request("POST", path, token, Map.of()).statusCode()).isEqualTo(404);
     }
 
     @Test void totpRecoveryLogoutAndUnrelatedAccount() throws Exception {

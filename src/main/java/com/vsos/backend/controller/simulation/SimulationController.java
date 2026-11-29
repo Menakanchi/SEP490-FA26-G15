@@ -6,6 +6,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Positive;
@@ -27,6 +28,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -215,12 +217,22 @@ public class SimulationController {
                 .body(Json.obj("url", runs.carlaVideoUrl(access.runViewScope(user), runId, download)));
     }
 
-    @Operation(summary = "Nộp result.json của run CARLA chạy ngoài backend (chỉ run CARLA đang PENDING/FAILED, regression chưa chốt)")
+    @Operation(summary = "Nộp result.json của run CARLA chạy ngoài backend (chỉ run CARLA đang PENDING/FAILED, regression chưa chốt)",
+            requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
+                    content = @io.swagger.v3.oas.annotations.media.Content(mediaType = "application/json",
+                            schema = @io.swagger.v3.oas.annotations.media.Schema(type = "object"))))
     @PostMapping("/runs/{runId}/carla-result")
-    public Map<String, Object> submitCarlaResult(@PathVariable long runId, @RequestBody byte[] body, @AuthenticationPrincipal UserDetails user) {
+    public Map<String, Object> submitCarlaResult(@PathVariable long runId, HttpServletRequest request, @AuthenticationPrincipal UserDetails user) throws IOException {
         long uid = VehicSimAccess.requireEngineer(user);
         access.limitWrites(uid, "carla_result");
-        return runs.submitCarlaResultBytesFromUi(access.projectId(), runId, uid, body);
+        long projectId = access.projectId();
+        int limit = com.vsos.backend.common.analysis.FailureAnalysisJson.SOURCE_BYTES;
+        if (request.getContentLengthLong() > limit)
+            throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "result.json vượt giới hạn dung lượng");
+        byte[] body = request.getInputStream().readNBytes(limit + 1);
+        if (body.length > limit)
+            throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "result.json vượt giới hạn dung lượng");
+        return runs.submitCarlaResultBytesFromUi(projectId, runId, uid, body);
     }
 
     /**
