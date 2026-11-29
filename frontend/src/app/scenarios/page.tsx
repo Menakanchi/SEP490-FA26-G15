@@ -3,11 +3,11 @@
 import React, { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Pencil, Play, Trash2, X } from "lucide-react";
+import { ChevronDown, Pencil, Play, Trash2, X } from "lucide-react";
 import { VehicSimPage } from "@/components/VehicSimPage";
 import { useVehicSimContext } from "@/components/VehicSimContext";
 import { FamilyForm } from "@/components/FamilyForm";
-import { EmptyState, ErrorNote, Pagination, PillButton, Tag, cx, fmt, simulatorLabel, TableScroll, VehicSimSelect } from "@/components/VehicSimUi";
+import { EmptyState, ErrorNote, Pagination, PillButton, Tag, cx, fmt, simulatorLabel, TableScroll } from "@/components/VehicSimUi";
 import { vi, viSummary, viTime, viWeather } from "@/components/vehicsimI18n";
 import { vehicsimApi } from "@/services/vehicsim";
 import type { ActiveFamilyRun, FamilyItem, FamilyVariantList, FamilyVersion, RiskLabel, TimeOfDay, Weather } from "@/types/vehicsim";
@@ -603,6 +603,9 @@ function VariantLabels({
           Đang xem bản cũ v{list.version}.
         </p>
       )}
+      {list && <p className="mb-3 text-[12px] leading-[1.5] text-vehicsim-muted">
+        Nhãn dùng để phân nhóm tập thử; đổi nhãn không thay đổi tình huống hoặc kết quả lượt chạy đã lưu.
+      </p>}
       {!list ? (
         <p className="text-[12px] text-vehicsim-faint">Đang tải biến thể…</p>
       ) : (
@@ -631,19 +634,20 @@ function VariantLabels({
                     {v.manual ? " · sửa tay" : ""}
                   </Tag>
                 </span>
-                <VehicSimSelect
-                  aria-label={`Nhãn biến thể #${index + 1}`}
-                  value={v.manual ? v.risk_label : "AUTO"}
-                  disabled={!canWrite || busy !== null}
-                  onChange={(val) => onChange(v.scenario_version_id, val as RiskLabel | "AUTO")}
-                  options={[
-                    { value: "AUTO", label: `Tự suy (${RISK[v.auto_label].label.toLowerCase()})` },
-                    { value: "DANGEROUS", label: "Nguy hiểm" },
-                    { value: "SAFE", label: "An toàn" },
-                  ]}
-                  buttonClassName="h-8 rounded-full px-2.5 text-[12px]"
-                  className="w-[170px]"
-                />
+                <span className="relative ml-2 w-[170px] shrink-0">
+                  <select
+                    aria-label={`Nhãn biến thể #${index + 1}`}
+                    value={v.manual ? v.risk_label : "AUTO"}
+                    disabled={!canWrite || !list.current || busy !== null}
+                    onChange={(event) => onChange(v.scenario_version_id, event.target.value as RiskLabel | "AUTO")}
+                    className="h-8 w-full appearance-none rounded-full border border-solid border-slate-300 bg-white py-0 pl-3 pr-8 text-[12px] font-semibold text-slate-800 shadow-xs focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-400"
+                  >
+                    <option value="AUTO">Tự suy ({RISK[v.auto_label].label.toLowerCase()})</option>
+                    <option value="DANGEROUS">Nguy hiểm</option>
+                    <option value="SAFE">An toàn</option>
+                  </select>
+                  <ChevronDown aria-hidden="true" className="pointer-events-none absolute right-2.5 top-2 size-4 text-slate-400" />
+                </span>
               </div>
             );
           })}

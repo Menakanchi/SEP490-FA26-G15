@@ -58,7 +58,9 @@ def test_make_video_builds_atomically_and_cleans_temp_files(tmp_path: Path) -> N
     command = calls[0]
     assert command[0] == "ffmpeg" and "libx264" in command and "+faststart" in command
     assert "fps=10," in command[command.index("-vf") + 1]
-    assert command[command.index("-crf") + 1] == str(make_video.VIDEO_CRF) and int(make_video.VIDEO_CRF) <= 18  # video nét, không nén mạnh
+    assert command[command.index("-crf") + 1] == str(make_video.VIDEO_CRF) and 20 <= int(make_video.VIDEO_CRF) <= 26  # nhẹ đủ để xem trên mạng, không mờ
+    assert command[command.index("-maxrate") + 1] == make_video.VIDEO_MAXRATE and command[command.index("-bufsize") + 1] == make_video.VIDEO_BUFSIZE
+    assert command[command.index("-g") + 1] == "10"  # khung chính mỗi giây (10 ảnh/giây → gop 10) để tua / tải từng phần
 
 
 def test_make_video_returns_none_without_frames_or_ffmpeg(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

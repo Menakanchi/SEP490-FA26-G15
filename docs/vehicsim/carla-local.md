@@ -59,13 +59,13 @@ File kết quả nội bộ vẫn là `result.json` để Java kiểm metadata v
 giữa run không làm hỏng run). Không có livestream/video giả: nếu không ghi camera thì giao diện nói rõ không có ảnh.
 
 **Video xem lại (`video.mp4`, cạnh `result.json`).** Khi chạy với `--camera`, sau khi run thành công `worker/make_video.py` ghép `sensors/camera/*.png`
-(10 ảnh/giây, phát đúng tốc độ thật) thành mp4 H.264 bằng ffmpeg của gói `imageio-ffmpeg` (có trong `requirements-carla-0.9.16.txt`, `setup-carla.ps1` tự cài;
+(≈33 ảnh/giây — mỗi 0,03 s mô phỏng, phát đúng tốc độ thật) thành mp4 H.264 bằng ffmpeg của gói `imageio-ffmpeg` (có trong `requirements-carla-0.9.16.txt`, `setup-carla.ps1` tự cài;
 máy đã setup trước đó chạy `worker\.venv-carla\Scripts\python.exe -m pip install imageio-ffmpeg`). Video chỉ là phần xem lại: thiếu ffmpeg hoặc ffmpeg lỗi
 chỉ in cảnh báo, run vẫn hoàn thành và vẫn xem được ảnh từng khung; `result.json` không đổi nên không đổi định danh run. Backend lưu artifact `VIDEO_MP4`
 và phát qua `GET /api/v1/vehicsim/runs/{id}/carla-video` (hỗ trợ Range để tua, kiểm quyền theo project). Run chạy trước khi có tính năng, hoặc nộp từ máy khác
 qua `carla-result`, không có video. Camera là **góc nhìn thứ ba**: sau đuôi xe 5,5 m và cao hơn nóc 1,6 m theo bounding box của từng xe, chúi xuống 11°
-(`camera_mount` trong `sensor_recorder.py`; camera cũ trong xe cố định x = 1,5, z = 1,4 nên xe cao như Patrol/Sprinter bị kính chắn gió, táp-lô che). Ảnh 1280×720, 10 ảnh/giây,
-tắt motion blur; video H.264 CRF 17. `make_video.py` **vẽ lên hình** tốc độ (km/h), thanh phanh (đỏ khi đang phanh) và thời gian mô phỏng, lấy từ `sensors/frames.csv`
+(`camera_mount` trong `sensor_recorder.py`; camera cũ trong xe cố định x = 1,5, z = 1,4 nên xe cao như Patrol/Sprinter bị kính chắn gió, táp-lô che). Ảnh 1280×720, ≈33 ảnh/giây (từ 29/11/2026; trước đó 10),
+tắt motion blur; video H.264 CRF 24 giới hạn 2,5 Mbps, khung chính mỗi giây (nhẹ để xem trên mạng; trước 29/11/2026 là CRF 17 ≈ 10–14 Mbps nên bị giật). `make_video.py` **vẽ lên hình** tốc độ (km/h), thanh phanh (đỏ khi đang phanh) và thời gian mô phỏng, lấy từ `sensors/frames.csv`
 theo số frame CARLA nên khớp đúng khung ảnh (cần Pillow; thiếu thì video không có chữ). Chữ chỉ nằm trong video; ảnh PNG gốc không bị vẽ. Ghép video xong thì **xoá `sensors/camera`**
 (mỗi run đỡ khoảng 70 MB; chỉ giữ ảnh khi không ghép được video, hoặc khi chạy `run_xosc.py --keep-frames`), nên thanh chọn khung ảnh trên web chỉ hiện với run không có video.
 Mỗi run chiếm khoảng 5 MB video. Không đổi `result.json`, chỉ số hay định danh run.

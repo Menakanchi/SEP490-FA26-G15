@@ -107,6 +107,52 @@ class MainFlowMysqlTest {
         assertThat(jdbc.queryForList("SELECT id,status,error_message FROM simulation_runs WHERE project_id=? AND status<>'COMPLETED'",projectId)).isEmpty();
     }
 
+    @Test void familyLabelsRetainEveryVariantThroughBaselineAndAnalysis() throws Exception {
+        long admin = user("audit-labels-admin@example.invalid", "ADMIN");
+        projectId = id(bootstrap.ensureDefaultProject(admin), "project_id");
+        String token = login("audit-labels-admin@example.invalid");
+        var definition = Json.obj("name", "Kiểm tra nhãn biến thể", "ego_speeds_kmh", List.of(40, 50),
+                "trigger_distances_m", List.of(20), "pedestrian_speeds_mps", List.of(1.5),
+                "stops_at_curb", List.of(false), "weathers", List.of("CLEAR"),
+                "times_of_day", List.of("DAY", "NIGHT"), "run_baseline", false);
+        long scenario = id(json("POST", BASE + "/families", token, definition, 201), "scenario_id");
+        String variantsPath = BASE + "/families/" + scenario + "/variants";
+        var before = json("GET", variantsPath, token, null, 200);
+        var variants = Json.asList(before.get("variants")).stream().map(Json::asMap).toList();
+        assertThat(variants).hasSize(4).allSatisfy(v -> assertThat(v).containsEntry("risk_label", "DANGEROUS").containsEntry("manual", false));
+        long lastVariant = id(variants.getLast(), "scenario_version_id");
+        String labelPath = variantsPath + "/" + lastVariant + "/risk-label";
+        json("PUT", labelPath, token, Json.obj("label", "SAFE"), 200);
+        var selected = json("GET", variantsPath, token, null, 200);
+        assertThat(Json.asList(selected.get("variants"))).hasSize(4);
+        assertThat(Json.asMap(selected.get("risk_counts"))).containsEntry("SAFE", 1).containsEntry("DANGEROUS", 3);
+        var notRun = json("GET", BASE + "/analysis/dataset?scenario_id=" + scenario, token, null, 200);
+        assertThat(Json.asList(notRun.get("variants"))).hasSize(4)
+                .allSatisfy(v -> assertThat(Json.asMap(v)).containsEntry("status", "NOT_RUN").containsEntry("metrics", null));
+
+        json("POST", BASE + "/families/" + scenario + "/run", token, Json.obj("with_aeb_off", false), 202);
+        awaitRuns();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM simulation_runs WHERE scenario_id=? AND purpose='BASELINE' AND aeb_mode='ON'", Integer.class, scenario)).isEqualTo(4);
+        assertThat(jdbc.queryForObject("SELECT JSON_UNQUOTE(JSON_EXTRACT(run_config_json, '$.risk_label')) FROM simulation_runs WHERE scenario_version_id=?", String.class, lastVariant)).isEqualTo("SAFE");
+        var dataset = json("GET", BASE + "/analysis/dataset?scenario_id=" + scenario, token, null, 200);
+        assertThat(Json.asList(dataset.get("variants"))).hasSize(4)
+                .allSatisfy(v -> assertThat(Json.asMap(v)).containsEntry("status", "COMPLETED"));
+        var beforeRelabel = Json.asList(dataset.get("variants")).stream().map(Json::asMap).toList();
+        assertThat(Json.asList(json("GET", BASE + "/analysis/runs?scenario_id=" + scenario, token, null, 200).get("items"))).hasSize(4);
+
+        json("PUT", labelPath, token, Json.obj("label", "AUTO"), 200);
+        assertThat(jdbc.queryForObject("SELECT JSON_UNQUOTE(JSON_EXTRACT(run_config_json, '$.risk_label')) FROM simulation_runs WHERE scenario_version_id=?", String.class, lastVariant)).isEqualTo("SAFE");
+        var afterRelabel = Json.asList(json("GET", BASE + "/analysis/dataset?scenario_id=" + scenario, token, null, 200).get("variants"))
+                .stream().map(Json::asMap).toList();
+        assertThat(afterRelabel).hasSize(4).allSatisfy(v -> assertThat(v).containsEntry("risk_label", "DANGEROUS"));
+        for (int i = 0; i < beforeRelabel.size(); i++) {
+            assertThat(afterRelabel.get(i)).containsEntry("scenario_version_id", beforeRelabel.get(i).get("scenario_version_id"))
+                    .containsEntry("run_id", beforeRelabel.get(i).get("run_id"))
+                    .containsEntry("seed", beforeRelabel.get(i).get("seed"))
+                    .containsEntry("metrics", beforeRelabel.get(i).get("metrics"));
+        }
+    }
+
     @Test void designBaselineAnalysisCandidateRegressionAndReviewerDecision() throws Exception {
         long admin=user("audit-admin@example.invalid","ADMIN");
         long engineerId=user("audit-engineer@example.invalid","EXPERIENCER");

@@ -88,8 +88,8 @@ CAMERA_BACK_M, CAMERA_ABOVE_ROOF_M, CAMERA_PITCH_DEG = 5.5, 1.6, -11.0
 
 CAMERA_FALLBACK_M = (-8.0, 3.6)
 
-CAMERA_EVERY_N_FRAMES = 2 # 2 × 0,05 s = 0,1 s → 10 ảnh/giây, đủ mượt để ghép video.mp4 (make_video.py); trước 13/11 là 5 (4 ảnh/giây)
-CAMERA_REF_STEP_S = 0.05  # bước mô phỏng mà hằng số trên được hiệu chỉnh; bước nhỏ hơn thì lưu ảnh theo cùng khoảng thời gian
+CAMERA_INTERVAL_S = 0.03  # khoảng thời gian giữa hai ảnh lưu → ≈33 ảnh/giây để video.mp4 (make_video.py) mượt; trước 29/11 là 0,1 s (10 ảnh/giây), trước 13/11 là 0,25 s
+CAMERA_REF_STEP_S = 0.01  # bước mô phỏng mặc định (100 Hz); số bước giữa hai ảnh = round(CAMERA_INTERVAL_S / bước thật), tối thiểu 1
 
 FRAME_COLUMNS = [
     "frame",
@@ -310,7 +310,7 @@ class SensorRecorder:
         self._host, self._port = host, int(port)
         self.out_dir = Path(out_dir)
         self._camera = camera
-        self._camera_every = max(1, round(CAMERA_EVERY_N_FRAMES * CAMERA_REF_STEP_S / step_s))
+        self._camera_every = max(1, round(CAMERA_INTERVAL_S / step_s))
         self.camera_interval_s = self._camera_every * step_s  # khoảng thời gian giữa hai ảnh đã lưu — make_video.py dùng để đặt nhịp video
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
@@ -582,7 +582,7 @@ def main() -> None:
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=2000)
     parser.add_argument("--out", type=Path, default=Path("out/sensors"))
-    parser.add_argument("--camera", action="store_true", help=f"Lưu ảnh RGB mỗi {CAMERA_EVERY_N_FRAMES} frame")
+    parser.add_argument("--camera", action="store_true", help=f"Lưu ảnh RGB mỗi {CAMERA_INTERVAL_S:g} giây mô phỏng")
     parser.add_argument("--once", action="store_true", help="Ghi đúng một lượt chạy rồi thoát")
     args = parser.parse_args()
 

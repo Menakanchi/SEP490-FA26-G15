@@ -9,6 +9,7 @@ import com.vsos.backend.dto.auth.UserDto;
 import com.vsos.backend.entity.user.Role;
 import com.vsos.backend.entity.user.User;
 import com.vsos.backend.entity.enums.RoleCode;
+import com.vsos.backend.exception.auth.MfaRequiredException;
 import com.vsos.backend.repository.user.RoleRepository;
 import com.vsos.backend.repository.user.UserRepository;
 import com.vsos.backend.security.CustomUserDetails;
@@ -112,6 +113,7 @@ public class AuthService {
             throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, RATE_LIMITED);
         }
         boolean success = false;
+        boolean awaitingMfa = false;
         try {
             String rawPassword = request.getPassword();
 
@@ -131,7 +133,8 @@ public class AuthService {
                 throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Tài khoản đã bị khoá. Vui lòng liên hệ quản trị viên.");
             }
             if (!mfaService.verifyForLogin(user.getId(), request.getMfaCode())) {
-                throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Cần mã xác thực hoặc mã khôi phục hợp lệ.");
+                awaitingMfa = request.getMfaCode() == null || request.getMfaCode().isBlank();
+                throw new MfaRequiredException();
             }
             if (passwordEncoder.upgradeEncoding(user.getPasswordHash())) {
                 user.setPasswordHash(passwordEncoder.encode(rawPassword)); // hash PBKDF2 cũ -> BCrypt
@@ -154,7 +157,8 @@ public class AuthService {
             success = true;
             return response;
         } finally {
-            otpService.finishLogin(email, attempt, success);
+            if (awaitingMfa) otpService.finishLoginAwaitingMfa(email, attempt);
+            else otpService.finishLogin(email, attempt, success);
         }
     }
 
