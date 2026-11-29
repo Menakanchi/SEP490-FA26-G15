@@ -7,6 +7,7 @@
 
 import React from "react";
 import Link from "next/link";
+import { AlertCircle, AlertTriangle, CheckCircle2, Info, MinusCircle } from "lucide-react";
 import type { FailureClass, Outcome, OutcomeKey, RecommendationStatus, RegressionStatus } from "@/types/vehicsim";
 import { VehicSimSelect, type SelectOption } from "./VehicSimSelect";
 
@@ -78,14 +79,28 @@ const TONES = {
   dark: "bg-vehicsim-primary text-white",
 } as const;
 
+/** Icon theo màu badge: đỏ = cảnh báo, vàng = cần xem, xanh = đạt, xanh dương = thông tin, xám = chưa có / không áp dụng. */
+export function ToneIcon({ tone }: { tone: keyof typeof TONES }) {
+  const cls = "size-3.5 shrink-0";
+  if (tone === "danger") return <AlertTriangle aria-hidden className={cls} />;
+  if (tone === "warn") return <AlertCircle aria-hidden className={cls} />;
+  if (tone === "ok") return <CheckCircle2 aria-hidden className={cls} />;
+  if (tone === "info") return <Info aria-hidden className={cls} />;
+  if (tone === "neutral") return <MinusCircle aria-hidden className={cls} />;
+  return null;
+}
+
 export function Tag({
   tone = "neutral",
   children,
   className,
+  withIcon = false,
 }: {
   tone?: keyof typeof TONES;
   children: React.ReactNode;
   className?: string;
+  /** Thêm icon theo màu để đọc nhanh trạng thái mà không cần đọc chữ. */
+  withIcon?: boolean;
 }) {
   return (
     <span
@@ -95,6 +110,7 @@ export function Tag({
         className,
       )}
     >
+      {withIcon && <ToneIcon tone={tone} />}
       {children}
     </span>
   );
