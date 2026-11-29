@@ -22,3 +22,9 @@ Ngày 28/11/2026. Mục tiêu: TOTP tự nguyện, thu hồi JWT khi đăng xu�
 
 - Đối chiếu timestamp giữa `frames` và `ground_truth` chuẩn hóa frame ID thập phân, nên `10` và `010` không thể che sai lệch đồng hồ; phép ghép sự kiện va chạm dùng cùng cách chuẩn hóa. Đây là kiểm tra tính nhất quán nguồn, không chứng minh giả mạo hay an toàn CAN.
 - Trần số phiên đang hoạt động và chuyển tiếp JWT cũ vẫn chưa triển khai. Test ở trên không chứng minh các yêu cầu đó. TD-69 vẫn mở do chưa có trace CAN/bốn bánh và bằng chứng nguồn.
+
+## Cập nhật cuối 29/11/2026 — một phiên
+
+- Đăng nhập thành công tăng `auth_version` dưới khóa hàng người dùng và chỉ JWT mới nhất còn hiệu lực. Các JWT cấp trước nâng cấp tiếp tục hiệu lực đến khi hết hạn hoặc tài khoản đăng nhập lại; giai đoạn chuyển tiếp có thể còn nhiều JWT. Điều kiện rollout và giới hạn ở [auth-security.md](../../vehicsim/auth-security.md). Không cần migration hoặc thay dữ liệu hàng loạt.
+- MySQL 8.4 và Redis demo cách ly: kiểm JWT legacy thiếu `jti`/`av`, đăng nhập đồng thời, đăng nhập sai, lỗi cập nhật DB, MFA/recovery/logout và tài khoản khác; 25 test liên quan đạt. `mvnw -B clean test` trong bản sao cách ly: 1.639 test, 0 lỗi, 70 bỏ qua (gồm test integration opt-in đã chạy riêng ở trên). Không chứng minh lỗi commit hoặc mất mạng trong bài thử lần này.
+- CAN/ABS và kiểm giao diện MFA trên desktop/mobile vẫn chưa kiểm chứng như cập nhật trước; kế hoạch tiếp tục mở cho các mục đó.
