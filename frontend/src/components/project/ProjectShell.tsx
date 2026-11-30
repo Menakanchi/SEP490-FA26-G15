@@ -333,7 +333,7 @@ export function ProjectSwitcher() {
         >
           {items === null && <span className="px-3 py-2 text-[13px] text-vehicsim-muted">Đang tải…</span>}
           {items?.map((p) => (
-            <button key={p.id} type="button" role="menuitem" onClick={() => choose(p.id)} className={itemCls}>
+            <button key={p.id} type="button" role="menuitem" onClick={() => choose(p.id)} className={cx(itemCls, "border border-vehicsim-line-strong bg-vehicsim-surface")}>
               <ProjectAvatar name={p.name} size="sm" />
               <span className="min-w-0 flex-1 truncate font-semibold text-vehicsim-ink">{p.name}</span>
               {p.id === current?.id && <Check aria-label="Đang mở" className="size-4 text-vehicsim-ok" />}
@@ -341,10 +341,10 @@ export function ProjectSwitcher() {
           ))}
           <span aria-hidden className="my-1 h-px bg-vehicsim-line" />
           <Link role="menuitem" href="/projects" onClick={close} className={cx(itemCls, "font-medium text-vehicsim-muted")}>
-            <FolderOpen className="size-4" /> Quản lý project
+            <FolderOpen className="size-4" /> <span className="underline underline-offset-2">Quản lý project</span> <span aria-hidden="true">→</span>
           </Link>
           <Link role="menuitem" href="/projects/new" onClick={close} className={cx(itemCls, "font-semibold text-vehicsim-decision")}>
-            <Plus className="size-4" /> Tạo project
+            <Plus className="size-4" /> <span className="underline underline-offset-2">Tạo project</span> <span aria-hidden="true">→</span>
           </Link>
         </div>
       )}

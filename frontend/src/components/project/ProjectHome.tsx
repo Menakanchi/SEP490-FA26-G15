@@ -59,6 +59,10 @@ export function ProjectCard({
       <div className="mt-auto flex flex-wrap items-center justify-between gap-3 border-t border-solid border-vehicsim-line pt-4">
         {readOnly ? (
           <span className="text-[13px] font-semibold text-vehicsim-muted">Chỉ xem</span>
+        ) : active && opened ? (
+          <Link href={next.href} className="flex min-h-11 items-center gap-2 rounded-lg bg-vehicsim-primary px-4 py-2.5 text-[13px] font-semibold text-white underline underline-offset-2 hover:bg-vehicsim-primary-hover">
+            {next.key ? `Tiếp tục: ${next.cta}` : next.cta} <span aria-hidden="true">→</span>
+          </Link>
         ) : active ? (
           <button
             type="button"
@@ -100,7 +104,7 @@ export function NextActionCard({ title, detail, action, children }: {
         {children}
       </div>
       <PillButton variant="dark" href={action.href} onClick={action.onClick} className="max-w-full">
-        <span className="whitespace-normal">{action.label}</span>
+        <span className="whitespace-normal">{action.label}</span>{action.href && <span aria-hidden="true">→</span>}
       </PillButton>
     </section>
   );
@@ -118,7 +122,7 @@ export function NextStepCard({ journey, opened, onGo }: { journey: ProjectJourne
     <NextActionCard
       title={action.key ? stepDefinition(action.key).title : action.title}
       detail={action.detail}
-      action={{ label: opened ? action.cta : "Mở project và tiếp tục", onClick: () => onGo(action.href) }}
+      action={opened ? { label: action.cta, href: action.href } : { label: "Mở project và tiếp tục", onClick: () => onGo(action.href) }}
     >
         {progress !== null && (
           <div className="mt-2 flex max-w-[480px] items-center gap-3">
@@ -137,17 +141,21 @@ export function NextStepCard({ journey, opened, onGo }: { journey: ProjectJourne
             </span>
           </div>
         )}
-        {pending && (
+        {pending && (opened ? (
+          <Link href="/scenarios" className="mt-1 w-fit text-sm font-semibold text-vehicsim-primary underline underline-offset-2">
+            {c.families_baseline_pending} họ kịch bản mới chưa chạy baseline · Chạy ngay <span aria-hidden="true">→</span>
+          </Link>
+        ) : (
           <button type="button" onClick={() => onGo("/scenarios")} className="mt-1 inline-flex min-h-9 w-fit items-center rounded-lg border border-solid border-vehicsim-line-strong bg-vehicsim-surface px-3 py-1.5 text-sm font-semibold text-vehicsim-ink hover:bg-vehicsim-soft">
             {c.families_baseline_pending} họ kịch bản mới chưa chạy baseline · Chạy ngay
           </button>
-        )}
+        ))}
     </NextActionCard>
   );
 }
 
 /** Năm bước của vòng hiện tại theo thứ tự: trạng thái thật, số liệu và lối vào từng bước. */
-export function JourneyTimeline({ journey, onGo, disabled, showNextAction }: { journey: ProjectJourney; onGo: (href: string) => void; disabled?: string; showNextAction?: boolean }) {
+export function JourneyTimeline({ journey, opened, onGo, disabled, showNextAction }: { journey: ProjectJourney; opened: boolean; onGo: (href: string) => void; disabled?: string; showNextAction?: boolean }) {
   const rows = JOURNEY_STEPS.map((step) => {
     const status = statusOf(journey, step.key);
     const current = journey.next === step.key;
@@ -156,7 +164,12 @@ export function JourneyTimeline({ journey, onGo, disabled, showNextAction }: { j
       status,
       current,
       summary: stepSummary(step.key, journey),
-      action: current && showNextAction ? null : (
+      action: current && showNextAction ? null : opened && !disabled ? (
+        <Link href={stepHref(step.key, journey)} aria-label={`Mở bước ${step.title.toLowerCase()}`}
+          className="inline-flex min-h-11 items-center gap-1 text-[13px] font-semibold text-vehicsim-primary underline underline-offset-2">
+          {status === "RUNNING" ? "Xem tiến độ" : current ? "Làm bước này" : "Mở"} <span aria-hidden="true">→</span>
+        </Link>
+      ) : (
         <button type="button" disabled={!!disabled} title={disabled} aria-label={`Mở bước ${step.title.toLowerCase()}`}
           onClick={() => onGo(stepHref(step.key, journey))}
           className="inline-flex min-h-11 items-center rounded-lg border border-solid border-vehicsim-line-strong bg-vehicsim-surface px-3 text-[13px] font-semibold text-vehicsim-ink hover:bg-vehicsim-soft disabled:cursor-not-allowed disabled:opacity-50">

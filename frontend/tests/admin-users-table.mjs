@@ -166,7 +166,10 @@ try{
   await page.goBack();await ready();assert.equal(query().role,"ENGINEER");await page.goForward();await ready();assert.equal(query().role,undefined);
   await frame.getByRole("button",{name:"Bỏ lọc trạng thái: Đang hoạt động",exact:true}).focus();
   await page.keyboard.press("Enter");await ready();assert.equal(query().status,undefined);assert.equal(query().q,"Fixture");
-  await frame.getByRole("button",{name:"Xóa bộ lọc",exact:true}).first().click();await ready();assert.deepEqual(query(),{sort:"name",page_size:"10"});
+  const resetButton=frame.getByRole("button",{name:"Xóa bộ lọc",exact:true}).first();
+  const resetStyle=await resetButton.evaluate(element=>{const style=getComputedStyle(element);return {width:parseFloat(style.borderTopWidth),style:style.borderTopStyle,color:style.borderTopColor};});
+  assert(resetStyle.width>0&&resetStyle.style==="solid"&&resetStyle.color!=="rgba(0, 0, 0, 0)","Reset filters is visibly outlined");
+  await resetButton.click();await ready();assert.deepEqual(query(),{sort:"name",page_size:"10"});
   await frame.getByLabel("Số dòng mỗi trang",{exact:true}).selectOption("50");await ready();assert.equal(await rowButtons().count(),50);
   await frame.getByLabel("Số dòng mỗi trang",{exact:true}).selectOption("100");await ready();assert.equal(await rowButtons().count(),61);
 

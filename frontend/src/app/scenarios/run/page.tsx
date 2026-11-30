@@ -274,7 +274,7 @@ export default function ScenarioRunPage() {
               <button
                 type="button"
                 onClick={load}
-                className="flex min-h-11 items-center gap-1.5 rounded-lg px-2 text-[13px] font-semibold text-vehicsim-primary hover:bg-vehicsim-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vehicsim-primary"
+                className="flex min-h-11 items-center gap-1.5 rounded-lg border border-solid border-vehicsim-line-strong bg-vehicsim-surface px-3 text-[13px] font-semibold text-vehicsim-primary hover:bg-vehicsim-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vehicsim-primary"
               >
                 <RefreshCw className={cx("size-3.5", pending > 0 && "motion-safe:animate-spin text-vehicsim-primary")} />
                 Làm mới

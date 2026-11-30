@@ -281,13 +281,13 @@ function NavGroups({ groups, sections }: NavGroupsProps) {
               const tip = g.hint ? `${g.label} · ${g.hint}` : g.label;
               const icon = g.icon ?? <span aria-hidden className="text-[13px] font-black">{[...g.label][0]}</span>;
               const cls = cx(
-                "grid size-11 shrink-0 place-items-center rounded-xl transition-colors",
+                "relative grid size-11 shrink-0 place-items-center rounded-xl transition-colors",
                 highlighted ? "bg-emerald-500/25 text-emerald-300" : "text-slate-300 hover:bg-white/10 hover:text-white",
               );
               return g.note || !target ? (
                 <span key={g.key} role="img" aria-label={`${g.label} (${g.note ?? "chưa hỗ trợ"})`} title={`${g.label} — ${g.note ?? "chưa hỗ trợ"}`} className={cx(cls, "cursor-not-allowed opacity-50")}>{icon}</span>
               ) : (
-                <Link key={g.key} href={target} aria-label={g.label} title={tip} aria-current={highlighted ? "page" : undefined} className={cls}>{icon}</Link>
+                <Link key={g.key} href={target} aria-label={g.label} title={tip} aria-current={highlighted ? "page" : undefined} className={cls}>{icon}<ChevronRight aria-hidden data-nav-indicator className="absolute bottom-1 right-1 size-3" /></Link>
               );
             })}
           </Fragment>
@@ -339,13 +339,13 @@ function NavGroups({ groups, sections }: NavGroupsProps) {
 
                   {g.hint ? (
                     <span className="flex min-w-0 flex-1 flex-col">
-                      <span className={`text-[14.5px] leading-snug ${isHighlighted ? "font-black text-white" : "font-bold text-slate-100"}`}>
+                      <span className={`text-[14.5px] leading-snug ${!hasChildren && g.href && !g.note ? "underline underline-offset-4" : ""} ${isHighlighted ? "font-black text-white" : "font-bold text-slate-100"}`}>
                         {g.label}
                       </span>
                       <span className="truncate text-[12px] font-medium text-slate-400">{g.hint}</span>
                     </span>
                   ) : (
-                    <span className={`flex-1 leading-snug ${isDirectActive ? "font-black text-emerald-300" : isChildActive ? "font-extrabold text-white" : "font-bold text-slate-100"}`}>
+                    <span className={`flex-1 leading-snug ${!hasChildren && g.href && !g.note ? "underline underline-offset-4" : ""} ${isDirectActive ? "font-black text-emerald-300" : isChildActive ? "font-extrabold text-white" : "font-bold text-slate-100"}`}>
                       {g.label}
                     </span>
                   )}
@@ -379,7 +379,7 @@ function NavGroups({ groups, sections }: NavGroupsProps) {
                       type="button"
                       aria-expanded={isExpanded}
                       onClick={() => setExpandedKeys((prev) => ({ ...prev, [g.key]: !isExpanded }))}
-                      className="w-full cursor-pointer select-none text-left focus-visible:outline-emerald-300"
+                      className="w-full cursor-pointer select-none rounded-xl border border-slate-700 bg-slate-900/40 text-left focus-visible:outline-emerald-300"
                     >
                       {header}
                     </button>
@@ -411,7 +411,7 @@ function NavGroups({ groups, sections }: NavGroupsProps) {
                                     : "size-1.5 bg-slate-500 group-hover:bg-slate-300"
                                 }`}
                               />
-                              <span className="flex-1 leading-snug">{c.label}</span>
+                              <span className="flex-1 leading-snug underline underline-offset-4">{c.label}</span>
                             </Link>
                           ) : (
                             <span
@@ -674,7 +674,7 @@ export function VehicSimSidebar() {
         aria-expanded={!collapsed}
         aria-controls="vehicsim-navigation"
         className={cx(
-          "hidden min-h-9 items-center gap-2 rounded-lg px-2 text-[12.5px] font-semibold text-slate-400 transition-colors hover:bg-white/10 hover:text-white lg:flex",
+          "hidden min-h-9 items-center gap-2 rounded-lg border border-slate-700 bg-slate-900/40 px-2 text-[12.5px] font-semibold text-slate-400 transition-colors hover:bg-white/10 hover:text-white lg:flex",
           compact ? "size-11 justify-center" : "self-end",
         )}
       >
@@ -684,8 +684,9 @@ export function VehicSimSidebar() {
       {compact ? (
         <>
           {ctx?.project && (user?.roleCode === "EXPERIENCER" || user?.roleCode === "ENGINEER" || user?.roleCode === "REVIEWER") && (
-            <Link href="/projects" aria-label={`Project đang mở: ${ctx.project.name}`} title={`Project đang mở: ${ctx.project.name}`} className="rounded-lg ring-1 ring-slate-700 hover:ring-emerald-400">
+            <Link href="/projects" aria-label={`Project đang mở: ${ctx.project.name}`} title={`Project đang mở: ${ctx.project.name}`} className="relative rounded-lg ring-1 ring-slate-700 hover:ring-emerald-400">
               <ProjectAvatar name={ctx.project.name} />
+              <ChevronRight aria-hidden data-nav-indicator className="absolute bottom-0 right-0 size-3 rounded bg-slate-900 text-white" />
             </Link>
           )}
           {user?.roleCode === "EXPERIENCER" ? <ExperiencerNav /> : <TeamNav role={user?.roleCode ?? ""} />}
@@ -723,7 +724,7 @@ export function VehicSimSidebar() {
             }
           }}
           className={cx(
-            "flex min-h-[44px] w-full items-center gap-2.5 rounded-xl text-[14px] font-bold text-slate-300 transition-colors hover:bg-rose-500/20 hover:text-rose-300",
+            "flex min-h-[44px] w-full items-center gap-2.5 rounded-xl border border-slate-700 bg-slate-900/40 text-[14px] font-bold text-slate-300 transition-colors hover:bg-rose-500/20 hover:text-rose-300",
             compact ? "justify-center" : "px-3",
           )}
         >

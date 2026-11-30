@@ -2,7 +2,6 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { VehicSimPage } from "@/components/VehicSimPage";
 import { useVehicSimContext } from "@/components/VehicSimContext";
 import { EmptyState, ErrorNote, FilterSelect, Pagination, PillButton, REGRESSION_STATUS, StatCard, StatusBadge, cx, fmt, TableScroll } from "@/components/VehicSimUi";
@@ -14,7 +13,6 @@ const POLL_MS = 3000;
 const PAGE_SIZE = 10;
 
 export default function RegressionListPage() {
-  const router = useRouter();
   const { canWrite, canRunRegression, ctx, isExperiencer } = useVehicSimContext();
   const createCandidateHref = isExperiencer && ctx ? `/projects/${ctx.project.id}/improve` : "/aeb";
   const conclusion = (testId: number) => (isExperiencer && ctx ? `/projects/${ctx.project.id}/rounds/${testId}` : `/validation/recommendations/${testId}`);
@@ -172,14 +170,13 @@ export default function RegressionListPage() {
               return (
                 <div
                   key={i.id}
-                  onClick={() => router.push(`/validation/regression/${i.id}`)}
-                  className={cx("flex h-[60px] cursor-pointer items-center border-b border-solid border-vehicsim-line px-5 hover:bg-vehicsim-row transition-colors", running && "bg-vehicsim-row")}
+                  className={cx("flex h-[60px] items-center border-b border-solid border-vehicsim-line px-5", running && "bg-vehicsim-row")}
                 >
                   <span className="w-[45px] shrink-0 pr-2 text-center text-[12px] font-bold text-vehicsim-faint tabular-nums">
                     {offset + idx + 1}
                   </span>
                   <span className="flex w-[180px] shrink-0 flex-col gap-[2px] pr-3">
-                    <span className="text-[13px] font-bold text-vehicsim-ink">{i.code}</span>
+                    <Link href={`/validation/regression/${i.id}`} className="text-[13px] font-bold text-vehicsim-ink underline underline-offset-2">{i.code}</Link>
                     <span className="truncate text-[11.5px] text-vehicsim-faint">{vi(i.name)}</span>
                   </span>
                   <span className="min-w-[140px] flex-1 truncate pr-3 text-[12.5px] font-semibold text-vehicsim-ink" title={`${i.baseline} → ${i.candidate}`}>
@@ -210,7 +207,7 @@ export default function RegressionListPage() {
                   </span>
                   {!isExperiencer && <span className="w-[100px] shrink-0 truncate text-[12.5px] text-vehicsim-ink">{i.created_by ?? "—"}</span>}
                   <span className="w-[80px] shrink-0 text-[12px] text-vehicsim-faint">{fmt.date(i.created_at)}</span>
-                  <span className="flex w-[180px] shrink-0 items-center justify-end gap-2 pr-2" onClick={(e) => e.stopPropagation()}>
+                  <span className="flex w-[180px] shrink-0 items-center justify-end gap-2 pr-2">
                     <Link
                       href={`/validation/regression/${i.id}`}
                       className="inline-flex min-h-7 items-center justify-center px-2.5 text-[11.5px] font-bold text-vehicsim-decision underline underline-offset-2 whitespace-nowrap"

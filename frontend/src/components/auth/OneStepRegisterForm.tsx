@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { homeFor, useAuth } from "@/context/AuthContext";
 import type { RegisterPayload } from "@/services/api";
 import { FieldError, useFieldErrors } from "@/components/auth/useFieldErrors";
-import { AuthCard, inputClass, labelClass, linkClass, primaryButtonClass } from "@/components/auth/AuthCard";
+import { AuthCard, inputClass, labelClass, linkClass, primaryButtonClass, secondaryButtonClass } from "@/components/auth/AuthCard";
 import { Lock, Mail, User as UserIcon, UserPlus, Loader2, Phone, CalendarDays, MapPin } from "lucide-react";
 
 const MIN_PASSWORD_LENGTH = 8;
@@ -138,7 +138,7 @@ export function OneStepRegisterForm() {
             onChange={(e) => { setPassword(e.target.value); setFieldError(null); clear("register-password"); }}
             aria-describedby={errors["register-password"] || fieldError?.startsWith("Mật khẩu") ? "register-password-error" : undefined}
           />
-          <button type="button" onClick={() => setShowPassword(!showPassword)} aria-pressed={showPassword} className="mt-1 min-h-11 text-sm font-semibold text-vehicsim-primary underline">{showPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"}</button>
+          <button type="button" onClick={() => setShowPassword(!showPassword)} aria-pressed={showPassword} className={`mt-1 ${secondaryButtonClass}`}>{showPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"}</button>
           <FieldError id="register-password" message={errors["register-password"] || (fieldError?.startsWith("Mật khẩu") ? fieldError : null)} />
         </div>
 

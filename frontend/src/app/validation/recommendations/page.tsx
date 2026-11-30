@@ -2,7 +2,6 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { VehicSimPage } from "@/components/VehicSimPage";
 import { EmptyState, ErrorNote, FilterSelect, Pagination, PillButton, RECOMMENDATION_STATUS, RecommendationBadge, StatCard, cx, fmt, TableScroll } from "@/components/VehicSimUi";
 import { BaselineEntry } from "@/components/RegressionNotes";
@@ -12,7 +11,6 @@ import type { DecisionHistory, RecommendationItem, RecommendationStatus } from "
 const PAGE_SIZE = 8;
 
 export default function RecommendationsPage() {
-  const router = useRouter();
   const [items, setItems] = useState<RecommendationItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState<RecommendationStatus | "">("");
@@ -90,14 +88,13 @@ export default function RecommendationsPage() {
               return (
                 <div
                   key={i.id}
-                  onClick={() => router.push(`/validation/recommendations/${i.id}`)}
-                  className="flex h-[60px] cursor-pointer items-center border-b border-solid border-vehicsim-line px-5 hover:bg-vehicsim-row transition-colors"
+                  className="flex h-[60px] items-center border-b border-solid border-vehicsim-line px-5"
                 >
                   <span className="w-[45px] shrink-0 pr-2 text-center text-[12px] font-bold text-vehicsim-faint tabular-nums">
                     {offset + idx + 1}
                   </span>
                   <span className="flex w-[200px] shrink-0 flex-col gap-[2px] pr-3">
-                    <span className="text-[13px] font-bold text-vehicsim-ink">{i.code}</span>
+                    <Link href={`/validation/recommendations/${i.id}`} className="text-[13px] font-bold text-vehicsim-ink underline underline-offset-2">{i.code}</Link>
                     <span className="truncate text-[11.5px] text-vehicsim-faint">từ kiểm thử {i.regression_code}</span>
                   </span>
                   <span className="w-[140px] shrink-0 text-[12.5px] font-semibold text-vehicsim-ink">
@@ -126,7 +123,7 @@ export default function RecommendationsPage() {
                     )}
                   </span>
                   <span className="w-[85px] shrink-0 text-[12px] text-vehicsim-faint">{fmt.date(i.created_at)}</span>
-                  <span className="flex w-[100px] shrink-0 justify-end pr-2" onClick={(event) => event.stopPropagation()}>
+                  <span className="flex w-[100px] shrink-0 justify-end pr-2">
                     <Link
                       href={`/validation/recommendations/${i.id}`}
                       className="inline-flex min-h-7 items-center justify-center px-2.5 text-[11.5px] font-bold text-vehicsim-decision underline underline-offset-2"

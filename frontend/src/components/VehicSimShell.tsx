@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Loader2, Menu, X } from "lucide-react";
+import { ArrowUpRight, ChevronRight, Loader2, Menu, X } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { VehicSimContextProvider } from "@/components/VehicSimContext";
 import { NotificationBell } from "@/components/NotificationBell";
@@ -85,13 +85,14 @@ function WorkspaceFrame({ children }: { children: React.ReactNode }) {
         </a>
         <Link aria-label="VehicSim" href={user?.roleCode === "MANAGER" ? "/workspace" : user?.roleCode === "ADMIN" ? "/admin/users" : "/"} className={`inline-flex min-h-11 shrink-0 items-center gap-1 font-bold transition-[width] sm:gap-2.5 ${collapsed ? "lg:w-[72px] lg:px-[23px]" : "lg:w-[272px] lg:px-6"}`}>
           <Image src="/vehicsim/logo.svg" alt="" width={26} height={26} />
-          <span className={`hidden min-[400px]:inline text-[18px] font-black tracking-tight text-white ${collapsed ? "lg:sr-only" : ""}`}>VehicSim</span>
+          <span className={`hidden min-[400px]:inline text-[18px] font-black tracking-tight text-white underline underline-offset-4 ${collapsed ? "lg:sr-only" : ""}`}>VehicSim</span>
+          <ChevronRight aria-hidden data-nav-indicator className="size-3 shrink-0 text-slate-300" />
         </Link>
         <div className="ml-auto flex items-center gap-1 sm:gap-2">
           <WorkspaceChatButton />
           <NotificationBell />
           {/* Chỉ hiện avatar; họ tên và vai trò ở tooltip để header gọn (nhãn "Hồ sơ cá nhân" giữ cho test UI). */}
-          <Link href="/profile" aria-label="Hồ sơ cá nhân" title={roleLabel ? `${name} · ${roleLabel}` : name} className="flex min-h-10 min-w-10 items-center justify-center rounded-lg px-1.5 text-white transition-colors hover:bg-white/10">
+          <Link href="/profile" aria-label="Hồ sơ cá nhân" title={roleLabel ? `${name} · ${roleLabel}` : name} className="relative flex min-h-10 min-w-10 items-center justify-center rounded-lg px-1.5 text-white transition-colors hover:bg-white/10">
             {user?.avatar_url ? (
               // eslint-disable-next-line @next/next/no-img-element -- ảnh đại diện người dùng
               <img
@@ -102,6 +103,7 @@ function WorkspaceFrame({ children }: { children: React.ReactNode }) {
             ) : (
               <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-full bg-emerald-500/20 text-[12px] font-bold text-emerald-400 ring-1 ring-emerald-400/40">{initials(name)}</span>
             )}
+            <ArrowUpRight aria-hidden data-nav-indicator className="absolute bottom-0 right-0 size-3 rounded bg-slate-900 text-white" />
           </Link>
           <button type="button" ref={menuButton} onKeyDown={onMenuKeyDown}
             aria-label="Menu" aria-expanded={menuOpen} aria-controls="vehicsim-navigation"

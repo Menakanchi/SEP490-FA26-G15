@@ -39,7 +39,7 @@ export function AuthCard({ title, subtitle, backHref, backLabel, onBack, stepLab
             {/* eslint-disable-next-line @next/next/no-img-element -- logo SVG từ Figma */}
             <img alt="" src="/vehicsim/logo.svg" width={28} height={28} className="size-7" />
           </span>
-          <span className="text-[20px] font-extrabold tracking-[-0.4px]">VehicSim</span>
+          <span className="text-[20px] font-extrabold tracking-[-0.4px] underline underline-offset-4">VehicSim</span>
         </Link>
 
         <div className="flex flex-col gap-4">
@@ -111,4 +111,6 @@ export const labelClass = "mb-[6px] flex items-center gap-1.5 text-[13px] font-m
 export const primaryButtonClass =
   "flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-vehicsim-primary py-3 text-sm font-semibold text-white transition-colors hover:bg-vehicsim-primary-hover disabled:cursor-not-allowed disabled:opacity-50";
 
-export const linkClass = "font-semibold text-vehicsim-ink underline-offset-2 hover:underline";
+export const linkClass = "font-semibold text-vehicsim-ink underline underline-offset-2";
+
+export const secondaryButtonClass = "inline-flex min-h-11 w-fit items-center justify-center rounded-lg border border-vehicsim-line-strong bg-vehicsim-surface px-3 text-sm font-semibold text-vehicsim-ink hover:bg-vehicsim-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vehicsim-primary disabled:cursor-not-allowed disabled:opacity-50";

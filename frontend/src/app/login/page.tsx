@@ -4,7 +4,7 @@ import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { homeFor, useAuth } from "@/context/AuthContext";
-import { AuthCard, inputClass, labelClass, linkClass, primaryButtonClass } from "@/components/auth/AuthCard";
+import { AuthCard, inputClass, labelClass, linkClass, primaryButtonClass, secondaryButtonClass } from "@/components/auth/AuthCard";
 import { FieldError, useFieldErrors } from "@/components/auth/useFieldErrors";
 import { Lock, Mail, Loader2, ShieldCheck } from "lucide-react";
 import { ApiError } from "@/services/api";
@@ -144,7 +144,7 @@ export default function LoginPage() {
             onChange={(e) => { setPassword(e.target.value); clear("login-password"); }}
           />
           <FieldError id="login-password" message={errors["login-password"]} />
-          <button type="button" onClick={() => setShowPassword(!showPassword)} aria-pressed={showPassword} className="mt-1 min-h-11 text-sm font-semibold text-vehicsim-primary underline">{showPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"}</button>
+          <button type="button" onClick={() => setShowPassword(!showPassword)} aria-pressed={showPassword} className={`mt-1 ${secondaryButtonClass}`}>{showPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"}</button>
         </div>
 
         <button type="submit" disabled={loading} className={primaryButtonClass}>

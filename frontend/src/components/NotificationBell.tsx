@@ -147,9 +147,10 @@ export function NotificationBell() {
               <button
                 key={n.id}
                 type="button"
+                disabled={n.is_read}
                 onClick={() => markRead(n)}
                 className={cx(
-                  "flex w-full gap-3 border-b border-solid border-vehicsim-line px-4 py-3 text-left last:border-b-0 hover:bg-vehicsim-soft",
+                  "mx-3 my-2 flex w-[calc(100%-1.5rem)] gap-3 rounded-lg border border-solid border-vehicsim-line-strong px-4 py-3 text-left enabled:hover:bg-vehicsim-soft disabled:cursor-default",
                   !n.is_read && "bg-vehicsim-decision-bg/40",
                 )}
               >
@@ -161,6 +162,7 @@ export function NotificationBell() {
                     {TYPE_LABEL[n.type] ?? n.type}
                     {n.workspace_name ? ` · ${n.workspace_name}` : ""} · {ago(n.created_date)}
                   </span>
+                  {!n.is_read && <span className="text-[11px] font-semibold text-vehicsim-decision">Đánh dấu đã đọc</span>}
                 </span>
               </button>
             ))}

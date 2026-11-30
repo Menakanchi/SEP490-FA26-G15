@@ -80,6 +80,7 @@ try {
     };
     if (p === "/auth/login") return reply({ access_token: "fe-r2-fixture-session-" + actor.id, token_type: "bearer", expires_in: 3600, user: actor });
     if (p === "/auth/me") return reply(actor);
+    if (p === "/auth/logout" && method === "POST") return route.fulfill({ status: 204 });
     if (p === "/vehicsim/context" && contextFailure) return reply({ detail: "Fixture context temporarily unavailable" }, 503);
     if (p === "/vehicsim/projects") return reply({items:[],total:0,page:1,page_size:9,active_count:0,archived_count:0});
     if (p === "/vehicsim/context") return reply({ ...context, project: { id: project, name: project === secondProject ? "UI Project B fixture" : "UI Project A fixture" },

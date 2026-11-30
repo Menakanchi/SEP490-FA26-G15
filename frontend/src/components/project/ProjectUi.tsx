@@ -207,7 +207,7 @@ export function ToastStack({ messages }: { messages: ToastMessage[] }) {
               </Link>
             )}
           </div>
-          <button type="button" aria-label="Đóng thông báo" onClick={m.onClose} className="shrink-0 rounded-full p-1 text-vehicsim-muted hover:bg-vehicsim-soft">
+          <button type="button" aria-label="Đóng thông báo" onClick={m.onClose} className="inline-flex size-8 shrink-0 items-center justify-center rounded-full border border-vehicsim-line-strong bg-vehicsim-surface text-vehicsim-muted hover:bg-vehicsim-soft">
             <X className="size-4" />
           </button>
         </div>
@@ -434,19 +434,19 @@ export function ProjectMenu({ project, onAction }: { project: ProjectItem; onAct
       {open && (
         <div role="menu" className="absolute right-0 top-[calc(100%+6px)] z-40 flex w-[240px] flex-col gap-[2px] rounded-[14px] border border-solid border-vehicsim-line bg-vehicsim-surface p-2 shadow-vehicsim-card">
           <Link role="menuitem" href={`/projects/${project.id}/settings`} onClick={close} className={cx(itemCls, "text-vehicsim-ink hover:bg-vehicsim-soft")}>
-            <Settings className="size-4" /> Cài đặt project
+            <Settings className="size-4" /> <span className="underline underline-offset-2">Cài đặt project</span> <span aria-hidden="true">→</span>
           </Link>
           {project.status === "ACTIVE" ? (
-            <button type="button" role="menuitem" disabled={!!busy} title={busy} onClick={() => run("archive")} className={cx(itemCls, "text-vehicsim-ink hover:bg-vehicsim-soft")}>
+            <button type="button" role="menuitem" disabled={!!busy} title={busy} onClick={() => run("archive")} className={cx(itemCls, "border border-vehicsim-line-strong bg-vehicsim-surface text-vehicsim-ink hover:bg-vehicsim-soft")}>
               <Archive className="size-4" /> Lưu trữ
             </button>
           ) : (
-            <button type="button" role="menuitem" onClick={() => run("unarchive")} className={cx(itemCls, "text-vehicsim-ink hover:bg-vehicsim-soft")}>
+            <button type="button" role="menuitem" onClick={() => run("unarchive")} className={cx(itemCls, "border border-vehicsim-line-strong bg-vehicsim-surface text-vehicsim-ink hover:bg-vehicsim-soft")}>
               <ArchiveRestore className="size-4" /> Bỏ lưu trữ
             </button>
           )}
           <span aria-hidden className="my-1 h-px bg-vehicsim-line" />
-          <button type="button" role="menuitem" disabled={!!busy} title={busy} onClick={() => run("delete")} className={cx(itemCls, "text-vehicsim-danger hover:bg-vehicsim-danger-bg")}>
+          <button type="button" role="menuitem" disabled={!!busy} title={busy} onClick={() => run("delete")} className={cx(itemCls, "border border-vehicsim-danger/40 bg-vehicsim-surface text-vehicsim-danger hover:bg-vehicsim-danger-bg")}>
             <Trash2 className="size-4" /> Xoá vĩnh viễn
           </button>
         </div>
