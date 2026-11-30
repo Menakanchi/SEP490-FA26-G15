@@ -88,7 +88,7 @@ const removeMember = (workspace, userId) => fetch(`${A}/api/v1/vehicsim/workspac
 {
   const eng4 = await login(A, "chat-eng4@example.invalid");
   const onA = await openStream(A, eng4, 1), onB = await openStream(B, eng4, 1);
-  const lock = await admin(B, adm, "PUT", "/users/7", { email: "chat-eng4@example.invalid", last_name: "Demo", first_name: "eng4", role: "ENGINEER", is_active: false });
+  const lock = await admin(B, adm, "PUT", "/users/7", { email: "chat-eng4@example.invalid", last_name: "Demo", first_name: "Bốn", role: "ENGINEER", is_active: false });
   await sleep(1500); await post(A, mgr, 1, tag + "-locked-A"); await post(B, mgr, 1, tag + "-locked-B"); await sleep(1500);
   check("S6.1", "khoá tài khoản (xử lý trên B): kênh trên B đóng, không nhận tin", [200, true, false], [lock.status, onB.closed, got(onB, tag + "-locked-B")]);
   check("S6.2", "khoá tài khoản: kênh trên backend A cũng đóng, không nhận tin", [true, false], [onA.closed, got(onA, tag + "-locked-A")]);

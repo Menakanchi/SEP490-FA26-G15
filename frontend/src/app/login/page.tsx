@@ -4,7 +4,7 @@ import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { homeFor, useAuth } from "@/context/AuthContext";
-import { AuthCard, inputClass, labelClass, linkClass, primaryButtonClass, secondaryButtonClass } from "@/components/auth/AuthCard";
+import { AuthCard, inputClass, labelClass, linkClass, PasswordToggle, primaryButtonClass } from "@/components/auth/AuthCard";
 import { FieldError, useFieldErrors } from "@/components/auth/useFieldErrors";
 import { Lock, Mail, Loader2, ShieldCheck } from "lucide-react";
 import { ApiError } from "@/services/api";
@@ -124,33 +124,33 @@ export default function LoginPage() {
         </div>
 
         <div>
-          <div className="flex items-center justify-between">
-            <label htmlFor="login-password" className={labelClass}>
-              <Lock className="size-3.5" /> Mật khẩu
-            </label>
-            <Link href="/forgot-password" className={`${linkClass} mb-[6px] text-[12px]`}>
-              Quên mật khẩu?
-            </Link>
+          <label htmlFor="login-password" className={labelClass}>
+            <Lock className="size-3.5" /> Mật khẩu
+          </label>
+          <div className="relative">
+            <input
+              id="login-password"
+              onInvalid={invalid} aria-invalid={!!errors["login-password"]} aria-describedby={errors["login-password"] ? "login-password-error" : undefined}
+              type={showPassword ? "text" : "password"}
+              required
+              autoComplete="current-password"
+              className={`${inputClass} pr-11`}
+              placeholder="••••••••"
+              value={password}
+              onChange={(e) => { setPassword(e.target.value); clear("login-password"); }}
+            />
+            <PasswordToggle shown={showPassword} onToggle={() => setShowPassword(!showPassword)} />
           </div>
-          <input
-            id="login-password"
-            onInvalid={invalid} aria-invalid={!!errors["login-password"]} aria-describedby={errors["login-password"] ? "login-password-error" : undefined}
-            type={showPassword ? "text" : "password"}
-            required
-            autoComplete="current-password"
-            className={inputClass}
-            placeholder="••••••••"
-            value={password}
-            onChange={(e) => { setPassword(e.target.value); clear("login-password"); }}
-          />
           <FieldError id="login-password" message={errors["login-password"]} />
-          <button type="button" onClick={() => setShowPassword(!showPassword)} aria-pressed={showPassword} className={`mt-1 ${secondaryButtonClass}`}>{showPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"}</button>
         </div>
 
         <button type="submit" disabled={loading} className={primaryButtonClass}>
           {loading && <Loader2 className="size-4 animate-spin" />}
           {loading ? "Đang đăng nhập…" : "Đăng nhập"}
         </button>
+        <Link href="/forgot-password" className="mx-auto w-fit text-[13px] font-semibold text-vehicsim-primary underline-offset-2 hover:underline">
+          Quên mật khẩu?
+        </Link>
       </form>
       {showMfa && <MfaDialog loading={loading} error={mfaError} onSubmit={(code) => void attemptLogin(code)} onCancel={() => { setShowMfa(false); setMfaError(null); }} />}
     </AuthCard>

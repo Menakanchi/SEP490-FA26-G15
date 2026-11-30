@@ -15,7 +15,9 @@ const incompleteUsers=[
   {id:903,full_name:" ",email:"fallback@example.invalid",role:"ENGINEER",is_active:1},
 ];
 const actor={id:999999,email:"self-admin@example.invalid",full_name:"Admin Fixture",role:"ADMIN"};
-const users=Array.from({length:61},(_,i)=>({id:i===0?actor.id:i===3?888888:100+i,email:i===0?actor.email:`fixture-${String(i).padStart(3,"0")}@example.invalid`,last_name:"Nguyễn",middle_name:"Fixture",first_name:String(i),full_name:i===0?actor.full_name:i===3?"Nguyễn Fixture với họ tên rất dài để kiểm tra bảng tài khoản trên màn hình nhỏ":`Nguyễn Fixture ${i}`,role:roles[i%5],is_active:i===0||i%3!==0,created_date:i===60?null:"2026-11-04T08:30:00"}));
+// Tên riêng chỉ có chữ (quy tắc họ tên không cho số): 0 -> "A", 25 -> "Z", 26 -> "BA", ...
+const letters=i=>{let s="";do{s=String.fromCharCode(65+i%26)+s;i=Math.floor(i/26);}while(i>0);return s;};
+const users=Array.from({length:61},(_,i)=>({id:i===0?actor.id:i===3?888888:100+i,email:i===0?actor.email:`fixture-${String(i).padStart(3,"0")}@example.invalid`,last_name:"Nguyễn",middle_name:"Fixture",first_name:letters(i),full_name:i===0?actor.full_name:i===3?"Nguyễn Fixture với họ tên rất dài để kiểm tra bảng tài khoản trên màn hình nhỏ":`Nguyễn Fixture ${i}`,role:roles[i%5],is_active:i===0||i%3!==0,created_date:i===60?null:"2026-11-04T08:30:00"}));
 users[3].email="very-long-email-for-responsive-table-and-row-action-identification@example.invalid";
 users[3].full_name+=" "+"X".repeat(120);
 let role="ADMIN",mode="normal",detailMode="normal",saveMode="reject",delaySearch=null;

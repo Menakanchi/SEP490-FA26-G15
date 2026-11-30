@@ -14,9 +14,12 @@ public final class AdminRequests {
     @JsonNaming(PropertyNamingStrategies.SnakeCaseStrategy.class)
     public record UserRequest(
             @NotBlank(message="Thông tin bắt buộc không được để trống") @Email(message="Email không đúng định dạng") @Size(message="Thông tin vượt quá độ dài cho phép", max=255) String email,
-            @NotBlank(message="Thông tin bắt buộc không được để trống") @Size(message="Thông tin vượt quá độ dài cho phép", max=80) String lastName,
-            @Size(message="Thông tin vượt quá độ dài cho phép", max=80) String middleName,
-            @NotBlank(message="Thông tin bắt buộc không được để trống") @Size(message="Thông tin vượt quá độ dài cho phép", max=80) String firstName,
+            @NotBlank(message="Thông tin bắt buộc không được để trống") @Size(message="Thông tin vượt quá độ dài cho phép", max=80)
+            @Pattern(regexp=AuthRequests.NAME_PATTERN, message=AuthRequests.NAME_RULE) String lastName,
+            @Size(message="Thông tin vượt quá độ dài cho phép", max=80)
+            @Pattern(regexp=AuthRequests.NAME_PATTERN, message=AuthRequests.NAME_RULE) String middleName,
+            @NotBlank(message="Thông tin bắt buộc không được để trống") @Size(message="Thông tin vượt quá độ dài cho phép", max=80)
+            @Pattern(regexp=AuthRequests.NAME_PATTERN, message=AuthRequests.NAME_RULE) String firstName,
             @NotNull(message="Thiếu thông tin bắt buộc") RoleCode role,
             @NotNull(message="Thiếu thông tin bắt buộc") Boolean isActive,
             @Size(message="Thông tin vượt quá độ dài cho phép", max=72) String password) {

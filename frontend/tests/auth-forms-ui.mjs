@@ -7,13 +7,17 @@ const url = new URL(base);
 if (url.hostname !== "127.0.0.1" || url.port !== "3219") throw new Error("Use the isolated local test server on port 3219");
 const browser = await chromium.launch({headless:true, executablePath: process.env.BROWSER_EXECUTABLE || "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe"});
 const session = {access_token:"fixture-only", token_type:"bearer", expires_in:3600, user:{id:1,email:"demo@example.invalid",full_name:"Nguyễn Văn An",role:"EXPERIENCER"}};
-const assertOutlined = async locator => {
- const style = await locator.evaluate(element => { const css = getComputedStyle(element); return { width: parseFloat(css.borderTopWidth), style: css.borderTopStyle }; });
- assert(style.width > 0 && style.style === "solid", "Thao tác phải có hình nút có viền");
+/** Nút con mắt hiện / ẩn mật khẩu nằm gọn trong ô mật khẩu, sát cạnh phải (như Facebook). */
+const assertEyeInside = async (page, fieldSelector) => {
+ const eye = await page.getByRole("button",{name:"Hiện mật khẩu"}).boundingBox(), field = await page.locator(fieldSelector).boundingBox();
+ assert(eye && field && eye.x >= field.x && eye.x + eye.width <= field.x + field.width + 1 && eye.y >= field.y - 1 && eye.y + eye.height <= field.y + field.height + 1
+  && eye.x + eye.width > field.x + field.width / 2, "Nút hiện mật khẩu phải nằm trong ô mật khẩu, ở nửa bên phải");
 };
 const assertNavigation = async locator => {
- const view = await locator.evaluate(element => ({ decoration: getComputedStyle(element).textDecorationLine, text: element.textContent || "" }));
- assert(view.decoration.includes("underline") || /[←→↗›]/.test(view.text), "Liên kết phải có dấu hiệu điều hướng");
+ // Link nhận ra được nhờ gạch chân (link giữa câu), mũi tên, hoặc màu link khác màu chữ xung quanh.
+ const view = await locator.evaluate(element => ({ decoration: getComputedStyle(element).textDecorationLine, text: element.textContent || "",
+  colored: !!element.parentElement && getComputedStyle(element).color !== getComputedStyle(element.parentElement).color }));
+ assert(view.decoration.includes("underline") || /[←→↗›]/.test(view.text) || view.colored, "Liên kết phải có dấu hiệu điều hướng");
 };
 try {
  for (const width of [320, 1440]) {
@@ -37,7 +41,7 @@ try {
    const page=await context.newPage();
    await page.goto(base+"/login");
    await assertNavigation(page.getByRole("link",{name:"Quên mật khẩu?",exact:true}));
-   await assertOutlined(page.getByRole("button",{name:"Hiện mật khẩu"}));
+   await assertEyeInside(page,"#login-password");
    await page.getByRole("button",{name:"Đăng nhập",exact:true}).click();
    assert(await page.locator("#login-email-error").isVisible());
    assert(await page.locator("#login-password-error").isVisible());
@@ -85,7 +89,7 @@ try {
    await p.getByRole("button",{name:"Tạo tài khoản",exact:true}).click();
    assert.match(await p.locator("#register-password-error").innerText(),/72 byte/);
    await p.locator("#register-password").fill("password123");
-   await assertOutlined(p.getByRole("button",{name:"Hiện mật khẩu"}));
+   await assertEyeInside(p,"#register-password");
    await p.getByRole("button",{name:"Hiện mật khẩu"}).click();
    assert.equal(await p.locator("#register-password").getAttribute("type"),"text");
    assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `overflow ${width} ${mode}`);
