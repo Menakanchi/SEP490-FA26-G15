@@ -22,7 +22,7 @@ interface VehicSimPageProps {
   children: React.ReactNode;
 }
 
-export function VehicSimPage({ crumbs, title, badges, subtitle, actions, showContext = true, hideMissingProjectError = false, children }: VehicSimPageProps) {
+export function VehicSimPage({ crumbs, title, badges, subtitle, actions, showContext = true, hideMissingProjectError = true, children }: VehicSimPageProps) {
   const { ctx, error, canResetProject, noProjectInScope, selectProject } = useVehicSimContext();
   const pathname = usePathname();
   const viewedProjectId = pathname.match(/^\/projects\/(\d+)(?:\/|$)/)?.[1];

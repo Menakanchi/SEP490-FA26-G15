@@ -13,6 +13,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import type { FailureClass, Outcome, OutcomeKey, RecommendationStatus, RegressionStatus } from "@/types/vehicsim";
+import { useVehicSimContext } from "@/components/VehicSimContext";
 import { VehicSimSelect, type SelectOption } from "./VehicSimSelect";
 
 export function cx(...parts: (string | false | null | undefined)[]): string {
@@ -364,7 +365,8 @@ export function EmptyState({ title, children, action }: { title: string; childre
 }
 
 export function ErrorNote({ message }: { message: string | null }) {
-  if (!message) return null;
+  const { error, noProjectInScope } = useVehicSimContext();
+  if (!message || (noProjectInScope && message === error)) return null;
   return (
     <div role="alert" className="rounded-[16px] border border-solid border-vehicsim-danger/30 bg-vehicsim-danger-bg px-4 py-3 text-[13px] text-vehicsim-danger">
       {message}
