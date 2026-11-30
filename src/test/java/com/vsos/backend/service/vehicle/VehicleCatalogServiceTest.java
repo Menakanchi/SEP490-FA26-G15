@@ -71,11 +71,11 @@ class VehicleCatalogServiceTest {
 
     @Test
     void listQueriesOnlyVisibleModels() {
-        // ADR-077: mẫu xe ADMIN ẩn (is_supported = FALSE) không hiện cho các role khác.
+        // ADR-080: mẫu xe ADMIN ẩn (is_hidden) không hiện cho các role khác; xe chỉ để xem (is_supported = FALSE) vẫn hiện.
         catalog.list(null);
         catalog.list(1L);
-        org.mockito.Mockito.verify(db).list(eq("SELECT m.* FROM carla_vehicle_models m WHERE m.is_supported = TRUE ORDER BY m.id"));
-        org.mockito.Mockito.verify(db).list(org.mockito.ArgumentMatchers.contains("WHERE m.is_supported = TRUE"), eq(1L));
+        org.mockito.Mockito.verify(db).list(eq("SELECT m.* FROM carla_vehicle_models m WHERE m.is_hidden = FALSE ORDER BY m.id"));
+        org.mockito.Mockito.verify(db).list(org.mockito.ArgumentMatchers.contains("WHERE m.is_hidden = FALSE"), eq(1L));
     }
 
     @Test
@@ -110,7 +110,7 @@ class VehicleCatalogServiceTest {
     void listWithoutProjectStillReturnsTheWholeCatalog() {
         Row etron = vehicle(1, "vehicle.audi.etron", "Audi e-tron", null, true);
         Row tesla = vehicle(2, "vehicle.tesla.model3", "Tesla Model 3", 3.56, true);
-        when(db.list("SELECT m.* FROM carla_vehicle_models m WHERE m.is_supported = TRUE ORDER BY m.id")).thenReturn(List.of(etron, tesla));
+        when(db.list("SELECT m.* FROM carla_vehicle_models m WHERE m.is_hidden = FALSE ORDER BY m.id")).thenReturn(List.of(etron, tesla));
 
         List<Map<String, Object>> out = catalog.list(null);
 

@@ -73,4 +73,9 @@ public class CarlaVehicleModel {
     @Column(name = "is_supported", nullable = false)
     @Builder.Default
     private Boolean isSupported = true;
+
+    /** ADMIN ẩn model khỏi danh mục và lựa chọn của role khác (migration 033, ADR-080); khác {@link #isSupported}. */
+    @Column(name = "is_hidden", nullable = false)
+    @Builder.Default
+    private Boolean isHidden = false;
 }
