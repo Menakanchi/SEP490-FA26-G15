@@ -102,7 +102,7 @@ public class WorkspaceController {
         return workspaces.candidates(uid, VehicSimAccess.roleOf(user), workspaceId, q);
     }
 
-    @Operation(summary = "M4 — Thêm thành viên; cấp vai trò cho EXPERIENCER hoặc giữ vai trò ENGINEER / REVIEWER sẵn có")
+    @Operation(summary = "M4 — Manager thêm ENGINEER / REVIEWER sẵn có; EXPERIENCER cần yêu cầu Admin duyệt")
     @PostMapping("/workspaces/{workspaceId}/members")
     public ResponseEntity<MemberItem> addMember(@PathVariable long workspaceId, @Valid @RequestBody AddMemberRequest body,
                                                 @AuthenticationPrincipal UserDetails user) {

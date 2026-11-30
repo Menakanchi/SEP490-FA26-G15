@@ -117,9 +117,9 @@ public class ProjectService {
     }
 
     /**
-     * ADR-064: Experiencer tạo project cá nhân (không có {@code workspace_id}); Kỹ sư tạo project của một workspace đang hoạt động
-     * mà mình là thành viên (bắt buộc có {@code workspace_id}), tên duy nhất trong workspace. Role khác không tạo được project.
+     * Experiencer tạo project cá nhân; Manager tạo project của workspace mình đang quản lý (ADR-079).
      */
+    @Transactional
     public ProjectItem create(long userId, String role, ProjectRequest body) {
         if ("EXPERIENCER".equals(role)) {
             if (body.workspaceId() != null) {
@@ -127,15 +127,15 @@ public class ProjectService {
             }
             return create(userId, body);
         }
-        if (!"ENGINEER".equals(role)) {
+        if (!"MANAGER".equals(role)) {
             throw new ProjectException(CREATE_ROLE_NOT_ALLOWED);
         }
         Long workspaceId = body.workspaceId();
         if (workspaceId == null) {
             throw new ProjectException(WORKSPACE_REQUIRED);
         }
-        if (!projects.isActiveWorkspaceMember(userId, workspaceId)) {
-            throw new ProjectException(WORKSPACE_NOT_MEMBER, workspaceId);
+        if (!projects.lockActiveManagedWorkspace(userId, workspaceId)) {
+            throw new ProjectException(WORKSPACE_NOT_MANAGER, workspaceId);
         }
         String name = validName(raw -> projects.existingNameInWorkspace(workspaceId, raw, 0), NAME_DUPLICATE_WORKSPACE, body.name());
         String description = validDescription(body.description());
@@ -143,6 +143,57 @@ public class ProjectService {
         long projectId = projects.insertInWorkspace(workspaceId, name, description, userId, vehicleId, Vs.now());
         AuditLog.event("project.create", "success", "project_id", projectId, "workspace_id", workspaceId, "by", userId);
         return toItem(projects.find(projectId));
+    }
+
+    private Row managed(long managerId, long workspaceId, long projectId) {
+        if (!projects.lockActiveManagedWorkspace(managerId, workspaceId)) throw new ProjectException(WORKSPACE_NOT_MANAGER, workspaceId);
+        Row locked = projects.lockProject(projectId);
+        if (locked == null || !Long.valueOf(workspaceId).equals(locked.getLong("workspace_id")))
+            throw new ProjectException(PROJECT_NOT_FOUND, projectId);
+        return projects.find(projectId);
+    }
+
+    @Transactional
+    public ProjectItem managedProject(long managerId, long workspaceId, long projectId) {
+        return toItem(managed(managerId, workspaceId, projectId));
+    }
+
+    @Transactional
+    public ProjectItem updateManaged(long managerId, long workspaceId, long projectId, ProjectRequest body) {
+        Row project = managed(managerId, workspaceId, projectId);
+        if (ARCHIVED.equals(project.str("status"))) throw new ProjectException(PROJECT_ARCHIVED, project.str("name"));
+        String name = body.name() == null ? project.str("name")
+                : validName(raw -> projects.existingNameInWorkspace(workspaceId, raw, projectId), NAME_DUPLICATE_WORKSPACE, body.name());
+        String description = body.description() == null ? project.str("description") : validDescription(body.description());
+        Long currentVehicle = project.getLong("carla_vehicle_model_id");
+        Long vehicle = body.vehicleId() == null ? currentVehicle : Long.valueOf(supportedVehicle(body.vehicleId()));
+        if (project.lng("run_count") > 0 && !Objects.equals(vehicle, currentVehicle))
+            throw new ProjectException(VEHICLE_LOCKED, project.lng("run_count"), project.str("vehicle_name"));
+        projects.update(projectId, name, description, vehicle, Vs.now());
+        AuditLog.event("project.update", "success", "project_id", projectId, "by", managerId);
+        return toItem(projects.find(projectId));
+    }
+
+    @Transactional
+    public ProjectItem setManagedStatus(long managerId, long workspaceId, long projectId, boolean archive) {
+        Row project = managed(managerId, workspaceId, projectId);
+        if (archive && ARCHIVED.equals(project.str("status"))) throw new ProjectException(ALREADY_ARCHIVED, project.str("name"));
+        if (!archive && ACTIVE.equals(project.str("status"))) throw new ProjectException(NOT_ARCHIVED, project.str("name"));
+        if (archive) requireIdle(project);
+        String status = archive ? ARCHIVED : ACTIVE;
+        projects.setStatus(projectId, status, Vs.now());
+        AuditLog.event("project.status", "success", "project_id", projectId, "status", status, "by", managerId);
+        return toItem(projects.find(projectId));
+    }
+
+    public List<Long> deleteManaged(long managerId, long workspaceId, long projectId, String confirmName) {
+        String storageId = cleanup.storageIdForWrite();
+        List<Long> runIds = projects.deleteManaged(workspaceId, projectId, managerId, confirmName, storageId);
+        List<Long> failed = new java.util.ArrayList<>();
+        for (long runId : runIds) if (!cleanup.clean(runId, storageId)) failed.add(runId);
+        AuditLog.event("project.delete", "success", "project_id", projectId, "runs", runIds.size(),
+                "cleanup_failed", failed.size(), "by", managerId);
+        return List.copyOf(failed);
     }
 
     public ProjectItem update(long userId, long projectId, ProjectRequest body) {

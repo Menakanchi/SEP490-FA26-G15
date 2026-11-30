@@ -13,9 +13,10 @@ import static org.springframework.http.HttpStatus.NOT_FOUND;
 @RequiredArgsConstructor
 public enum ProjectError {
     EXPERIENCER_ONLY(FORBIDDEN, "Project cá nhân chỉ dành cho tài khoản Experiencer."),
-    CREATE_ROLE_NOT_ALLOWED(FORBIDDEN, "Chỉ Experiencer (project cá nhân) hoặc Kỹ sư (project của workspace) được tạo project."),
-    WORKSPACE_REQUIRED(BAD_REQUEST, "Kỹ sư chọn workspace khi tạo project."),
+    CREATE_ROLE_NOT_ALLOWED(FORBIDDEN, "Chỉ Experiencer tạo project cá nhân; Manager tạo project của workspace được giao."),
+    WORKSPACE_REQUIRED(BAD_REQUEST, "Manager chọn workspace khi tạo project."),
     WORKSPACE_NOT_MEMBER(FORBIDDEN, "Bạn không phải thành viên của workspace #%s đang hoạt động."),
+    WORKSPACE_NOT_MANAGER(FORBIDDEN, "Bạn không quản lý workspace #%s đang hoạt động."),
     PERSONAL_HAS_NO_WORKSPACE(BAD_REQUEST, "Project cá nhân không thuộc workspace."),
     NAME_DUPLICATE_WORKSPACE(CONFLICT, "Workspace đã có project tên “%s”. Hãy chọn tên khác."),
     NO_PROJECT_OPEN(CONFLICT, "Bạn chưa có project nào đang hoạt động. Tạo hoặc mở một project để tiếp tục."),
@@ -23,6 +24,7 @@ public enum ProjectError {
     PROJECT_NOT_YOURS(FORBIDDEN, "Project #%s không phải project cá nhân của bạn."),
     PROJECT_ARCHIVED(CONFLICT, "Project “%s” đang lưu trữ. Bỏ lưu trữ để mở lại."),
     PROJECT_BUSY(CONFLICT, "Project “%s” còn %d việc đang chờ hoặc đang chạy. Đợi xong hoặc huỷ rồi thử lại."),
+    PROJECT_HAS_REPORTS(CONFLICT, "Project “%s” đã có báo cáo công việc và chưa thể xóa. Hãy lưu trữ để giữ lịch sử."),
     STORAGE_NOT_READY(CONFLICT, "Chưa xác định được vùng lưu trữ của project. Liên hệ quản trị viên để kiểm tra trước khi xóa."),
     ALREADY_ARCHIVED(CONFLICT, "Project “%s” đã ở trạng thái lưu trữ."),
     NOT_ARCHIVED(CONFLICT, "Project “%s” đang hoạt động, không cần bỏ lưu trữ."),

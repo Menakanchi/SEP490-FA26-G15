@@ -28,7 +28,7 @@ import java.util.Set;
 import com.vsos.backend.service.notification.NotificationService;
 
 /**
- * Manager quản lý workspace được Admin gán (ADR-038): thêm Experiencer và cấp role, hoặc thêm Engineer / Reviewer giữ role sẵn có.
+ * Manager quản lý workspace được Admin gán (ADR-038): thêm Engineer / Reviewer giữ role sẵn có; Admin duyệt yêu cầu cấp role.
  * ADMIN xem và thao tác được mọi workspace. Role MANAGER / ADMIN kiểm ở controller ({@code VehicSimAccess});
  * lớp này kiểm "đúng workspace của mình": workspace của Manager khác trả 404 như project khác, không lộ là có tồn tại.
  * <p>
@@ -39,7 +39,7 @@ public class WorkspaceService {
 
     /** Role cấp được khi thêm vào workspace (ADR-035/045); Manager quản lý qua {@code workspaces.manager_id}, không là thành viên. */
     public static final Set<String> MEMBER_ROLES = Set.of("ENGINEER", "REVIEWER");
-    /** Role của tài khoản tự đăng ký và role trả về khi rời workspace cuối cùng nếu được Manager cấp role. */
+    /** Role của tài khoản tự đăng ký và role trả về khi rời workspace cuối cùng nếu được cấp theo luồng cũ. */
     public static final String SELF_SIGNUP_ROLE = "EXPERIENCER";
     private static final Map<String, String> ROLE_LABEL = Map.of("ENGINEER", "Kỹ sư", "REVIEWER", "Người duyệt");
     /** Độ dài email tối đa (RFC 5321); dài hơn chắc chắn không phải email. */
@@ -127,7 +127,7 @@ public class WorkspaceService {
     }
 
     /**
-     * M4: thêm Experiencer và cấp role, hoặc giữ role Engineer / Reviewer hiện có. Nguồn gốc role được giữ khi ở nhiều workspace.
+     * M4: Admin cấp role cho Experiencer, hoặc thêm Engineer / Reviewer giữ role hiện có.
      */
     @Transactional
     public MemberItem addMember(long userId, String role, long workspaceId, long memberUserId, String grantedRole) {
@@ -147,13 +147,16 @@ public class WorkspaceService {
             throw new InvalidRequestException("Người này đã là thành viên của workspace");
         }
         boolean promoted = SELF_SIGNUP_ROLE.equals(account.role());
+        if (promoted && !isAdmin(role)) {
+            throw new InvalidRequestException("Cần Admin duyệt yêu cầu cấp vai trò cho tài khoản Experiencer");
+        }
         if (!promoted && !MEMBER_ROLES.contains(account.role())) {
             throw new InvalidRequestException("Không thể thêm tài khoản có vai trò " + account.role());
         }
         if (!promoted && !account.role().equals(grantedRole)) {
             throw new InvalidRequestException("Vai trò đã có của tài khoản là " + account.role() + "; không thể thay đổi khi thêm vào workspace");
         }
-        String roleGrant = promoted ? grantedRole : repo.existingGrantedRole(memberUserId, account.role());
+        String roleGrant = promoted ? null : repo.existingGrantedRole(memberUserId, account.role());
         if (promoted) repo.setRole(memberUserId, grantedRole);
         repo.addMember(workspaceId, memberUserId, userId, roleGrant);
         String label = ROLE_LABEL.get(grantedRole);

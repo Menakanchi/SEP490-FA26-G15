@@ -22,7 +22,7 @@ const TABS: { status: ProjectStatus; label: string; count: (list: ProjectList) =
 
 export default function ListProjectPage() {
   const router = useRouter();
-  const { ctx, openProject, isExperiencer } = useVehicSimContext();
+  const { ctx, openProject } = useVehicSimContext();
   const { user } = useAuth();
   const engineer = user?.roleCode === "ENGINEER";
   const [tab, setTab] = useState<ProjectStatus>("ACTIVE");
@@ -56,7 +56,7 @@ export default function ListProjectPage() {
     return () => { requests.current++; };
   }, [reload]);
 
-  if (list && isExperiencer && !search && list.active_count + list.archived_count === 0) return <>{actions.view}<Welcome /></>;
+  if (list && user?.roleCode === "EXPERIENCER" && !search && list.active_count + list.archived_count === 0) return <>{actions.view}<Welcome /></>;
 
   const pages = list ? Math.max(1, Math.ceil(list.total / PAGE_SIZE)) : 1;
   const go = (id: number, href: string) => (ctx?.project.id === id ? router.push(href) : openProject(id, href));
@@ -81,7 +81,7 @@ export default function ListProjectPage() {
       showContext={false}
       hideMissingProjectError
       actions={
-        (isExperiencer || engineer) && (
+        user?.roleCode === "EXPERIENCER" && (
           <PillButton variant="dark" href="/projects/new">
             + Tạo project
           </PillButton>

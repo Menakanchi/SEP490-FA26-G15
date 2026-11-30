@@ -160,7 +160,8 @@ class ProjectSecurityTest {
     void onlyExperiencersAndEngineersCreateProjects() throws Exception {
         for (RoleCode code : RoleCode.values()) {
             for (MockHttpServletRequestBuilder route : creatorRoutes()) {
-                if (code == RoleCode.EXPERIENCER || code == RoleCode.ENGINEER) {
+                boolean vehicleOptions = route.buildRequest(new org.springframework.mock.web.MockServletContext()).getMethod().equals("GET");
+                if (code == RoleCode.EXPERIENCER || (code == RoleCode.ENGINEER && vehicleOptions)) {
                     assertThat(statusOf(route, code)).isBetween(200, 299);
                 } else if (code == RoleCode.MANAGER) {
                     assertThat(statusOf(route, code)).isEqualTo(403);
@@ -175,12 +176,12 @@ class ProjectSecurityTest {
 
     @Test
     void theCreatorRoleReachesTheServiceTogetherWithTheWorkspaceChoice() throws Exception {
-        mvc.perform(json(HttpMethod.POST, "", "{\"name\":\"Dự án A\",\"workspace_id\":6}").with(user(as(RoleCode.ENGINEER))))
+        mvc.perform(json(HttpMethod.POST, "", "{\"name\":\"Dự án A\"}").with(user(as(RoleCode.EXPERIENCER))))
                 .andExpect(status().isCreated());
         org.mockito.ArgumentCaptor<com.vsos.backend.dto.project.ProjectDtos.ProjectRequest> body =
                 org.mockito.ArgumentCaptor.forClass(com.vsos.backend.dto.project.ProjectDtos.ProjectRequest.class);
-        org.mockito.Mockito.verify(projects).create(eq(7L), eq("ENGINEER"), body.capture());
-        assertThat(body.getValue().workspaceId()).isEqualTo(6L);
+        org.mockito.Mockito.verify(projects).create(eq(7L), eq("EXPERIENCER"), body.capture());
+        assertThat(body.getValue().workspaceId()).isNull();
         assertThat(body.getValue().name()).isEqualTo("Dự án A");
     }
 
