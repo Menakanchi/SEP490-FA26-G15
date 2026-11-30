@@ -290,7 +290,7 @@ try {
       if(state==="slow")await frame.getByRole("status").filter({hasText:"Đang tải dữ liệu"}).waitFor();
       else if(state==="empty")await frame.getByText(resource==="users"?"Chưa có tài khoản":resource==="workspaces"?"Chưa có workspace":"Chưa có tài liệu kỹ thuật",{exact:true}).waitFor();
       else await frame.getByRole("alert").filter({hasText:state==="error"?(resource==="tech-references"?"Máy chủ chưa thể tải tài liệu. Hãy thử lại sau.":"Fixture: không tải được"):"Fixture: không có quyền"}).waitFor();
-      assert.equal(await page.getByRole("link",{name:"Hồ sơ cá nhân",exact:true}).isVisible(),true);
+      assert.equal(await page.getByRole("button",{name:"Tài khoản của tôi",exact:true}).isVisible(),true);
       if(state==="slow"){
         mode="normal";
         assert.equal(pendingLists.length,1,"Loading request is explicitly held until asserted");
@@ -306,7 +306,7 @@ try {
   // Leaving Admin restores the existing global shell; no Admin styling/container persists.
   const unlockedStyles=await page.evaluate(()=>["overflow","padding-right","scrollbar-gutter"].map(name=>[document.documentElement.style.getPropertyValue(name),document.documentElement.style.getPropertyPriority(name)]));
   await frame.getByRole("button",{name:"Thêm mới",exact:true}).click();await page.locator("dialog[open]").waitFor();
-  await page.getByRole("link",{name:"Hồ sơ cá nhân",exact:true}).evaluate(link=>link.click());await page.waitForURL(base+"/profile");
+  await page.getByRole("button",{name:"Tài khoản của tôi",exact:true}).click();await page.getByRole("menuitem",{name:"Hồ sơ cá nhân",exact:true}).click();await page.waitForURL(base+"/profile");
   await page.getByRole("button",{name:/Lưu/}).first().waitFor();
   assert.equal(await frame.count(),0);assert.equal(await page.locator("#vehicsim-navigation").count(),1);
   assert.equal(await page.locator("dialog[open]").count(),0);

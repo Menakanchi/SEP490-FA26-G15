@@ -7,6 +7,7 @@ import { MessageCircle } from "lucide-react";
 import { VehicSimPage } from "@/components/VehicSimPage";
 import { openWorkspaceChat } from "@/components/workspace/WorkspaceChatButton";
 import { Card, CardTitle, EmptyState, ErrorNote, Pagination, PillButton, StatCard, TableScroll, Tag, fmt, initials } from "@/components/VehicSimUi";
+import { UserAvatar } from "@/components/UserAvatar";
 import { WORKSPACE_ROLES, WORKSPACE_MANAGER_ROLES } from "@/components/workspaceAccess";
 import { useVehicSimContext } from "@/components/VehicSimContext";
 import { useAuth } from "@/context/AuthContext";
@@ -452,21 +453,18 @@ export default function WorkspaceDetailPage() {
                 {pagedMembers.map((m, idx) => {
                   const owner = m.owned_project_count > 0;
                   const isSelf = String(m.user_id) === String(user?.id);
-                  const mAvatar = isSelf ? user?.avatar_url : (typeof window !== "undefined" ? localStorage.getItem(`vehicsim_avatar_${m.user_id}`) || undefined : undefined);
                   return (
                     <div key={m.user_id} className="flex min-h-[58px] items-center border-b border-solid border-vehicsim-line px-4 py-2 last:border-b-0">
                       <span className="w-[45px] shrink-0 pr-2 text-center text-[12px] font-bold text-vehicsim-faint tabular-nums">
                         {(memberPage - 1) * MEMBER_PAGE_SIZE + idx + 1}
                       </span>
                       <span className="flex w-[220px] shrink-0 items-center gap-2.5 pr-4">
-                        {mAvatar ? (
-                          // eslint-disable-next-line @next/next/no-img-element -- ảnh đại diện thành viên
-                          <img src={mAvatar} alt="" className="size-8 shrink-0 rounded-full object-cover ring-1 ring-vehicsim-line" />
-                        ) : (
-                          <span className="grid size-8 shrink-0 place-items-center rounded-full bg-vehicsim-primary-bg text-[11px] font-bold text-vehicsim-primary">
-                            {initials(m.full_name)}
-                          </span>
-                        )}
+                        <UserAvatar
+                          userId={m.user_id}
+                          src={isSelf ? user?.avatar_url : undefined}
+                          className="size-8 shrink-0 rounded-full object-cover ring-1 ring-vehicsim-line"
+                          fallback={<span className="grid size-8 shrink-0 place-items-center rounded-full bg-vehicsim-primary-bg text-[11px] font-bold text-vehicsim-primary">{initials(m.full_name)}</span>}
+                        />
                         <span className="flex min-w-0 flex-1 flex-col gap-[2px]">
                           <span className="flex items-center gap-2 truncate text-[13px] font-bold text-vehicsim-ink">
                             {isManagerOrAdmin ? <Link href={`/workspace/${workspaceId}/members/${m.user_id}`} className="truncate underline underline-offset-2" title="Xem hồ sơ thành viên">{m.full_name}</Link> : m.full_name}

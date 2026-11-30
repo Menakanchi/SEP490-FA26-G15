@@ -1,5 +1,6 @@
 "use client";
 
+import { UserAvatar } from "@/components/UserAvatar";
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
@@ -296,18 +297,12 @@ export default function ReviewPage() {
           <section className="flex flex-col gap-3 rounded-xl border border-solid border-vehicsim-line bg-vehicsim-surface p-5">
             <h2 className="text-[17px] font-bold text-vehicsim-ink">Ký duyệt</h2>
             <div className="flex items-center gap-3">
-              {user?.avatar_url ? (
-                // eslint-disable-next-line @next/next/no-img-element -- ảnh đại diện người duyệt
-                <img
-                  src={user.avatar_url}
-                  alt=""
-                  className="size-9 shrink-0 rounded-full object-cover ring-1 ring-vehicsim-line-strong"
-                />
-              ) : (
-                <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-vehicsim-avatar text-[12px] font-bold text-vehicsim-decision">
-                  {initials(user?.full_name || user?.name || "U")}
-                </span>
-              )}
+              <UserAvatar
+                userId={user?.id ?? ""}
+                src={user?.avatar_url}
+                className="size-9 shrink-0 rounded-full object-cover ring-1 ring-vehicsim-line-strong"
+                fallback={<span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-vehicsim-avatar text-[12px] font-bold text-vehicsim-decision">{initials(user?.full_name || user?.name || "U")}</span>}
+              />
               <span className="flex flex-col">
                 <span className="text-[14px] font-bold text-vehicsim-ink">{user?.full_name || user?.name}</span>
                 <span className="text-[12px] text-vehicsim-faint">

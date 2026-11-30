@@ -113,12 +113,12 @@ export default function ProfilePage() {
       actions={<PillButton onClick={() => router.back()}><ArrowLeft aria-hidden className="size-4" /> Quay lại</PillButton>}
     >
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
-        <Card className="flex flex-col gap-5 p-4 sm:p-5">
+        <Card className="flex scroll-mt-24 flex-col gap-5 p-4 sm:p-5">
           <CardTitle>Thông tin cá nhân</CardTitle>
           <form onSubmit={saveProfile} className="flex flex-col gap-4">
-            <div className="flex flex-wrap items-center gap-4 border-b border-vehicsim-line pb-4">
+            <div id="profile-avatar" className="flex scroll-mt-24 flex-wrap items-center gap-4 border-b border-vehicsim-line pb-4">
               {avatarUrl ? (
-                // eslint-disable-next-line @next/next/no-img-element -- ảnh đại diện là dữ liệu lưu trong trình duyệt
+                // eslint-disable-next-line @next/next/no-img-element -- ảnh đại diện từ máy chủ hoặc ảnh vừa cắt (data URL)
                 <img src={avatarUrl} alt="Ảnh đại diện" className="size-16 shrink-0 rounded-full object-cover ring-2 ring-vehicsim-line" />
               ) : (
                 <span aria-hidden className="grid size-16 shrink-0 place-items-center rounded-full bg-vehicsim-primary-bg text-lg font-bold text-vehicsim-primary">
@@ -127,7 +127,7 @@ export default function ProfilePage() {
               )}
               <div className="flex min-w-0 flex-1 basis-[180px] flex-col items-start gap-2">
                 <p className="text-sm font-semibold">Ảnh đại diện</p>
-                <p className="text-xs text-vehicsim-muted">Ảnh lưu trên trình duyệt này cho tài khoản của bạn, không đồng bộ giữa thiết bị. Dung lượng tối đa 5 MB.</p>
+                <p className="text-xs text-vehicsim-muted">Ảnh được lưu trên máy chủ, mọi người trong nhóm và mọi thiết bị của bạn đều thấy cùng một ảnh. Dung lượng tối đa 5 MB.</p>
                 <input ref={fileInput} type="file" accept="image/*" className="hidden" aria-label="Chọn ảnh đại diện" onChange={handleFileUpload} />
                 <div className="flex flex-wrap items-center gap-2">
                   <PillButton type="button" onClick={() => fileInput.current?.click()}><Upload aria-hidden className="size-4" /> Chọn ảnh</PillButton>
@@ -165,6 +165,7 @@ export default function ProfilePage() {
             </div>
           </form>
         </Card>
+        <div id="profile-password" className="scroll-mt-24">
         <Card className="flex flex-col gap-5 p-4 sm:p-5">
           <CardTitle>Đổi mật khẩu</CardTitle>
           <form onSubmit={savePassword} className="flex flex-col gap-4">
@@ -188,8 +189,9 @@ export default function ProfilePage() {
             </div>
           </form>
         </Card>
+        </div>
       </div>
-      <div className="mt-5"><MfaSettings /></div>
+      <div id="profile-mfa" className="mt-5 scroll-mt-24"><MfaSettings /></div>
       {imageToCrop && (
         <AvatarCropModal imageSrc={imageToCrop} onClose={() => setImageToCrop(null)} onCropConfirm={async (cropped) => {
           setAvatarUrl(cropped);

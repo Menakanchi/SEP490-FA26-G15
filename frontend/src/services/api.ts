@@ -438,3 +438,33 @@ export async function changeMyPassword(oldPassword: string, newPassword: string)
     body: JSON.stringify({ old_password: oldPassword, new_password: newPassword }),
   });
 }
+
+// ---------------------------------------------------------------------------
+// Ảnh đại diện (lưu trên máy chủ)
+// ---------------------------------------------------------------------------
+
+/** `avatar_url` từ API là đường dẫn tương đối (`/api/v1/avatars/<id>?v=…`): ghép với địa chỉ backend để thẻ img đọc được. */
+export function resolveAvatarUrl(url: string | null | undefined): string | undefined {
+  if (!url) return undefined;
+  return url.startsWith("/api/") ? `${BASE_URL.replace(/\/api\/v1$/, "")}${url}` : url;
+}
+
+/** Ảnh đại diện của một tài khoản bất kỳ; trả 404 nếu họ chưa có ảnh (người dùng thẻ img phải có hình dự phòng). */
+export function userAvatarUrl(userId: number | string): string {
+  return `${BASE_URL}/avatars/${userId}`;
+}
+
+async function avatarRequest(method: "PUT" | "DELETE", body?: Blob): Promise<ApiUser> {
+  const headers = new Headers(authHeaders("/auth/me/avatar"));
+  if (body) headers.set("Content-Type", "application/octet-stream");
+  const res = await fetch(`${BASE_URL}/auth/me/avatar`, { method, headers, body });
+  if (!res.ok) {
+    let message = `Không lưu được ảnh đại diện (${res.status}).`;
+    try { message = (await res.json())?.message ?? message; } catch { /* giữ thông báo mặc định */ }
+    throw new ApiError(message, res.status);
+  }
+  return res.json() as Promise<ApiUser>;
+}
+
+export const uploadMyAvatar = (image: Blob) => avatarRequest("PUT", image);
+export const deleteMyAvatar = () => avatarRequest("DELETE");

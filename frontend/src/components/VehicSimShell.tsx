@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { ArrowUpRight, ChevronRight, Loader2, Menu, X } from "lucide-react";
+import { ChevronRight, Loader2, Menu, X } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { VehicSimContextProvider } from "@/components/VehicSimContext";
 import { NotificationBell } from "@/components/NotificationBell";
@@ -12,7 +12,7 @@ import { WorkspaceChatButton } from "@/components/workspace/WorkspaceChatButton"
 import { VehicSimSidebar } from "@/components/VehicSimSidebar";
 import { ProjectGate } from "@/components/project/ProjectShell";
 import { ProjectJourneyProvider } from "@/components/project/ProjectJourneyContext";
-import { initials, ROLE_LABELS } from "@/components/VehicSimUi";
+import { AccountMenu } from "@/components/AccountMenu";
 import { jakarta } from "@/components/vehicsimFonts";
 import { useSidebarCollapsed } from "@/components/SidebarCollapse";
 
@@ -53,15 +53,13 @@ export function VehicSimShell({ children }: { children: React.ReactNode }) {
 }
 
 function WorkspaceFrame({ children }: { children: React.ReactNode }) {
-  const { user, role } = useAuth();
+  const { user } = useAuth();
   const pathname = usePathname();
   const [openMenuPath, setOpenMenuPath] = useState<string | null>(null);
   const menuButton = useRef<HTMLButtonElement>(null);
   const analysis = pathname === "/analysis/failures" || pathname.startsWith("/analysis/failures/");
   const menuOpen = openMenuPath === pathname;
   const [collapsed] = useSidebarCollapsed();
-  const name = user?.full_name || user?.name || "";
-  const roleLabel = ROLE_LABELS[role ?? ""];
 
   function onMenuKeyDown(event: KeyboardEvent<HTMLElement>) {
     if (event.key === "Escape" && menuOpen) {
@@ -91,20 +89,7 @@ function WorkspaceFrame({ children }: { children: React.ReactNode }) {
         <div className="ml-auto flex items-center gap-1 sm:gap-2">
           <WorkspaceChatButton />
           <NotificationBell />
-          {/* Chỉ hiện avatar; họ tên và vai trò ở tooltip để header gọn (nhãn "Hồ sơ cá nhân" giữ cho test UI). */}
-          <Link href="/profile" aria-label="Hồ sơ cá nhân" title={roleLabel ? `${name} · ${roleLabel}` : name} className="relative flex min-h-10 min-w-10 items-center justify-center rounded-lg px-1.5 text-white transition-colors hover:bg-white/10">
-            {user?.avatar_url ? (
-              // eslint-disable-next-line @next/next/no-img-element -- ảnh đại diện người dùng
-              <img
-                src={user.avatar_url}
-                alt=""
-                className="size-8 shrink-0 rounded-full object-cover ring-1 ring-white/30"
-              />
-            ) : (
-              <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-full bg-emerald-500/20 text-[12px] font-bold text-emerald-400 ring-1 ring-emerald-400/40">{initials(name)}</span>
-            )}
-            <ArrowUpRight aria-hidden data-nav-indicator className="absolute bottom-0 right-0 size-3 rounded bg-slate-900 text-white" />
-          </Link>
+          <AccountMenu />
           <button type="button" ref={menuButton} onKeyDown={onMenuKeyDown}
             aria-label="Menu" aria-expanded={menuOpen} aria-controls="vehicsim-navigation"
             onClick={() => setOpenMenuPath(menuOpen ? null : pathname)}

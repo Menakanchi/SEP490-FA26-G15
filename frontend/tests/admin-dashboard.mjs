@@ -131,7 +131,7 @@ try{
  mode="empty";await entry();await frame.getByText("Chưa có tài khoản",{exact:true}).waitFor();await shot("entry-empty");
  for(const state of ["error","forbidden","network","malformed"]){
   mode=state;await entry();await frame.getByRole("alert").first().waitFor();await shot("entry-"+state);
-  assert(await page.getByRole("link",{name:"Hồ sơ cá nhân",exact:true}).isVisible());
+  assert(await page.getByRole("button",{name:"Tài khoản của tôi",exact:true}).isVisible());
   mode="normal";await frame.getByRole("button",{name:"Thử lại",exact:true}).click();await ready("Tài khoản");
  }
  // A delayed users response cannot replace a different resource after navigation.

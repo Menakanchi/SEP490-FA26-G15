@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { cx, fmt, initials } from "@/components/VehicSimUi";
+import { UserAvatar } from "@/components/UserAvatar";
 import { useAuth } from "@/context/AuthContext";
 import { ApiError } from "@/services/api";
 import { vehicsimApi } from "@/services/vehicsim";
@@ -234,15 +235,14 @@ export function WorkspaceChatPanel({ workspaceId, writable = true, className, on
         )}
         {messages.map((msg) => {
           const isMe = String(msg.sender.id) === String(user?.id);
-          const avatar = isMe ? user?.avatar_url : (typeof window !== "undefined" ? localStorage.getItem(`vehicsim_avatar_${msg.sender.id}`) || undefined : undefined);
           return (
             <div key={msg.id} className={cx("flex max-w-[88%] gap-2", isMe ? "flex-row-reverse self-end" : "flex-row self-start")}>
-              {avatar ? (
-                // eslint-disable-next-line @next/next/no-img-element -- ảnh đại diện người chat
-                <img src={avatar} alt="" className="mt-0.5 size-7 shrink-0 rounded-full object-cover ring-1 ring-vehicsim-line-strong" />
-              ) : (
-                <span aria-hidden className="mt-0.5 grid size-7 shrink-0 place-items-center rounded-full bg-vehicsim-primary-bg text-[10px] font-bold text-vehicsim-primary">{initials(msg.sender.full_name)}</span>
-              )}
+              <UserAvatar
+                userId={msg.sender.id}
+                src={isMe ? user?.avatar_url : undefined}
+                className="mt-0.5 size-7 shrink-0 rounded-full object-cover ring-1 ring-vehicsim-line-strong"
+                fallback={<span aria-hidden className="mt-0.5 grid size-7 shrink-0 place-items-center rounded-full bg-vehicsim-primary-bg text-[10px] font-bold text-vehicsim-primary">{initials(msg.sender.full_name)}</span>}
+              />
               <div className={cx("flex flex-col rounded-[12px] px-3 py-2", isMe ? "bg-vehicsim-primary text-white" : "border border-vehicsim-line bg-vehicsim-surface text-vehicsim-ink")}>
                 <div className={cx("mb-0.5 flex items-center gap-1.5 text-[11px]", isMe ? "text-white/75" : "text-vehicsim-muted")}>
                   {!isMe && <span className="font-bold text-vehicsim-ink">{msg.sender.full_name}</span>}

@@ -8,7 +8,7 @@ import { useAuth } from "@/context/AuthContext";
 import { useVehicSimContext } from "@/components/VehicSimContext";
 import { cx } from "@/components/VehicSimUi";
 import { MEMBER_ROLES, WORKSPACE_ROLES } from "@/components/workspaceAccess";
-import { JOURNEY_STEPS, isVerifyEvidence, stepSummary, statusOf } from "@/components/project/journey";
+import { JOURNEY_STEPS, isVerifyEvidence, statusOf } from "@/components/project/journey";
 import { useJourney } from "@/components/project/ProjectJourneyContext";
 import { ProjectSwitcher } from "@/components/project/ProjectShell";
 import { PROJECT_CONTEXT_CLASS, ProjectAvatar, ProjectIdentity, StepStatusIcon } from "@/components/project/ProjectUi";
@@ -584,7 +584,6 @@ function ExperiencerNav() {
     label,
     active,
     icon: journey ? <StepStatusIcon status={statusOf(journey, key)} n={n} current={journey.next === key} size="sm" /> : null,
-    hint: journey ? stepSummary(key, journey) : undefined,
     children,
   });
   const sections: NavSection[] = [
