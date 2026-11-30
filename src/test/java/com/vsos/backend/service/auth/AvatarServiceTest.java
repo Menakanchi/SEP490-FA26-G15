@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.doAnswer;
 
 import com.vsos.backend.config.VehicSimProperties;
 import com.vsos.backend.entity.enums.RoleCode;
@@ -27,6 +28,7 @@ class AvatarServiceTest {
     private User user;
     private Db db;
     private UserRepository users;
+    private byte[] stored;
 
     @BeforeEach
     void setUp() {
@@ -38,7 +40,16 @@ class AvatarServiceTest {
         user.setId(31L);
         user.setEmail("a@example.com");
         when(users.findByEmail("a@example.com")).thenReturn(Optional.of(user));
+        when(users.findLockedByEmail("a@example.com")).thenReturn(Optional.of(user));
         when(users.save(any(User.class))).thenAnswer(call -> call.getArgument(0));
+        doAnswer(call -> {
+            String sql = call.getArgument(0);
+            if (sql.startsWith("INSERT INTO user_avatars")) stored = call.getArgument(2);
+            if (sql.startsWith("DELETE FROM user_avatars")) stored = null;
+            return 1;
+        }).when(db).update(any(String.class), any(Object[].class));
+        when(db.first(org.mockito.ArgumentMatchers.startsWith("SELECT u.avatar_url"), any(Object[].class)))
+                .thenAnswer(call -> new Row(Json.obj("avatar_url", user.getAvatarUrl(), "image_bytes", stored)));
         avatars = new AvatarService(users, db, props);
     }
 

@@ -2,6 +2,7 @@ package com.vsos.backend.service.simulation;
 
 import com.vsos.backend.common.Json;
 import com.vsos.backend.service.system.BootstrapService;
+import com.vsos.backend.service.auth.AvatarService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -14,6 +15,8 @@ import org.springframework.jdbc.datasource.init.ScriptUtils;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -60,6 +63,8 @@ class CarlaApiDemoMysqlTest {
     @Autowired JdbcTemplate jdbc;
     @Autowired BootstrapService bootstrap;
     @Autowired PasswordEncoder encoder;
+    @Autowired AvatarService avatars;
+    @Autowired PlatformTransactionManager transactionManager;
     private final HttpClient http=HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
     private static final String P="/api/v1/vehicsim", PASSWORD="Fixture-only-2026!";
 
@@ -99,6 +104,24 @@ class CarlaApiDemoMysqlTest {
         long managerId=user("manager@carla-demo.invalid","MANAGER");
         user("outsider@carla-demo.invalid","ENGINEER");
         user("experience@carla-demo.invalid","EXPERIENCER");
+        byte[] oldImage={(byte) 0xff,(byte) 0xd8,(byte) 0xff,1};
+        byte[] newImage={(byte) 0xff,(byte) 0xd8,(byte) 0xff,2};
+        Path legacy=Path.of("target/carla-api-isolated-demo-third/avatars/"+engineerId);
+        Files.createDirectories(legacy.getParent());
+        Files.write(legacy,oldImage);
+        jdbc.update("UPDATE users SET avatar_url=? WHERE id=?", "/api/v1/avatars/"+engineerId+"?v=legacy",engineerId);
+        assertThat(avatars.read(engineerId).orElseThrow().bytes()).isEqualTo(oldImage);
+        TransactionTemplate tx=new TransactionTemplate(transactionManager);
+        tx.executeWithoutResult(s -> { avatars.save("engineer@carla-demo.invalid",newImage); s.setRollbackOnly(); });
+        assertThat(avatars.read(engineerId).orElseThrow().bytes()).isEqualTo(oldImage);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM user_avatars WHERE user_id=?",Integer.class,engineerId)).isZero();
+        avatars.save("engineer@carla-demo.invalid",newImage);
+        assertThat(avatars.read(engineerId).orElseThrow().bytes()).isEqualTo(newImage);
+        tx.executeWithoutResult(s -> { avatars.remove("engineer@carla-demo.invalid"); s.setRollbackOnly(); });
+        assertThat(avatars.read(engineerId).orElseThrow().bytes()).isEqualTo(newImage);
+        avatars.remove("engineer@carla-demo.invalid");
+        assertThat(avatars.read(engineerId)).isEmpty();
+        assertThat(Files.readAllBytes(legacy)).isEqualTo(oldImage);
         long project=((Number)bootstrap.ensureDefaultProject(adminId).get("project_id")).longValue();
         long workspace=jdbc.queryForObject("SELECT workspace_id FROM projects WHERE id=?",Long.class,project);
         jdbc.update("UPDATE workspaces SET manager_id=? WHERE id=?",managerId,workspace);

@@ -62,6 +62,14 @@ CREATE TABLE users (
   CONSTRAINT fk_users_role FOREIGN KEY (role_id) REFERENCES roles(id) ON DELETE RESTRICT ON UPDATE RESTRICT
 ) ENGINE=InnoDB;
 
+-- Ảnh mới và users.avatar_url cập nhật trong cùng transaction; ảnh cũ trên đĩa vẫn đọc được.
+CREATE TABLE user_avatars (
+  user_id BIGINT UNSIGNED NOT NULL,
+  image_bytes MEDIUMBLOB NOT NULL,
+  PRIMARY KEY (user_id),
+  CONSTRAINT fk_user_avatars_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
 -- Chỉ lưu SHA-256 của JWT đã thu hồi, không lưu token gốc.
 CREATE TABLE auth_revoked_tokens (
   token_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,

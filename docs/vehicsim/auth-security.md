@@ -31,7 +31,8 @@ Tài liệu tham chiếu: [RFC 6238](https://www.rfc-editor.org/info/rfc6238/), 
 
 ## Ảnh đại diện (30/11/2026)
 
-- Ảnh lưu trên máy chủ tại `<dataRoot>/avatars/<userId>`; `users.avatar_url` giữ `/api/v1/avatars/<id>?v=<mã băm>`. Không còn lưu trong `localStorage`.
+- Ảnh mới lưu trong MySQL (`user_avatars`, migration 031) cùng transaction với `users.avatar_url`, có dạng `/api/v1/avatars/<id>?v=<mã băm>`. Ảnh cũ ở `<dataRoot>/avatars/<userId>` vẫn đọc được nếu chưa có ảnh trong bảng; file cũ được giữ lại và không còn hiển thị sau khi người dùng xóa hoặc thay ảnh.
 - `PUT`/`DELETE /api/v1/auth/me/avatar` cần đăng nhập; chỉ nhận PNG, JPEG, WebP tối đa 300 KB, kiểu ảnh suy từ chữ ký file chứ không tin Content-Type.
 - `GET /api/v1/avatars/{userId}` cần đăng nhập; chỉ chính chủ, ADMIN và người chung workspace (thành viên hoặc Manager) xem được, người khác nhận 404 như khi chưa có ảnh. Có ETag. Thẻ `img` không gửi được Bearer nên frontend tải ảnh bằng `fetch` kèm token rồi dùng blob URL (`UserAvatar`); chưa có ảnh hoặc không đủ quyền thì hiện chữ cái đầu.
 - Ảnh cũ chỉ nằm trong trình duyệt của từng người không tự chuyển lên máy chủ; cần chọn lại ảnh một lần.
+- Trước khi nâng backend, sao lưu DB và file ảnh cũ, áp dụng migration 031. Cập nhật đồng thời các backend: bản cũ không đọc ảnh trong MySQL và không được chạy song song với bản mới. Nếu rollback về bản cũ, ảnh đã tải bằng bản mới sẽ không hiển thị; giữ bảng và file cũ để có thể nâng lại, không tự xóa dữ liệu.

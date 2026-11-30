@@ -5,11 +5,11 @@ import com.vsos.backend.dto.auth.UserDto;
 import com.vsos.backend.entity.enums.RoleCode;
 import com.vsos.backend.entity.user.User;
 import com.vsos.backend.repository.common.Db;
+import com.vsos.backend.repository.common.Row;
 import com.vsos.backend.repository.user.UserRepository;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
 import java.util.HexFormat;
 import java.util.Optional;
@@ -19,8 +19,8 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
- * Ảnh đại diện lưu trên máy chủ ({@code <dataRoot>/avatars/<userId>}), để mọi nơi (thanh trên, chat, thành viên, hồ sơ)
- * và mọi thiết bị đọc cùng một ảnh. {@code users.avatar_url} giữ đường dẫn tương đối kèm mã băm nội dung để trình duyệt tải lại khi ảnh đổi.
+ * Ảnh mới lưu cùng transaction MySQL; ảnh cũ trên máy chủ vẫn được đọc để giữ tương thích.
+ * {@code users.avatar_url} giữ đường dẫn tương đối kèm mã băm nội dung để trình duyệt tải lại khi ảnh đổi.
  * Chỉ chính chủ, ADMIN và người cùng workspace (thành viên hoặc Manager của workspace) được xem ảnh của nhau.
  */
 @Service
@@ -45,27 +45,16 @@ public class AvatarService {
         if (bytes == null || bytes.length == 0) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Chưa có ảnh.");
         if (bytes.length > MAX_BYTES) throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "Ảnh tối đa 300 KB.");
         if (contentType(bytes) == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Chỉ nhận ảnh PNG, JPEG hoặc WebP.");
-        User user = requireUser(email);
-        try {
-            Files.createDirectories(root);
-            Path temp = Files.createTempFile(root, "upload-", ".part");
-            Files.write(temp, bytes);
-            Files.move(temp, file(user.getId()), StandardCopyOption.REPLACE_EXISTING);
-        } catch (IOException e) {
-            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Không lưu được ảnh đại diện.");
-        }
+        User user = requireLockedUser(email);
+        db.update("INSERT INTO user_avatars(user_id, image_bytes) VALUES (?, ?) ON DUPLICATE KEY UPDATE image_bytes = VALUES(image_bytes)", user.getId(), bytes);
         user.setAvatarUrl("/api/v1/avatars/" + user.getId() + "?v=" + digest(bytes));
         return UserDto.fromEntity(users.save(user));
     }
 
     @Transactional
     public UserDto remove(String email) {
-        User user = requireUser(email);
-        try {
-            Files.deleteIfExists(file(user.getId()));
-        } catch (IOException e) {
-            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Không xóa được ảnh đại diện.");
-        }
+        User user = requireLockedUser(email);
+        db.update("DELETE FROM user_avatars WHERE user_id = ?", user.getId());
         user.setAvatarUrl(null);
         return UserDto.fromEntity(users.save(user));
     }
@@ -88,10 +77,15 @@ public class AvatarService {
     }
 
     public Optional<Image> read(long userId) {
-        Path file = file(userId);
+        Row row = db.first("SELECT u.avatar_url, a.image_bytes FROM users u LEFT JOIN user_avatars a ON a.user_id = u.id WHERE u.id = ?", userId);
+        if (row == null || row.isNull("avatar_url")) return Optional.empty();
         try {
-            if (!Files.isRegularFile(file)) return Optional.empty();
-            byte[] bytes = Files.readAllBytes(file);
+            byte[] bytes = (byte[]) row.get("image_bytes");
+            if (bytes == null) {
+                Path file = file(userId);
+                if (!Files.isRegularFile(file)) return Optional.empty();
+                bytes = Files.readAllBytes(file);
+            }
             String type = contentType(bytes);
             return type == null ? Optional.empty() : Optional.of(new Image(bytes, type, "\"" + digest(bytes) + "\""));
         } catch (IOException e) {
@@ -103,8 +97,8 @@ public class AvatarService {
         return root.resolve(Long.toString(userId));
     }
 
-    private User requireUser(String email) {
-        return users.findByEmail(email).orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Phiên đăng nhập không hợp lệ."));
+    private User requireLockedUser(String email) {
+        return users.findLockedByEmail(email).orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Phiên đăng nhập không hợp lệ."));
     }
 
     static String contentType(byte[] b) {
