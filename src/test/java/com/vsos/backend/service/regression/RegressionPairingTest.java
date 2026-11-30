@@ -126,9 +126,10 @@ class RegressionPairingTest {
         runs.createRuns(PROJECT, SCENARIO, variant(101L), VEHICLE, CANDIDATE, USER, "EVALUATION", null, null);
         assertThat(arg(inserts.get(0), "repetition")).as("chưa có run nào cùng cấu hình").isEqualTo(1L);
 
-        when(db.scalar(startsWith("SELECT COUNT(*) FROM simulation_runs WHERE scenario_version_id"), any(Object[].class))).thenReturn(2L);
+        // Số lần lặp = số lớn nhất đang có + 1 (không đếm số run): cặp ON/OFF dùng chung số nên dãy có thể có khoảng trống.
+        when(db.scalar(startsWith("SELECT COALESCE(MAX(repetition), 0) FROM simulation_runs WHERE scenario_version_id"), any(Object[].class))).thenReturn(2L);
         runs.createRuns(PROJECT, SCENARIO, variant(101L), VEHICLE, CANDIDATE, USER, "EVALUATION", null, null);
-        assertThat(arg(inserts.get(1), "repetition")).as("đã có hai run cùng cấu hình").isEqualTo(3L);
+        assertThat(arg(inserts.get(1), "repetition")).as("số lần lặp lớn nhất của cấu hình đang là 2").isEqualTo(3L);
     }
 
     @Test

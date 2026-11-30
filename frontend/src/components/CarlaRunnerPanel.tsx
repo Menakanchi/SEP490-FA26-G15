@@ -39,6 +39,8 @@ export function CarlaRunnerPanel({ tab, onViewRuns }: { tab: "run" | "history" |
   const [busy, setBusy] = useState(false);
   // null = chạy cả họ; mảng = chỉ các biến thể đã chọn.
   const [variantIds, setVariantIds] = useState<number[] | null>(null);
+  // Mặc định giống trang chạy baseline: thêm lượt AEB tắt để báo cáo có cặp đối chứng AEB bật/tắt.
+  const [withAebOff, setWithAebOff] = useState(true);
   const [cancelling, setCancelling] = useState<Set<number>>(new Set());
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -140,7 +142,7 @@ export function CarlaRunnerPanel({ tab, onViewRuns }: { tab: "run" | "history" |
     if (!familyId) return;
     setBusy(true); setError(null);
     try {
-      await vehicsimApi.runFamily(Number(familyId), undefined, false, variantIds);
+      await vehicsimApi.runFamily(Number(familyId), undefined, withAebOff, variantIds);
       const latest = await loadRuns();
       const queued = latest.find(run => run.scenario_id === Number(familyId));
       if (queued) { setSelected(queued.id); setData(null); setImage(null); }
@@ -239,10 +241,17 @@ export function CarlaRunnerPanel({ tab, onViewRuns }: { tab: "run" | "history" |
           </select>
         </label>
         <PillButton variant="dark" disabled={!canEditRuns || !ready || !xoscProfile || !familyId || busy || variantIds?.length === 0} onClick={() => void start()}>
-          {busy ? "Đang xử lý…" : variantIds ? `Chạy ${variantIds.length} biến thể trên CARLA` : "Chạy trên CARLA"}
+          {busy ? "Đang xử lý…" : `${variantIds ? `Chạy ${variantIds.length} biến thể trên CARLA` : "Chạy trên CARLA"}${withAebOff ? " (kèm AEB tắt)" : ""}`}
         </PillButton>
       </div>
       {familyId && <VariantPicker scenarioId={Number(familyId)} onChange={setVariantIds} disabled={!canEditRuns || busy} />}
+      {familyId && (
+        <label className="flex items-start gap-2.5 text-[13px] text-vehicsim-ink">
+          <input type="checkbox" checked={withAebOff} onChange={e => setWithAebOff(e.target.checked)} disabled={!canEditRuns || busy}
+            className="mt-1 size-4 shrink-0 accent-vehicsim-primary" />
+          <span><span className="font-semibold">Chạy thêm lượt AEB tắt</span><span className="mt-0.5 block text-vehicsim-muted">Thêm một lượt cho mỗi biến thể để đối chiếu AEB bật/tắt; không dùng làm cơ sở kiểm chứng.</span></span>
+        </label>
+      )}
       {connection?.simulator && (
         <p className="text-[12px] text-vehicsim-muted">
           Lượt mới chạy bằng <b className="text-vehicsim-ink">{simulatorLabel(connection.simulator)}</b>

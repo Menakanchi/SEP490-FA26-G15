@@ -352,9 +352,22 @@ public class RunService {
     private List<Long> createRuns(long projectId, long scenarioId, List<Row> variants, long vehicleModelId, long aebVersionId,
                                   long userId, String purpose, Long regressionTestId, Long optimizationTrialId, Map<Long, Row> baselineRuns,
                                   String requestedSimulator, Long requestedSeed, String aebMode) {
-        checkActiveRunQuota(userId, variants.size());
+        return createRuns(projectId, scenarioId, variants, vehicleModelId, aebVersionId, userId, purpose, regressionTestId, optimizationTrialId,
+                baselineRuns, requestedSimulator, requestedSeed, aebMode, false);
+    }
+
+    /**
+     * {@code withOffPair}: thêm một run AEB tắt cho mỗi biến thể, cùng seed, cùng bộ mô phỏng và <b>cùng số lần lặp</b> với run AEB bật.
+     * Phân tích chỉ ghép cặp ON/OFF có cùng {@code repetition}; nếu đánh số riêng từng chế độ thì một run ON bị hủy trước đó đẩy run ON mới
+     * lên lần lặp 2 trong khi run OFF vẫn là 1, và cặp không bao giờ ghép được. Trả id run ON trước, rồi run OFF (giữ thứ tự dispatch cũ).
+     */
+    private List<Long> createRuns(long projectId, long scenarioId, List<Row> variants, long vehicleModelId, long aebVersionId,
+                                  long userId, String purpose, Long regressionTestId, Long optimizationTrialId, Map<Long, Row> baselineRuns,
+                                  String requestedSimulator, Long requestedSeed, String aebMode, boolean withOffPair) {
+        checkActiveRunQuota(userId, variants.size() * (withOffPair ? 2 : 1));
         LocalDateTime ts = Vs.now();
         List<Long> ids = new ArrayList<>();
+        List<Long> offIds = new ArrayList<>();
         String newRunSimulator = requestedSimulator;
         for (Row variant : variants) {
             Row baseline = baselineRuns == null ? null : baselineRuns.get(variant.lng("id"));
@@ -377,26 +390,35 @@ public class RunService {
                 xosc(Json.obj("variant", variantForBundle(variant.json("scenario_ir_json"), null), "seed", 0));
             }
             long repetition = nextRepetition(variant.lng("id"), aebVersionId, aebMode, vehicleModelId, simulator, seed);
-            long runId = db.insert(
-                    "INSERT INTO simulation_runs (project_id, scenario_id, scenario_version_id, carla_vehicle_model_id, aeb_version_id, "
-                            + "simulator_type, simulator_version, fixed_delta_seconds, max_duration_s, regression_test_id, baseline_run_id, "
-                            + "optimization_trial_id, purpose, random_seed, status, run_config_json, created_by_user_id, queued_at, aeb_mode, repetition) "
-                            + "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                    projectId, scenarioId, variant.lng("id"), vehicleModelId, aebVersionId, simulatorType(simulator), simulator, stepFor(simulator),
-                    MAX_DURATION_S, regressionTestId, baseline == null ? null : baseline.lng("id"), optimizationTrialId, purpose, seed, "PENDING",
-                    variant.json("scenario_ir_json"), userId, ts, aebMode, repetition);
-            ids.add(runId);
+            if (withOffPair) {
+                repetition = Math.max(repetition, nextRepetition(variant.lng("id"), aebVersionId, com.vsos.core.simulation.AebMode.OFF,
+                        vehicleModelId, simulator, seed));
+            }
+            List<String> modes = withOffPair ? List.of(aebMode, com.vsos.core.simulation.AebMode.OFF) : List.of(aebMode);
+            for (String mode : modes) {
+                long runId = db.insert(
+                        "INSERT INTO simulation_runs (project_id, scenario_id, scenario_version_id, carla_vehicle_model_id, aeb_version_id, "
+                                + "simulator_type, simulator_version, fixed_delta_seconds, max_duration_s, regression_test_id, baseline_run_id, "
+                                + "optimization_trial_id, purpose, random_seed, status, run_config_json, created_by_user_id, queued_at, aeb_mode, repetition) "
+                                + "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                        projectId, scenarioId, variant.lng("id"), vehicleModelId, aebVersionId, simulatorType(simulator), simulator, stepFor(simulator),
+                        MAX_DURATION_S, regressionTestId, baseline == null ? null : baseline.lng("id"), optimizationTrialId, purpose, seed, "PENDING",
+                        variant.json("scenario_ir_json"), userId, ts, mode, repetition);
+                (mode.equals(aebMode) ? ids : offIds).add(runId);
+            }
         }
+        ids.addAll(offIds);
         return ids;
     }
 
     /**
      * Lần lặp thứ mấy của cùng một cấu hình: biến thể + AEB + chế độ ON/OFF + xe + simulator + seed (ADR-065). Run đầu là 1; chạy lại đúng
-     * cấu hình đó (ví dụ để đo dung sai chạy lặp) là 2, 3… Số đếm theo các run đang có, nên xóa run cũ thì số lặp quay về; hai lệnh tạo run
-     * đồng thời có thể cùng nhận một số (không có ràng buộc duy nhất, vì mỗi run đã có {@code run_id} và seed riêng).
+     * cấu hình đó (ví dụ để đo dung sai chạy lặp) là 2, 3… Lấy số lớn nhất đang có + 1 (không đếm số run), vì một cặp ON/OFF tạo cùng lúc
+     * dùng chung số lớn hơn của hai chế độ nên dãy số có thể có khoảng trống; đếm sẽ cấp trùng số đã dùng. Xóa run mới nhất thì số lặp quay về;
+     * hai lệnh tạo run đồng thời có thể cùng nhận một số (không có ràng buộc duy nhất, vì mỗi run đã có {@code run_id} và seed riêng).
      */
     private long nextRepetition(long variantId, long aebVersionId, String aebMode, long vehicleModelId, String simulator, long seed) {
-        Object existing = db.scalar("SELECT COUNT(*) FROM simulation_runs WHERE scenario_version_id = ? AND aeb_version_id = ? AND aeb_mode = ? "
+        Object existing = db.scalar("SELECT COALESCE(MAX(repetition), 0) FROM simulation_runs WHERE scenario_version_id = ? AND aeb_version_id = ? AND aeb_mode = ? "
                 + "AND carla_vehicle_model_id = ? AND simulator_version = ? AND random_seed = ?", variantId, aebVersionId, aebMode, vehicleModelId, simulator, seed);
         return (existing instanceof Number n ? n.longValue() : 0L) + 1;
     }
@@ -1875,11 +1897,9 @@ public class RunService {
         }
         long vehicleId = queries.activeVehicle(projectId).lng("id");
         String purpose = "BASELINE".equals(version.str("status")) ? "BASELINE" : "EVALUATION";
-        List<Long> ids = new ArrayList<>(createRuns(projectId, scenarioId, variants, vehicleId, version.lng("id"), userId, purpose, null, null));
-        if (withAebOff) {
-            ids.addAll(createRuns(projectId, scenarioId, variants, vehicleId, version.lng("id"), userId, purpose, null, null, null, null, null,
-                    com.vsos.core.simulation.AebMode.OFF));
-        }
+        // Run AEB tắt được tạo kèm từng run AEB bật với cùng số lần lặp, để phân tích ghép được cặp đối chứng ON/OFF.
+        List<Long> ids = new ArrayList<>(createRuns(projectId, scenarioId, variants, vehicleId, version.lng("id"), userId, purpose, null, null, null, null, null,
+                com.vsos.core.simulation.AebMode.ON, withAebOff));
         dispatch(ids);
         return ids;
     }
