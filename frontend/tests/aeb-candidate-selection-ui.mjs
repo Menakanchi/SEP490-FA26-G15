@@ -44,7 +44,8 @@ try {
     const page = await context.newPage(), errors = [];
     page.on("pageerror", error => errors.push(error.message));
     await page.goto(`${base}/aeb/versions`);
-    await page.getByText("bản thử", { exact: true }).waitFor();
+    // Bộ lọc cột giữ danh sách giá trị (có "bản thử") trong popover ẩn ở tiêu đề: chỉ chờ nhãn đang hiện trong bảng / thẻ.
+    await page.getByText("bản thử", { exact: true }).filter({ visible: true }).first().waitFor();
     await page.goto(`${base}/aeb/candidates`);
     await page.getByText("Chưa có ứng viên AEB nào đang chờ", { exact: true }).waitFor();
     assert.equal(writes, 0);
@@ -53,7 +54,7 @@ try {
     await page.getByText("Đã chọn", { exact: true }).waitFor();
     assert.equal(writes, 1);
     await page.goto(`${base}/aeb/candidates`);
-    const candidate = page.getByText("AEB Trial-Demo", { exact: true });
+    const candidate = page.getByText("AEB Trial-Demo", { exact: true }).filter({ visible: true });
     await (width < 640 ? candidate.first() : candidate.last()).waitFor();
     assert.deepEqual(errors, []);
     await page.screenshot();
