@@ -127,7 +127,7 @@ public class AdminRepository {
             SELECT u.id, CONCAT_WS(' ',u.last_name,u.middle_name,u.first_name) AS full_name,
                    u.email, r.code AS role, u.is_active
               FROM workspace_members wm JOIN users u ON u.id=wm.user_id JOIN roles r ON r.id=u.role_id
-             WHERE wm.workspace_id=? ORDER BY wm.joined_at,wm.id
+             WHERE wm.workspace_id=? ORDER BY wm.joined_at DESC,wm.id DESC
             """,id).stream().map(AdminRepository::view).toList();
     }
     public boolean workspaceHasActiveWork(long id) {

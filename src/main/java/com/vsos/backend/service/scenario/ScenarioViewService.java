@@ -37,7 +37,8 @@ public class ScenarioViewService {
         Row project = projects.currentProject();
         Row baseline = queries.baselineVersion(project.lng("id"));
         List<Map<String, Object>> out = new ArrayList<>();
-        for (Row f : db.list("SELECT * FROM scenarios WHERE project_id = ?", project.lng("id"))) {
+        // Họ mới tạo lên đầu.
+        for (Row f : db.list("SELECT * FROM scenarios WHERE project_id = ? ORDER BY id DESC", project.lng("id"))) {
             List<Row> bases = families.baseVersions(f.lng("id"));
             Row base = bases.get(bases.size() - 1);
             long baseId = base.lng("id");

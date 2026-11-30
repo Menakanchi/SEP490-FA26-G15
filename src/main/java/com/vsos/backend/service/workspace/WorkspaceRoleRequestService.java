@@ -59,7 +59,7 @@ public class WorkspaceRoleRequestService {
                        q.requested_by_user_id, m.email AS manager_email, q.requested_role, q.created_date
                   FROM workspace_role_requests q JOIN workspaces w ON w.id=q.workspace_id
                   JOIN users u ON u.id=q.user_id JOIN users m ON m.id=q.requested_by_user_id
-                 WHERE q.status='PENDING' ORDER BY q.id ASC LIMIT 100
+                 WHERE q.status='PENDING' ORDER BY q.id DESC LIMIT 100
                 """).stream().map(Row::asMap).toList();
     }
 

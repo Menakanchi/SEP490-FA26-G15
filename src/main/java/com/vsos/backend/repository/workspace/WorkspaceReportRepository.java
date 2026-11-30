@@ -50,13 +50,13 @@ public class WorkspaceReportRepository {
             sql.append(" AND r.project_id = ?");
             args.add(projectId);
         }
-        sql.append(" ORDER BY r.status <> 'SUBMITTED', r.created_date DESC, r.id DESC");
+        sql.append(" ORDER BY r.created_date DESC, r.id DESC");
         return db.list(sql.toString(), args.toArray()).stream().map(WorkspaceReportRepository::toItem).toList();
     }
 
     /** Báo cáo người này đã nộp ở mọi workspace: chờ duyệt trước, rồi mới nhất trước. */
     public List<ReportItem> listSubmittedBy(long userId) {
-        return db.list(SELECT + " WHERE r.submitted_by_user_id = ? ORDER BY r.status <> 'SUBMITTED', r.created_date DESC, r.id DESC", userId)
+        return db.list(SELECT + " WHERE r.submitted_by_user_id = ? ORDER BY r.created_date DESC, r.id DESC", userId)
                 .stream().map(WorkspaceReportRepository::toItem).toList();
     }
 
@@ -122,7 +122,7 @@ public class WorkspaceReportRepository {
             sql.append(" AND r.project_id = ?");
             args.add(projectId);
         }
-        sql.append(" ORDER BY r.status <> 'SUBMITTED', r.created_date DESC, r.id DESC");
+        sql.append(" ORDER BY r.created_date DESC, r.id DESC");
         return db.list(sql.toString(), args.toArray()).stream().map(WorkspaceReportRepository::toItem).toList();
     }
 }

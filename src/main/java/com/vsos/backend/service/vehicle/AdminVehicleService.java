@@ -44,7 +44,7 @@ public class AdminVehicleService {
                 SELECT m.*,
                        (SELECT COUNT(*) FROM projects p WHERE p.carla_vehicle_model_id = m.id) AS project_count,
                        (SELECT COUNT(*) FROM simulation_runs r WHERE r.carla_vehicle_model_id = m.id) AS total_run_count
-                  FROM carla_vehicle_models m ORDER BY m.is_hidden, m.id
+                  FROM carla_vehicle_models m ORDER BY m.is_hidden, m.id DESC
                 """)) {
             Map<String, Object> item = new LinkedHashMap<>();
             item.put("id", row.lng("id"));

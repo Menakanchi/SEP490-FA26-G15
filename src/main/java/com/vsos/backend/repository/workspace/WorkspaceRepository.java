@@ -111,7 +111,7 @@ public class WorkspaceRepository {
                   JOIN roles r ON r.id = u.role_id
                   LEFT JOIN users a ON a.id = wm.added_by_user_id
                  WHERE wm.workspace_id = ?
-                 ORDER BY wm.joined_at, wm.id
+                 ORDER BY wm.joined_at DESC, wm.id DESC
                 """.formatted(FULL_NAME.formatted("u"), FULL_NAME.formatted("a")), workspaceId).stream()
                 .map(r -> new MemberItem(r.lng("user_id"), r.str("full_name"), r.str("email"), r.str("role"), r.bool("is_active"),
                         r.ts("joined_at"),
