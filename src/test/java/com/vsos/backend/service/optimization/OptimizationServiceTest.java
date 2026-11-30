@@ -97,6 +97,56 @@ class OptimizationServiceTest {
         }
     }
     @Test
+    void listRunsUsesAggregatedCountsAndMatchesIndividualRunShape() {
+        Row source = optimizationRun(RunService.KINEMATIC_SIMULATOR);
+        var withCounts = new LinkedHashMap<String, Object>(source.asMap());
+        withCounts.put("completed_trials", 2L);
+        withCounts.put("pareto_count", 1L);
+        when(db.list(contains("FROM optimization_runs r"), eq(1L), eq(1L)))
+                .thenReturn(List.of(new Row(withCounts)));
+        when(db.first(contains("SELECT * FROM optimization_runs WHERE id = ? AND project_id = ?"), eq(7L), eq(1L)))
+                .thenReturn(source);
+        when(db.scalar(contains("status = 'COMPLETED'"), eq(7L))).thenReturn(2L);
+        when(db.scalar(contains("is_pareto_optimal = TRUE"), eq(7L))).thenReturn(1L);
+
+        assertThat(service.listRuns(1L)).containsExactly(service.getRun(1L, 7L));
+        verify(db).list(contains("GROUP BY optimization_run_id"), eq(1L), eq(1L));
+    }
+
+    @Test
+    void trialsBatchParametersAndParetoKeepsSameRowsAndOrder() {
+        when(db.first(contains("SELECT * FROM optimization_runs WHERE id = ? AND project_id = ?"), eq(7L), eq(1L)))
+                .thenReturn(optimizationRun(RunService.KINEMATIC_SIMULATOR));
+        Row first = new Row(Json.obj("id", 101L, "trial_number", 1L, "candidate_aeb_version_id", 88L,
+                "status", "COMPLETED", "is_pareto_optimal", true, "rms_jerk_mps3", 2.5));
+        Row second = new Row(Json.obj("id", 102L, "trial_number", 2L, "candidate_aeb_version_id", 89L,
+                "status", "RUNNING", "is_pareto_optimal", false));
+        Row third = new Row(Json.obj("id", 103L, "trial_number", 3L, "candidate_aeb_version_id", 90L,
+                "status", "FAILED", "is_pareto_optimal", true));
+        when(db.list(contains("SELECT * FROM optimization_trials"), eq(7L)))
+                .thenReturn(List.of(first, second, third));
+        when(db.list(contains("FROM optimization_trials t"), eq(7L)))
+                .thenReturn(List.of(new Row(Json.obj("aeb_version_id",88L,"code","TTC_THRESHOLD","param_value",1.5)),
+                        new Row(Json.obj("aeb_version_id",89L,"code","MAX_DECELERATION","param_value",8.0))));
+
+        var all = service.listTrials(1L, 7L);
+        assertThat(all).extracting(m -> m.get("id")).containsExactly(101L, 102L, 103L);
+        assertThat(all.get(0).get("parameters")).isEqualTo(Map.of("TTC_THRESHOLD", 1.5));
+        assertThat(all.get(1).get("parameters")).isEqualTo(Map.of("MAX_DECELERATION", 8.0));
+        assertThat(all.get(2).get("parameters")).isEqualTo(Map.of());
+        assertThat(service.getParetoFront(1L, 7L)).containsExactly(all.get(0), all.get(2));
+        verify(queries, never()).aebValues(anyLong());
+    }
+
+    @Test
+    void trialListStillRejectsForeignOrMissingCampaignBeforeLoadingParameters() {
+        when(db.first(contains("SELECT * FROM optimization_runs WHERE id = ? AND project_id = ?"), eq(7L), eq(2L)))
+                .thenReturn(null);
+        assertThatThrownBy(() -> service.listTrials(2L, 7L)).isInstanceOf(NotFoundException.class);
+        verify(db, never()).list(contains("FROM optimization_trials t"), anyLong());
+    }
+
+    @Test
     void createAndStartRun_throwsNotFoundWhenScenarioMissing() {
         when(db.first(contains("SELECT * FROM projects"), eq(1L)))
                 .thenReturn(new Row(Map.of("id", 1L, "name", "Project Alpha")));

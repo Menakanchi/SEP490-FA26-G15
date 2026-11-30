@@ -280,7 +280,7 @@ public class OptimizationService {
 
 
 
-            @Qualifier("simulationExecutor") TaskExecutor executor,
+            @Qualifier("optimizationExecutor") TaskExecutor executor,
             AnalysisService analysis, FailureAnalysisHandoffService handoffs) {
 
 
@@ -2297,7 +2297,7 @@ public class OptimizationService {
 
 
 
-        int total = (int) r.lng("max_trials");
+
 
 
 
@@ -2312,6 +2312,12 @@ public class OptimizationService {
 
 
 
+
+        return runView(r, completed, paretoCount);
+    }
+
+    private Map<String, Object> runView(Row r, int completed, int paretoCount) {
+        int total = (int) r.lng("max_trials");
 
         Map<String, Object> res = new LinkedHashMap<>();
 
@@ -2391,37 +2397,27 @@ public class OptimizationService {
 
 
     public List<Map<String, Object>> listRuns(long projectId) {
-
-
-
-        List<Row> rows = db.list("SELECT * FROM optimization_runs WHERE project_id = ? ORDER BY id DESC", projectId);
-
-
-
+        List<Row> rows = db.list("""
+                SELECT r.*, COALESCE(c.completed_trials, 0) AS completed_trials,
+                       COALESCE(c.pareto_count, 0) AS pareto_count
+                  FROM optimization_runs r
+                  LEFT JOIN (
+                      SELECT optimization_run_id,
+                             SUM(CASE WHEN status = 'COMPLETED' THEN 1 ELSE 0 END) AS completed_trials,
+                             SUM(CASE WHEN is_pareto_optimal = TRUE THEN 1 ELSE 0 END) AS pareto_count
+                        FROM optimization_trials
+                       WHERE project_id = ?
+                       GROUP BY optimization_run_id
+                  ) c ON c.optimization_run_id = r.id
+                 WHERE r.project_id = ?
+                 ORDER BY r.id DESC
+                """, projectId, projectId);
         List<Map<String, Object>> list = new ArrayList<>();
-
-
-
         for (Row r : rows) {
-
-
-
-            list.add(getRun(projectId, r.lng("id")));
-
-
-
+            list.add(runView(r, (int) r.lng("completed_trials"), (int) r.lng("pareto_count")));
         }
-
-
-
         return list;
-
-
-
     }
-
-
-
 
 
 
@@ -2449,6 +2445,21 @@ public class OptimizationService {
         List<Row> rows = db.list("SELECT * FROM optimization_trials WHERE optimization_run_id = ? ORDER BY trial_number", runId);
 
 
+
+        // Load all candidate parameters in one query, scoped to this campaign.
+        Map<Long, Map<String, Double>> parametersByVersion = new LinkedHashMap<>();
+        if (!rows.isEmpty()) {
+            for (Row value : db.list("""
+                    SELECT v.aeb_version_id, p.code, v.param_value
+                      FROM optimization_trials t
+                      JOIN aeb_parameter_values v ON v.aeb_version_id = t.candidate_aeb_version_id
+                      JOIN aeb_parameters p ON p.id = v.parameter_id
+                     WHERE t.optimization_run_id = ?
+                    """, runId)) {
+                parametersByVersion.computeIfAbsent(value.lng("aeb_version_id"), ignored -> new LinkedHashMap<>())
+                        .put(value.str("code"), value.dbl("param_value"));
+            }
+        }
 
         List<Map<String, Object>> list = new ArrayList<>();
 
@@ -2510,7 +2521,7 @@ public class OptimizationService {
 
 
 
-            m.put("parameters", queries.aebValues(t.lng("candidate_aeb_version_id")));
+            m.put("parameters", parametersByVersion.getOrDefault(t.lng("candidate_aeb_version_id"), Map.of()));
 
 
 

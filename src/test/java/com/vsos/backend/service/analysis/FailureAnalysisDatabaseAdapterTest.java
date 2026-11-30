@@ -325,4 +325,16 @@ class FailureAnalysisDatabaseAdapterTest {
                 .hasMessage("DB_PRODUCER_RESULT_REVISION_CONFLICT");
         assertThat(service.producerResult(row).body()).isEqualTo(raw);
     }
+    @Test void runPersistenceAvoidsInteractivePeerLookupButKeepsRevisionProtection() throws Exception {
+        var isolated = spy(new FailureAnalysisMemoryStore());
+        var producer = new FailureAnalysisService(isolated);
+        producer.persistProducerResultForRun(row, raw);
+        producer.persistProducerResultForRun(row, raw);
+        verify(isolated, never()).identityPeers(anyLong(), anyString());
+        verify(isolated, never()).identityPeersWithDifferentBytes(anyLong(), anyString(), anyString());
+        assertThat(producer.producerResult(row).body()).isEqualTo(raw);
+        assertThatThrownBy(() -> producer.persistProducerResultForRun(row, (new String(raw, java.nio.charset.StandardCharsets.UTF_8) + " ").getBytes(java.nio.charset.StandardCharsets.UTF_8)))
+                .hasMessage("DB_PRODUCER_RESULT_REVISION_CONFLICT");
+        assertThat(producer.persistProducerResult(row, raw)).containsKey("identity_disagreement");
+    }
 }

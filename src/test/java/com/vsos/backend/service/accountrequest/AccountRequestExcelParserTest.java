@@ -1,6 +1,7 @@
 package com.vsos.backend.service.accountrequest;
 
 import org.apache.poi.ss.usermodel.Row;
+import org.apache.poi.common.usermodel.HyperlinkType;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.Test;
 
@@ -37,6 +38,13 @@ class AccountRequestExcelParserTest {
         try (var out = new ByteArrayOutputStream(); var z = new ZipOutputStream(out)) {
             z.putNextEntry(new ZipEntry(name)); z.write(content); z.closeEntry(); z.finish(); return out.toByteArray();
         }
+    }
+
+    private static byte[] externalRelationship(String type, String target) throws Exception {
+        String xml = "<?xml version=\"1.0\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">"
+                + "<Relationship Id=\"rId1\" Type=\"" + type + "\" Target=\"" + target
+                + "\" TargetMode=\"External\"/></Relationships>";
+        return zip("xl/worksheets/_rels/sheet1.xml.rels", xml.getBytes(StandardCharsets.UTF_8));
     }
 
     @Test void validVietnameseNamesNormalizeAndRoundTripTemplate() throws Exception {
@@ -116,6 +124,57 @@ class AccountRequestExcelParserTest {
         assertThat(bad(zip("_rels/.rels", rel)).errors()).extracting("message").anyMatch(s -> s.toString().contains("liên kết"));
         assertThat(bad(zip("xl/vbaProject.bin", new byte[1])).errors()).extracting("message").anyMatch(s -> s.toString().contains("macro"));
         assertThat(bad(zip("xl/worksheets/sheet1.xml", new byte[11 * 1024 * 1024])).errors()).extracting("message").anyMatch(s -> s.toString().contains("giải nén"));
+    }
+
+    @Test void filledTemplateAcceptsEmailHyperlinkAddedByExcel() throws Exception {
+        byte[] filledTemplate;
+        try (var book = new XSSFWorkbook(new java.io.ByteArrayInputStream(parser.template()));
+             var out = new ByteArrayOutputStream()) {
+            row(book, 1, "Nguyễn", "Thị", "An", "an@example.test", "ENGINEER");
+            var emailLink = book.getCreationHelper().createHyperlink(HyperlinkType.EMAIL);
+            emailLink.setAddress("mailto:an@example.test");
+            book.getSheetAt(0).getRow(1).getCell(3).setHyperlink(emailLink);
+            book.write(out);
+            filledTemplate = out.toByteArray();
+        }
+        assertThat(parser.parse("members.xlsx", filledTemplate)).containsExactly(
+                new AccountRequestExcelParser.Item(2, "Nguyễn", "Thị", "An", "an@example.test", "ENGINEER"));
+    }
+
+    @Test void rejectsUnsafeExternalTargetsAndMailtoOnOtherRelationshipTypes() throws Exception {
+        String hyperlink = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink";
+        String externalLink = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/externalLink";
+        for (String target : new String[]{"https://example.test/", "file:///etc/passwd",
+                "mailto:an@example.test?subject=hello", "mailto:an@example.test#fragment",
+                "mailto:" + "a".repeat(256) + "@example.test"}) {
+            assertThat(bad(externalRelationship(hyperlink, target)).errors())
+                    .as("reject external hyperlink target %s", target)
+                    .extracting("message").anyMatch(s -> s.toString().contains("liên kết"));
+        }
+        assertThat(bad(externalRelationship(externalLink, "mailto:an@example.test")).errors())
+                .extracting("message").anyMatch(s -> s.toString().contains("liên kết"));
+        assertThat(bad(externalRelationship(externalLink, "https://example.test/workbook.xlsx")).errors())
+                .extracting("message").anyMatch(s -> s.toString().contains("liên kết"));
+    }
+
+    @Test void rejectsEmailHyperlinkWhenItDoesNotMatchEmailCell() throws Exception {
+        byte[] filled = workbook(book -> {
+            row(book, 1, "Nguyen", "", "An", "an@example.test", "ENGINEER");
+            var link = book.getCreationHelper().createHyperlink(HyperlinkType.EMAIL);
+            link.setAddress("mailto:another@example.test");
+            book.getSheetAt(0).getRow(1).getCell(3).setHyperlink(link);
+        });
+        assertThat(bad(filled).errors()).extracting("message").anyMatch(s -> s.toString().contains("khớp"));
+    }
+
+    @Test void rejectsEmailHyperlinkOnAnotherColumn() throws Exception {
+        byte[] filled = workbook(book -> {
+            row(book, 1, "Nguyen", "", "An", "an@example.test", "ENGINEER");
+            var link = book.getCreationHelper().createHyperlink(HyperlinkType.EMAIL);
+            link.setAddress("mailto:an@example.test");
+            book.getSheetAt(0).getRow(1).getCell(0).setHyperlink(link);
+        });
+        assertThat(bad(filled).errors()).extracting("message").anyMatch(s -> s.toString().contains("khớp"));
     }
 
     @Test void preflightRejectsExcessiveCellsBeforeOpeningWorkbook() throws Exception {

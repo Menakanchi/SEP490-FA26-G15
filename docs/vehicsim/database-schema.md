@@ -192,6 +192,7 @@ ghi lại nhưng không phanh — làm mốc tham chiếu cho baseline. Regressi
 
 `simulation_runs.repetition` và `simulation_runs.attempt` (migration 019, 24/11/2026, [ADR-065](../adr/ADR-065-khoi-dataset-trong-result-json.md)): lần lặp
 của cùng một cấu hình và số lần worker nhận run; ghi vào `dataset.identity` của `result.json`.
+Migration 035 thêm `idx_sr_repetition` cho sáu trường dùng để đếm lượt lặp. Chỉ mục không thay đổi quy tắc đánh số; cần áp dụng migration riêng cho DB đã tồn tại.
 
 ### 3.5 Khớp với CARLA 0.9.16
 

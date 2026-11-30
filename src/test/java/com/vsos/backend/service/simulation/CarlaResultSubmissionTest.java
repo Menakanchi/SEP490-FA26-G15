@@ -281,7 +281,7 @@ class CarlaResultSubmissionTest {
         service.submitCarlaResult(PROJECT,RUN,USER,payload);
         var original=org.mockito.ArgumentCaptor.forClass(byte[].class);
         var order=inOrder(resultStore,db,transactions,events);
-        order.verify(resultStore).persistProducerResult(any(Row.class),original.capture());
+        order.verify(resultStore).persistProducerResultForRun(any(Row.class),original.capture());
         assertThat(new String(original.getValue(),java.nio.charset.StandardCharsets.UTF_8)).isEqualTo(Json.write(payload));
         order.verify(db).update(startsWith("UPDATE simulation_runs SET status"),any(Object[].class));
         order.verify(transactions).commit(any());
@@ -290,7 +290,7 @@ class CarlaResultSubmissionTest {
 
     @Test void failedOfficialPersistenceCannotCompleteOrNotifyDownstream()throws Exception {
         doThrow(new org.springframework.dao.DataAccessResourceFailureException("isolated storage failure"))
-                .when(resultStore).persistProducerResult(any(Row.class),any(byte[].class));
+                .when(resultStore).persistProducerResultForRun(any(Row.class),any(byte[].class));
         assertThatThrownBy(()->service.submitCarlaResult(PROJECT,RUN,USER,result(CARLA)))
                 .isInstanceOf(org.springframework.dao.DataAccessResourceFailureException.class);
         verify(transactions).rollback(any());
@@ -305,7 +305,7 @@ class CarlaResultSubmissionTest {
         byte[] bytes=(" \n"+Json.write(result(CARLA))+"\n ").getBytes(java.nio.charset.StandardCharsets.UTF_8);
         service.submitCarlaResultBytesFromUi(PROJECT,RUN,USER,bytes);
         var captured=org.mockito.ArgumentCaptor.forClass(byte[].class);
-        verify(resultStore).persistProducerResult(any(Row.class),captured.capture());
+        verify(resultStore).persistProducerResultForRun(any(Row.class),captured.capture());
         assertThat(captured.getValue()).isEqualTo(bytes);
         verify(db,never()).insert(startsWith("INSERT INTO simulation_artifacts"),any(Object[].class));
     }
@@ -363,23 +363,22 @@ class CarlaResultSubmissionTest {
 
     @Test
     void retriesWholeResultTransactionAfterLockConflictAndNotifiesOnce() throws Exception {
-        when(resultStore.persistProducerResult(any(Row.class), any(byte[].class)))
-                .thenThrow(new CannotAcquireLockException("deadlock"))
-                .thenReturn(null);
+        doThrow(new CannotAcquireLockException("deadlock")).doNothing()
+                .when(resultStore).persistProducerResultForRun(any(Row.class), any(byte[].class));
 
         assertThat(service.submitCarlaResult(PROJECT, RUN, USER, result(CARLA)))
                 .containsEntry("status", "COMPLETED");
         verify(transactions, times(2)).getTransaction(any());
         verify(transactions).rollback(any());
         verify(transactions).commit(any());
-        verify(resultStore, times(2)).persistProducerResult(any(Row.class), any(byte[].class));
+        verify(resultStore, times(2)).persistProducerResultForRun(any(Row.class), any(byte[].class));
         verify(events).publishEvent(new RunService.RunFinished(RUN));
     }
 
     @Test
     void repeatedLockConflictsStopWithoutNotifyingRegression() throws Exception {
-        when(resultStore.persistProducerResult(any(Row.class), any(byte[].class)))
-                .thenThrow(new CannotAcquireLockException("deadlock"));
+        doThrow(new CannotAcquireLockException("deadlock"))
+                .when(resultStore).persistProducerResultForRun(any(Row.class), any(byte[].class));
 
         assertThatThrownBy(() -> service.submitCarlaResult(PROJECT, RUN, USER, result(CARLA)))
                 .isInstanceOf(CannotAcquireLockException.class);

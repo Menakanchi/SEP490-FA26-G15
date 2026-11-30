@@ -11,6 +11,7 @@ const output=path.resolve(process.env.MOBO_UI_OUTPUT||"../data/postmerge-mobo");
 await fs.mkdir(output,{recursive:true});
 await fs.rm(path.join(output,"result.json"),{force:true});
 const errors=[],unexpected=[],writes=[],pending=[],cancellations=[];
+const reads=[];
 const campaignWrites=[];
 const contextWrites=[],contextExecutions=[],datasetReads=[];
 let datasetMode="normal",campaignStatus=200,failedCampaign=false;
@@ -46,6 +47,7 @@ try {
  await context.addInitScript(()=>localStorage.setItem("vehicsim_access_token","browser-fixture-only"));
  await context.route("**/api/v1/**",async route=>{
   const req=route.request(),p=new URL(req.url()).pathname.replace("/api/v1","");
+  if(req.method()==="GET")reads.push(p);
   const cors={"access-control-allow-origin":"*","access-control-allow-methods":"GET, POST, PUT, PATCH, DELETE, OPTIONS","access-control-allow-headers":"authorization, content-type, x-vehicsim-project"};
   const reply=(body,status=200)=>route.fulfill({status,headers:cors,contentType:"application/json",body:JSON.stringify(body)});
   if(req.method()==="OPTIONS")return route.fulfill({status:204,headers:cors});
@@ -160,7 +162,7 @@ try {
  assert(await page.getByRole("button",{name:"Chọn làm ứng viên",exact:true}).evaluate(button => button.getBoundingClientRect().right <= button.closest(".overflow-x-auto").getBoundingClientRect().right), "Studio Pareto action is visible at 1440 px");
  delayFirst=true;await page.goto(base+"/aeb/mobo?run_id=1&tab=runs");
  await page.getByRole("button",{name:"Xem tối ưu",exact:true}).nth(1).click();await page.getByRole("cell",{name:"#201",exact:true}).waitFor();
- assert(pending.length>0);delayFirst=false;const old=page.waitForResponse(response=>response.url().endsWith("/optimizations/1/pareto"));for(const release of pending.splice(0))release();await old;
+ assert(pending.length>0);delayFirst=false;const old=page.waitForResponse(response=>response.url().endsWith("/optimizations/1/trials"));for(const release of pending.splice(0))release();await old;
  assert.equal(await page.getByRole("cell",{name:"#101",exact:true}).count(),0);
  assert.equal(await page.getByRole("button",{name:"Chọn làm ứng viên",exact:true}).count(),1);
  assert.equal(await page.getByText(/Đã chọn .* làm Ứng viên AEB/).count(),0);
@@ -177,6 +179,20 @@ try {
  await page.getByRole("button",{name:/Lịch sử đợt chạy/}).click();await page.getByRole("button",{name:"Xem tối ưu",exact:true}).nth(1).click();
  holdSelection=false;for(const release of pending.splice(0))release();await page.getByRole("cell",{name:"#201",exact:true}).waitFor();
  assert.equal(await page.getByText(/Đã chọn .* làm Ứng viên AEB/).count(),0,"Late selection from campaign 1 is not attached to campaign 2");
+ // Repeated polling keeps Pareto and selection state without fetching duplicate views.
+ runs[0].status="RUNNING";
+ await page.goto(base+"/aeb/mobo?run_id=1&tab=pareto");
+ await page.getByRole("button",{name:"Chọn làm ứng viên",exact:true}).waitFor();
+ await page.waitForTimeout(500);
+ const before=reads.length;
+ await page.waitForTimeout(5600);
+ const polled=reads.slice(before);
+ assert(polled.filter(p=>p==="/vehicsim/optimizations/1/trials").length>=2,"Trials refresh while campaign runs");
+ assert.equal(polled.filter(p=>p==="/vehicsim/optimizations/1/pareto").length,0,"Pareto uses the trial snapshot");
+ assert.equal(polled.filter(p=>p==="/vehicsim/optimizations").length,0,"History is not reloaded on the Pareto tab");
+ assert.equal(polled.filter(p=>p==="/vehicsim/aeb/versions" || p==="/vehicsim/regression").length,0,"Unchanged candidate identities do not reload selection status on every poll");
+ runs[0].status="COMPLETED";
+ await page.getByText("Đang chạy đợt tối ưu").waitFor({state:"hidden",timeout:10000});
  // Frozen FA cohort must survive navigation and be submitted with server-issued checksum.
  await page.goto(base+"/aeb?dataset_id=91");assert.equal(await page.getByRole("link",{name:"Bắt đầu",exact:true}).getAttribute("href"),"/aeb/mobo/new?dataset_id=91");
  await page.getByRole("link",{name:"Bắt đầu",exact:true}).click();await page.getByRole("heading",{name:"Tập đã chốt #91 · FA frozen fixture",exact:true}).waitFor();

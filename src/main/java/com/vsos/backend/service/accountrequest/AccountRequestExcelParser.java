@@ -34,6 +34,8 @@ public class AccountRequestExcelParser {
     private static final int MAX_SHARED_STRINGS = 5000;
     private static final List<String> HEADERS = List.of("last_name", "middle_name", "first_name", "personal_email", "role");
     private static final Pattern EMAIL = Pattern.compile("^[a-z0-9!#$%&'*+/=?^_`{|}~.-]+@[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$");
+    private static final String RELATIONSHIP_NS = "http://schemas.openxmlformats.org/package/2006/relationships";
+    private static final String HYPERLINK_RELATIONSHIP = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink";
 
     public record Item(int rowNumber, String lastName, String middleName, String firstName,
                        String personalEmail, String requestedRole) {}
@@ -72,6 +74,10 @@ public class AccountRequestExcelParser {
                 boolean hasData = false;
                 for (Cell cell : row) {
                     if (cell.getCellType() != CellType.BLANK) hasData = true;
+                    if (cell.getHyperlink() != null && (cell.getColumnIndex() != 3 || cell.getCellType() != CellType.STRING
+                            || !isPlainMailto(cell.getHyperlink().getAddress())
+                            || !cell.getHyperlink().getAddress().substring(7).equalsIgnoreCase(clean(cell.getStringCellValue()))))
+                        errors.add(new RowError(number, column(cell.getColumnIndex()), "Chỉ cho phép liên kết email khớp với ô email cá nhân"));
                     if (cell.getCellType() == CellType.FORMULA)
                         errors.add(new RowError(number, column(cell.getColumnIndex()), "Không chấp nhận công thức"));
                     if (cell.getColumnIndex() >= HEADERS.size() && cell.getCellType() != CellType.BLANK)
@@ -171,7 +177,7 @@ public class AccountRequestExcelParser {
                     if (inspect) text.write(buffer, 0, read);
                 }
                 if (inspect) {
-                    checkPackageXml(text.toByteArray(), xmlCounts);
+                    checkPackageXml(text.toByteArray(), xmlCounts, name.endsWith(".rels"));
                 }
             }
             if (entries == 0) throw invalid(0, "file", "File không phải XLSX");
@@ -182,7 +188,14 @@ public class AccountRequestExcelParser {
         }
     }
 
-    private static void checkPackageXml(byte[] xml, int[] counts) {
+    private static boolean isPlainMailto(String target) {
+        if (target == null || target.length() > 262 || !target.regionMatches(true, 0, "mailto:", 0, 7)) return false;
+        String address = target.substring(7).toLowerCase(Locale.ROOT);
+        return address.length() <= 255 && address.indexOf('?') < 0 && address.indexOf('#') < 0 && address.indexOf('%') < 0
+                && EMAIL.matcher(address).matches() && !address.startsWith(".") && !address.contains("..") && !address.contains(".@");
+    }
+
+    private static void checkPackageXml(byte[] xml, int[] counts, boolean relationshipsPart) {
         try {
             XMLInputFactory factory = XMLInputFactory.newFactory();
             factory.setProperty(XMLInputFactory.SUPPORT_DTD, false);
@@ -194,6 +207,10 @@ public class AccountRequestExcelParser {
                     if (event == XMLStreamConstants.DTD) throw invalid(0, "file", "Không chấp nhận DTD");
                     if (event != XMLStreamConstants.START_ELEMENT) continue;
                     String element = reader.getLocalName();
+                    boolean plainEmailHyperlink = relationshipsPart && element.equals("Relationship")
+                            && RELATIONSHIP_NS.equals(reader.getNamespaceURI())
+                            && HYPERLINK_RELATIONSHIP.equals(reader.getAttributeValue(null, "Type"))
+                            && isPlainMailto(reader.getAttributeValue(null, "Target"));
                     if (element.equals("c") && ++counts[0] > MAX_PHYSICAL_CELLS)
                         throw invalid(0, "file", "File có quá nhiều ô; hãy dùng file mẫu");
                     if (element.equals("row") && ++counts[1] > MAX_PHYSICAL_ROWS)
@@ -203,7 +220,7 @@ public class AccountRequestExcelParser {
                     for (int i = 0; i < reader.getAttributeCount(); i++) {
                         String key = reader.getAttributeLocalName(i);
                         String value = reader.getAttributeValue(i);
-                        if ((key.equalsIgnoreCase("TargetMode") && value.equalsIgnoreCase("External")) ||
+                        if ((key.equalsIgnoreCase("TargetMode") && value.equalsIgnoreCase("External") && !plainEmailHyperlink) ||
                                 value.toLowerCase(Locale.ROOT).contains("macroenabled"))
                             throw invalid(0, "file", "Không chấp nhận macro hoặc liên kết bên ngoài");
                     }

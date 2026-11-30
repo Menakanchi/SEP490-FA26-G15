@@ -1,6 +1,7 @@
 package com.vsos.core.failureanalysis;
 
 import com.vsos.core.common.MiniJson;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.file.*;
 import java.util.*;
@@ -27,8 +28,21 @@ public final class JsonInputAdapter implements AutoCloseable {
     private boolean closed;
     public JsonInputAdapter(Path path)throws IOException{this(path,InputResourcePolicy.defaults(),null);}
     public JsonInputAdapter(Path path,InputResourcePolicy policy,String independentlyExpectedSha256)throws IOException{
-        budget=new BoundedInput(policy);byte[] bytes=budget.read(path,path.toString());containerHash=sha256(bytes);
-        expectedHash=independentlyExpectedSha256;uri=path.toAbsolutePath().normalize().toUri().toString();containerId="json-container:"+containerHash;
+        this(new BoundedInput(policy),path,independentlyExpectedSha256);
+    }
+    private JsonInputAdapter(BoundedInput budget,Path path,String expected)throws IOException{
+        this(budget,budget.read(path,path.toString()),path.toAbsolutePath().normalize().toUri().toString(),expected);
+    }
+    /** Byte input uses the same bounded read, accounting and lexical validation as files. */
+    public JsonInputAdapter(byte[] bytes,InputResourcePolicy policy,String independentlyExpectedSha256)throws IOException{
+        this(new BoundedInput(policy),bytes,independentlyExpectedSha256);
+    }
+    private JsonInputAdapter(BoundedInput budget,byte[] bytes,String expected)throws IOException{
+        this(budget,budget.read(new ByteArrayInputStream(bytes),"source",-1),null,expected);
+    }
+    private JsonInputAdapter(BoundedInput budget,byte[] bytes,String inputUri,String independentlyExpectedSha256){
+        this.budget=budget;containerHash=sha256(bytes);
+        expectedHash=independentlyExpectedSha256;uri=inputUri==null?"urn:vehicsim:failure-analysis:sha256:"+containerHash:inputUri;containerId="json-container:"+containerHash;
         if(expectedHash!=null&&(!expectedHash.matches("[a-f0-9]{64}")||!expectedHash.equals(containerHash)))
             throw new InputRejectedException(INTEGRITY_MISMATCH,"CONTAINER_HASH_MISMATCH",containerId,"Independent expected container hash differs");
         containerIntegrity=expectedHash==null?Integrity.UNVERIFIED:Integrity.VERIFIED;

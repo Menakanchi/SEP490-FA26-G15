@@ -71,11 +71,13 @@ export default function AebMoboStudioPage() {
     router.replace(`/aeb/mobo?${params}`);
   }
 
-  // Pareto data
-  const [paretoResult, setParetoResult] = useState<{ id: number; data: OptimizationTrial[] } | null>(null);
-  // Tải trạng thái đã chọn và cập nhật ngay khi chọn thành công.
-  const { selections: trialSelections, markSelected } = useTrialSelections(paretoResult);
-  const paretoTrials = useMemo(() => paretoResult?.id === selectedRunId ? paretoResult.data.filter(isFeasibleTrial) : null, [paretoResult, selectedRunId]);
+  // /pareto ở backend chỉ lọc is_pareto_optimal từ /trials; dùng cùng một snapshot.
+  const [trialsResult, setTrialsResult] = useState<{ id: number; data: OptimizationTrial[] } | null>(null);
+  const allTrials = trialsResult?.id === selectedRunId ? trialsResult.data : null;
+  const paretoTrials = useMemo(() => allTrials?.filter(t => t.is_pareto_optimal && isFeasibleTrial(t)) ?? null, [allTrials]);
+  const selectionKey = paretoTrials?.length
+    ? `${selectedRunId}:${paretoTrials.map(t => t.candidate_aeb_version_id).sort((a, b) => a - b).join(",")}` : null;
+  const { selections: trialSelections, markSelected } = useTrialSelections(selectionKey);
   const [selectingTrialId, setSelectingTrialId] = useState<number | null>(null);
   const [candidateResult, setCandidateResult] = useState<{
     runId: number;
@@ -86,8 +88,6 @@ export default function AebMoboStudioPage() {
   const createdCandidate = candidateResult?.runId === selectedRunId ? candidateResult : null;
 
   // Trials data
-  const [trialsResult, setTrialsResult] = useState<{ id: number; data: OptimizationTrial[] } | null>(null);
-  const allTrials = trialsResult?.id === selectedRunId ? trialsResult.data : null;
   const [trialsFilter, setTrialsFilter] = useState<"ALL" | "PARETO" | "FEASIBLE">("ALL");
 
   // Tự động chuyển sang màn khởi tạo riêng nếu có tham số ?new=1
@@ -120,7 +120,7 @@ export default function AebMoboStudioPage() {
 
   useEffect(() => { loadRuns(); return invalidateRunRequests; }, [loadRuns, invalidateRunRequests]);
 
-  // Khi selectedRunId thay đổi, tải chi tiết run, pareto và all trials
+  // Khi selectedRunId thay đổi, tải chi tiết run và toàn bộ trials.
   useEffect(() => {
     let active = true;
     if (selectedRunId !== null) {
@@ -128,11 +128,6 @@ export default function AebMoboStudioPage() {
         .optimizationRun(selectedRunId)
         .then(data => { if (active) setRunResult({ id: selectedRunId, data }); })
         .catch((err) => { if (active) setError(err instanceof Error ? err.message : "Không tải được thông tin đợt tối ưu"); });
-
-      vehicsimApi
-        .optimizationPareto(selectedRunId)
-        .then(data => { if (active) setParetoResult({ id: selectedRunId, data }); })
-        .catch((err) => { if (active) setError(err instanceof Error ? err.message : "Không tải được nghiệm Pareto"); });
 
       vehicsimApi
         .optimizationTrials(selectedRunId)
@@ -143,17 +138,38 @@ export default function AebMoboStudioPage() {
   }, [selectedRunId, detailRevision]);
 
   // Polling nếu activeRun đang chạy
+  const pollingRunId = activeRun?.id;
+  const pollingRunStatus = activeRun?.status;
   useEffect(() => {
-    if (!activeRun || !["PENDING", "RUNNING"].includes(activeRun.status)) return;
+    if (pollingRunId === undefined || !pollingRunStatus || !["PENDING", "RUNNING"].includes(pollingRunStatus)) return;
     let active = true;
+    let runInFlight = false;
+    let trialsInFlight = false;
     const interval = setInterval(() => {
-      vehicsimApi.optimizationRun(activeRun.id).then(data => { if (active) setRunResult({ id: activeRun.id, data }); }).catch(() => {});
-      vehicsimApi.optimizationPareto(activeRun.id).then(data => { if (active) setParetoResult({ id: activeRun.id, data }); }).catch(() => {});
-      vehicsimApi.optimizationTrials(activeRun.id).then(data => { if (active) setTrialsResult({ id: activeRun.id, data }); }).catch(() => {});
-      loadRuns();
+      if (document.hidden) return;
+      if (!runInFlight) {
+        runInFlight = true;
+        vehicsimApi.optimizationRun(pollingRunId).then(data => {
+          if (!active) return;
+          setRunResult({ id: pollingRunId, data });
+          setRuns(current => current?.map(run => run.id === data.id ? data : run) ?? null);
+        }).catch(() => {}).finally(() => { runInFlight = false; });
+      }
+      if (!trialsInFlight) {
+        trialsInFlight = true;
+        vehicsimApi.optimizationTrials(pollingRunId).then(data => { if (active) setTrialsResult({ id: pollingRunId, data }); }).catch(() => {}).finally(() => { trialsInFlight = false; });
+      }
     }, 2500);
     return () => { active = false; clearInterval(interval); };
-  }, [activeRun, loadRuns]);
+  }, [pollingRunId, pollingRunStatus]);
+
+  // Các campaign khác vẫn được cập nhật khi người dùng xem lịch sử.
+  const hasActiveRuns = runs?.some(run => ["PENDING", "RUNNING"].includes(run.status)) ?? false;
+  useEffect(() => {
+    if (activeTab !== "runs" || !hasActiveRuns) return;
+    const interval = setInterval(() => { if (!document.hidden) loadRuns(); }, 10000);
+    return () => clearInterval(interval);
+  }, [activeTab, hasActiveRuns, loadRuns]);
 
   // Khi đợt vừa kết thúc, vòng polling dừng và bỏ các phản hồi còn bay: tải lại đầy đủ một lần để Pareto/lượt thử không kẹt ở số cũ (0).
   const wasActiveRun = useRef<{ id: number; active: boolean } | null>(null);
@@ -164,8 +180,9 @@ export default function AebMoboStudioPage() {
     wasActiveRun.current = { id: activeRun.id, active };
     if (prev && prev.id === activeRun.id && prev.active && !active) {
       setDetailRevision(value => value + 1);
+      loadRuns();
     }
-  }, [activeRun]);
+  }, [activeRun, loadRuns]);
 
   // Dừng run
   const handleCancelRun = async (runId: number) => {

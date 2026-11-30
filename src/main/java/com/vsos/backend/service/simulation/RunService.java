@@ -650,8 +650,13 @@ public class RunService {
     /** Gọi CLI mô phỏng với bundle của run, đọc lại ``result.json``. Bộ động học dùng thư mục tạm, CARLA giữ thư mục run. */
     private Map<String, Object> runWorker(Row run, Map<String, Object> bundle) throws IOException, InterruptedException {
         if (isCarla(run.str("simulator_version"))) {
-            CARLA_LOCK.lockInterruptibly();
+            // Another campaign or simulation may hold CARLA for minutes. Do not
+            // start a cancelled run after it has spent that time waiting in line.
+            do {
+                if (cancelRequested.contains(run.lng("id"))) throw new RunCancelledException();
+            } while (!CARLA_LOCK.tryLock(250, TimeUnit.MILLISECONDS));
             try {
+                if (cancelRequested.contains(run.lng("id"))) throw new RunCancelledException();
                 return runWorkerProcess(run, bundle);
             } finally {
                 CARLA_LOCK.unlock();
@@ -1724,7 +1729,7 @@ public class RunService {
                 throw new SimulatorException("Thiếu nội dung result.json gốc để lưu database; run chưa được hoàn tất");
             try {
                 // saveSource joins this transaction: failed storage rolls back metrics and COMPLETED together.
-                resultStore.persistProducerResult(run, original);
+                resultStore.persistProducerResultForRun(run, original);
             } catch (IOException e) {
                 throw new SimulatorException("Không lưu được nội dung result.json vào database");
             }

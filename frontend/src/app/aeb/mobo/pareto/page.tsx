@@ -23,8 +23,10 @@ export default function AebMoboParetoPage() {
   const [selectedRunId, setSelectedRunId] = useState<number | null>(null);
   const [paretoResult, setParetoResult] = useState<{ runId: number; items: OptimizationTrial[] } | null>(null);
   // Tải trạng thái đã chọn và cập nhật ngay khi chọn thành công.
-  const { selections: trialSelections, markSelected } = useTrialSelections(paretoResult);
   const paretoTrials = paretoResult?.runId === selectedRunId ? paretoResult.items.filter(isFeasibleTrial) : null;
+  const selectionKey = paretoTrials?.length
+    ? `${selectedRunId}:${paretoTrials.map(t => t.candidate_aeb_version_id).sort((a, b) => a - b).join(",")}` : null;
+  const { selections: trialSelections, markSelected } = useTrialSelections(selectionKey);
   const selectionLock = useRef(false);
   const [selectingTrialId, setSelectingTrialId] = useState<number | null>(null);
   const [candidateResult, setCandidateResult] = useState<{ runId: number; id: number; label: string; regressionTestId?: number } | null>(null);

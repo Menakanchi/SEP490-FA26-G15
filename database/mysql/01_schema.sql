@@ -772,6 +772,7 @@ CREATE TABLE simulation_runs (
   KEY idx_sr_analysis (project_id, analysis_result_id, aeb_version_id),
   KEY idx_sr_purpose (purpose, status),
   KEY idx_sr_creator (created_by_user_id),
+  KEY idx_sr_repetition (scenario_version_id, aeb_version_id, aeb_mode, carla_vehicle_model_id, simulator_version, random_seed),
   CONSTRAINT fk_sr_project    FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE RESTRICT ON UPDATE RESTRICT,
   CONSTRAINT fk_sr_scenario   FOREIGN KEY (project_id, scenario_id) REFERENCES scenarios(project_id, id) ON DELETE RESTRICT ON UPDATE RESTRICT,
   CONSTRAINT fk_sr_variant    FOREIGN KEY (scenario_id, scenario_version_id) REFERENCES scenario_versions(scenario_id, id) ON DELETE RESTRICT ON UPDATE RESTRICT,
