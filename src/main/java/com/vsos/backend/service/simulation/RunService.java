@@ -871,12 +871,22 @@ public class RunService {
     }
 
     public List<Map<String, Object>> carlaRuns(RunViewScope scope) {
+        return carlaRuns(scope, null);
+    }
+
+    /** Lọc họ trước LIMIT, nhưng vẫn áp dụng đầy đủ phạm vi xem của người dùng. */
+    public List<Map<String, Object>> carlaRuns(RunViewScope scope, Long scenarioId) {
         List<Object> args = new ArrayList<>();
         String visible = scope.sql("r.", args);
+        String family = "";
+        if (scenarioId != null) {
+            family = " AND r.scenario_id = ?";
+            args.add(scenarioId);
+        }
         return db.list("SELECT r.id, r.project_id, r.status, r.scenario_id, r.aeb_version_id, r.simulator_version, r.aeb_mode, r.purpose, "
                 + "r.regression_test_id, r.optimization_trial_id, r.created_by_user_id, r.error_message, r.queued_at, "
                 + RUN_HAS_REFERENCES + " AS has_references FROM simulation_runs r "
-                + "WHERE r.simulator_type = 'CARLA'" + visible + " ORDER BY r.id DESC LIMIT 30", args.toArray()).stream().map(row -> {
+                + "WHERE r.simulator_type = 'CARLA'" + visible + family + " ORDER BY r.id DESC LIMIT 30", args.toArray()).stream().map(row -> {
                     Map<String, Object> result = new LinkedHashMap<>(row.asMap());
                     result.put("has_references", row.bool("has_references"));
                     return result;

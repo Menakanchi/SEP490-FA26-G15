@@ -33,7 +33,7 @@ class RunDeletePreviewMysqlTest {
                 + "aeb_version_id BIGINT, simulator_version VARCHAR(50), aeb_mode VARCHAR(10), error_message VARCHAR(255), queued_at DATETIME) ENGINE=InnoDB");
         jdbc.execute("CREATE TABLE regression_test_items (baseline_run_id BIGINT) ENGINE=InnoDB");
         jdbc.execute("CREATE TABLE analysis_results (worst_case_run_id BIGINT) ENGINE=InnoDB");
-        jdbc.update("INSERT INTO scenarios VALUES (3,1),(4,2)");
+        jdbc.update("INSERT INTO scenarios VALUES (3,1),(4,2),(5,1)");
         jdbc.update("INSERT INTO simulation_runs(id,project_id,scenario_id,status,purpose,simulator_type,created_by_user_id) VALUES "
                 + "(1,1,3,'FAILED','BASELINE','CARLA',7),(2,1,3,'STOPPED','BASELINE','CARLA',8),"
                 + "(3,1,3,'FAILED','BASELINE','CARLA',7),(4,1,3,'FAILED','BASELINE','CARLA',7),"
@@ -48,6 +48,9 @@ class RunDeletePreviewMysqlTest {
         for (long id = 100; id < 140; id++) {
             jdbc.update("INSERT INTO simulation_runs(id,project_id,scenario_id,status,purpose,simulator_type,created_by_user_id) VALUES (?,1,3,'COMPLETED','BASELINE','CARLA',7)", id);
         }
+        for (long id = 200; id < 240; id++) {
+            jdbc.update("INSERT INTO simulation_runs(id,project_id,scenario_id,status,purpose,simulator_type,created_by_user_id) VALUES (?,1,5,'COMPLETED','BASELINE','CARLA',7)", id);
+        }
         var runs = new RunService(new Db(jdbc), mock(Queries.class), mock(VehicSimProperties.class), mock(TaskExecutor.class),
                 mock(ApplicationEventPublisher.class), mock(TransactionTemplate.class), mock(FamilyService.class), mock(com.vsos.backend.service.analysis.FailureAnalysisService.class));
 
@@ -58,7 +61,17 @@ class RunDeletePreviewMysqlTest {
                 .isInstanceOf(com.vsos.backend.common.Vs.NotFoundException.class);
         var history = runs.carlaRuns(RunViewScope.project(1));
         assertThat(history).hasSize(30).noneMatch(row -> ((Number) row.get("id")).longValue() == 1L);
-        assertThat(history).anySatisfy(row -> assertThat(row).containsEntry("id", 150L).containsEntry("has_references", true));
-        assertThat(history).anySatisfy(row -> assertThat(row).containsEntry("id", 151L).containsEntry("has_references", false));
+        assertThat(history).allSatisfy(row -> assertThat(row).containsEntry("scenario_id", 5L));
+        var familyHistory = runs.carlaRuns(RunViewScope.project(1), 3L);
+        assertThat(familyHistory).hasSize(30).allSatisfy(row -> assertThat(row).containsEntry("scenario_id", 3L));
+        assertThat(familyHistory).anySatisfy(row -> assertThat(row).containsEntry("id", 150L).containsEntry("has_references", true));
+        assertThat(familyHistory).anySatisfy(row -> assertThat(row).containsEntry("id", 151L).containsEntry("has_references", false));
+        var otherFamily = runs.carlaRuns(RunViewScope.project(1), 5L);
+        assertThat(otherFamily).hasSize(30);
+        assertThat(otherFamily.get(0)).containsEntry("id", 239L);
+        assertThat(otherFamily.get(29)).containsEntry("id", 210L);
+        assertThat(runs.carlaRuns(RunViewScope.own(1, 8), 3L)).singleElement().satisfies(row -> assertThat(row).containsEntry("id", 2L));
+        assertThat(runs.carlaRuns(RunViewScope.project(1), 4L)).isEmpty();
+        assertThat(runs.carlaRuns(RunViewScope.all(), 4L)).singleElement().satisfies(row -> assertThat(row).containsEntry("id", 9L));
     }
 }

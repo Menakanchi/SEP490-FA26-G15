@@ -175,15 +175,16 @@ public class SimulationController {
         return runs.carlaStatus();
     }
 
-    @Operation(summary = "Các lượt chạy CARLA gần nhất mà người dùng được xem: EXPERIENCER chỉ lượt của mình, cả workspace xem chung, ADMIN xem hết hoặc lọc theo project_id")
+    @Operation(summary = "Tối đa 30 lượt CARLA gần nhất theo quyền xem; có thể lọc theo scenario_id, ADMIN có thể lọc project_id")
     @GetMapping("/carla/runs")
     public List<Map<String, Object>> carlaRuns(@RequestParam(name = "project_id", required = false) Long projectId,
+                                               @RequestParam(name = "scenario_id", required = false) Long scenarioId,
                                                @AuthenticationPrincipal UserDetails user) {
         // Chỉ ADMIN được chọn project; role khác bỏ qua tham số và giữ phạm vi của mình.
         if (projectId != null && "ADMIN".equals(VehicSimAccess.roleOf(user))) {
-            return runs.carlaRuns(RunViewScope.project(projectId));
+            return runs.carlaRuns(RunViewScope.project(projectId), scenarioId);
         }
-        return runs.carlaRuns(access.runViewScope(user));
+        return runs.carlaRuns(access.runViewScope(user), scenarioId);
     }
 
     @Operation(summary = "ADMIN: các project có lượt CARLA, để chọn xem từng project")
