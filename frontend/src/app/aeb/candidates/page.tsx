@@ -8,6 +8,7 @@ import { useVehicSimContext } from "@/components/VehicSimContext";
 import { vehicsimApi } from "@/services/vehicsim";
 import type { AebVersion } from "@/types/vehicsim";
 import { KEY_PARAMS, PARAM_NAMES } from "@/components/aeb/aebTypes";
+import { matchesVersionFilter, VersionColumnFilter, type VersionFilter } from "@/components/aeb/VersionColumnFilter";
 
 export default function AebCandidatesPage() {
   const { ctx, canWrite } = useVehicSimContext();
@@ -26,9 +27,41 @@ export default function AebCandidatesPage() {
   const catalog = new Map((ctx?.parameters ?? []).map((p) => [p.code, p]));
 
   const [page, setPage] = useState(1);
+  const [filters, setFilters] = useState<Record<string, VersionFilter>>({});
+  const columns = [
+    { key: "number", label: "STT", value: (_: AebVersion, index: number) => String(index + 1) },
+    { key: "candidate", label: "Ứng viên", value: (candidate: AebVersion) => `AEB ${candidate.label} ${candidate.notes ?? "Không có ghi chú"}` },
+    { key: "source", label: "Nguồn gốc", value: (candidate: AebVersion) => candidate.source === "OPTIMIZATION" ? "Sinh từ MOBO" : "Chỉnh tay thủ công" },
+    { key: "parameters", label: "Tham số", value: (candidate: AebVersion) => KEY_PARAMS.map(code => `${PARAM_NAMES[code]} ${paramValue(candidate.parameters[code], catalog.get(code)?.unit ?? "")}`).join(" · ") },
+    { key: "date", label: "Ngày tạo", value: (candidate: AebVersion) => fmt.date(candidate.created_at) },
+    { key: "actions", label: "Thao tác", value: () => [baseline && "So với Baseline", canWrite && "Kiểm thử hồi quy"].filter(Boolean).join(" · ") || "—" },
+  ];
+  const rows = candidates.map((candidate, index) => ({
+    candidate,
+    cells: Object.fromEntries(columns.map(column => [column.key, column.value(candidate, index)])),
+  }));
+  const filteredRows = rows.filter(({ cells }) => Object.entries(filters).every(([key, filter]) => matchesVersionFilter(cells[key], filter)));
   const PAGE_SIZE = 8;
-  const pages = Math.max(1, Math.ceil(candidates.length / PAGE_SIZE));
-  const pagedCandidates = candidates.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  const pages = Math.max(1, Math.ceil(filteredRows.length / PAGE_SIZE));
+  const currentPage = Math.min(page, pages);
+  const pagedRows = filteredRows.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+
+  function filterControl(column: typeof columns[number]) {
+    return <VersionColumnFilter
+      label={column.label}
+      choices={[...new Set(rows.map(row => row.cells[column.key]))].sort((a, b) => a.localeCompare(b, "vi", { numeric: true }))}
+      filter={filters[column.key]}
+      onChange={filter => {
+        setFilters(previous => {
+          const next = { ...previous };
+          if (filter) next[column.key] = filter;
+          else delete next[column.key];
+          return next;
+        });
+        setPage(1);
+      }}
+    />;
+  }
 
   return (
     <VehicSimPage
@@ -68,8 +101,12 @@ export default function AebCandidatesPage() {
           </div>
         ) : (
           <>
+          <div className="flex flex-wrap gap-2 border-b border-vehicsim-line bg-slate-800 p-3 sm:hidden">
+            {columns.map(column => <div key={column.key} className="flex items-center gap-1 text-xs font-semibold text-white">{column.label}{filterControl(column)}</div>)}
+          </div>
+          {filteredRows.length === 0 && <p className="p-8 text-center text-sm text-vehicsim-muted">Không tìm thấy ứng viên phù hợp với bộ lọc.</p>}
           <div className="divide-y divide-vehicsim-line sm:hidden">
-            {pagedCandidates.map(cand => <article key={cand.id} className="space-y-3 p-4">
+            {pagedRows.map(({ candidate: cand }) => <article key={cand.id} className="space-y-3 p-4">
               <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-bold">AEB {cand.label}</h3><Tag tone={cand.source === "OPTIMIZATION" ? "ok" : "neutral"}>{cand.source === "OPTIMIZATION" ? "Sinh từ MOBO" : "Chỉnh tay thủ công"}</Tag></div>
               {cand.notes && <p className="break-words text-sm text-vehicsim-muted">{cand.notes}</p>}
               <p className="text-xs text-vehicsim-muted">Ngày tạo: {fmt.date(cand.created_at)}</p>
@@ -83,19 +120,14 @@ export default function AebCandidatesPage() {
             <table className="w-full min-w-[680px] text-left text-[13px]">
               <thead className="border-b border-solid border-slate-700 bg-slate-800 text-[12.5px] font-black uppercase tracking-wider text-white">
                 <tr className="h-12">
-                  <th className="w-12 px-3 py-3.5 text-center">STT</th>
-                  <th className="px-5 py-3.5">Ứng viên</th>
-                  <th className="px-5 py-3.5">Nguồn gốc</th>
-                  <th className="px-5 py-3.5">Tham số</th>
-                  <th className="px-5 py-3.5">Ngày tạo</th>
-                  <th className="px-5 py-3.5 text-right">Thao tác</th>
+                  {columns.map(column => <th key={column.key} scope="col" className="px-5 py-3.5"><span className="flex items-center gap-1.5">{column.label}{filterControl(column)}</span></th>)}
                 </tr>
               </thead>
               <tbody className="divide-y divide-solid divide-vehicsim-line bg-vehicsim-surface">
-                {pagedCandidates.map((cand, idx) => (
+                {pagedRows.map(({ candidate: cand, cells }) => (
                   <tr key={cand.id} className="hover:bg-vehicsim-row transition-colors">
                     <td className="w-12 px-3 py-4 text-center font-mono text-[12px] font-bold text-vehicsim-faint tabular-nums">
-                      {(page - 1) * PAGE_SIZE + idx + 1}
+                      {cells.number}
                     </td>
                     <td className="px-5 py-4 font-bold text-vehicsim-ink">
                       <div className="flex flex-col">
@@ -158,9 +190,9 @@ export default function AebCandidatesPage() {
         {pages > 1 && (
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-solid border-vehicsim-line px-5 py-3.5">
             <span className="text-[12px] font-medium text-vehicsim-muted">
-              Hiển thị {(page - 1) * PAGE_SIZE + 1}–{Math.min(page * PAGE_SIZE, candidates.length)} trên {candidates.length} ứng viên
+              Hiển thị {(currentPage - 1) * PAGE_SIZE + 1}–{Math.min(currentPage * PAGE_SIZE, filteredRows.length)} trên {filteredRows.length} ứng viên
             </span>
-            <Pagination page={page} pages={pages} onPage={setPage} />
+            <Pagination page={currentPage} pages={pages} onPage={setPage} />
           </div>
         )}
       </section>

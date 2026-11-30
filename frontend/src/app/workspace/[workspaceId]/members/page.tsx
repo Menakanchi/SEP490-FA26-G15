@@ -10,6 +10,7 @@ import { MEMBER_ROLE_LABEL } from "@/components/workspace/memberLabels";
 import { useAuth } from "@/context/AuthContext";
 import { vehicsimApi } from "@/services/vehicsim";
 import type { WorkspaceDetail, WorkspaceMember } from "@/types/vehicsim";
+import { matchesVersionFilter, VersionColumnFilter, type VersionFilter } from "@/components/aeb/VersionColumnFilter";
 
 /** Quản lý thành viên workspace (ADR-074): Manager được gán / ADMIN tìm, lọc và mở hồ sơ từng người. */
 export default function WorkspaceMembersPage() {
@@ -23,6 +24,17 @@ export default function WorkspaceMembersPage() {
   const [q, setQ] = useState("");
   const [role, setRole] = useState("");
   const [status, setStatus] = useState("");
+  const [columnFilters, setColumnFilters] = useState<Record<string, VersionFilter>>({});
+
+  const columns = [
+    { key: "user", label: "Người dùng", value: (m: WorkspaceMember) => `${m.full_name} ${m.email}` },
+    { key: "role", label: "Vai trò", value: (m: WorkspaceMember) => MEMBER_ROLE_LABEL[m.role]?.label ?? m.role },
+    { key: "status", label: "Trạng thái", value: (m: WorkspaceMember) => m.is_active ? "Đang hoạt động" : "Đã khoá" },
+    { key: "projects", label: "Project", value: (m: WorkspaceMember) => `${m.project_count}${m.owned_project_count > 0 ? ` · chủ ${m.owned_project_count}` : ""}` },
+    { key: "tasks", label: "Task mở", value: (m: WorkspaceMember) => String(m.open_task_count) },
+    { key: "date", label: "Ngày vào", value: (m: WorkspaceMember) => fmt.date(m.joined_at) },
+    { key: "action", label: "Thao tác", value: () => "Xem hồ sơ" },
+  ];
 
   useEffect(() => {
     if (!Number.isSafeInteger(id) || id <= 0) return;
@@ -38,6 +50,7 @@ export default function WorkspaceMembersPage() {
       && (!role || m.role === role)
       && (!status || (status === "ACTIVE" ? m.is_active : !m.is_active)));
   }, [members, q, role, status]);
+  const displayedMembers = filtered.filter(member => columns.every(column => !columnFilters[column.key] || matchesVersionFilter(column.value(member), columnFilters[column.key])));
 
   const name = detail?.workspace.name ?? `Workspace #${workspaceId}`;
   const count = (r: string) => (members ?? []).filter((m) => m.role === r).length;
@@ -93,18 +106,22 @@ export default function WorkspaceMembersPage() {
               <table className="w-full text-left text-[13px]">
                 <thead className="bg-slate-800 text-[12px] font-black uppercase tracking-wider text-white">
                   <tr>
-                    <th className="px-4 py-3">Người dùng</th>
-                    <th className="px-4 py-3">Vai trò</th>
-                    <th className="px-4 py-3">Trạng thái</th>
-                    <th className="px-4 py-3">Project</th>
-                    <th className="px-4 py-3">Task mở</th>
-                    <th className="px-4 py-3">Ngày vào</th>
-                    <th className="px-4 py-3 text-right" />
+                    {columns.map(column => <th key={column.key} scope="col" className="px-4 py-3"><span className="flex items-center gap-1.5">{column.label}<VersionColumnFilter
+                      label={column.label}
+                      choices={[...new Set(filtered.map(column.value))].sort((a, b) => a.localeCompare(b, "vi", { numeric: true }))}
+                      filter={columnFilters[column.key]}
+                      onChange={filter => setColumnFilters(previous => {
+                        const next = { ...previous };
+                        if (filter) next[column.key] = filter;
+                        else delete next[column.key];
+                        return next;
+                      })}
+                    /></span></th>)}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-vehicsim-line">
                   {members === null && !error && <tr><td colSpan={7} className="p-5 text-vehicsim-muted" role="status">Đang tải thành viên…</td></tr>}
-                  {filtered.map((m) => {
+                  {displayedMembers.map((m) => {
                     const href = `/workspace/${workspaceId}/members/${m.user_id}`;
                     const r = MEMBER_ROLE_LABEL[m.role] ?? { label: m.role, tone: "neutral" as const };
                     return (
@@ -133,7 +150,7 @@ export default function WorkspaceMembersPage() {
                   })}
                 </tbody>
               </table>
-              {members && filtered.length === 0 && (
+              {members && displayedMembers.length === 0 && (
                 <EmptyState title={members.length === 0 ? "Workspace chưa có thành viên" : "Không có thành viên phù hợp"}>
                   {members.length === 0 ? "Thêm thành viên ở trang workspace." : "Thử bỏ bớt bộ lọc."}
                 </EmptyState>

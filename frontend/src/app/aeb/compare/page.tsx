@@ -10,6 +10,7 @@ import { vehicsimApi } from "@/services/vehicsim";
 import type { AebVersion } from "@/types/vehicsim";
 import { VehicSimSelect } from "@/components/VehicSimSelect";
 import { KEY_PARAMS, STATUS_LABEL } from "@/components/aeb/aebTypes";
+import { matchesVersionFilter, VersionColumnFilter, type VersionFilter } from "@/components/aeb/VersionColumnFilter";
 
 export default function AebComparePage() {
   const { ctx, canWrite, canRunRegression } = useVehicSimContext();
@@ -21,6 +22,7 @@ export default function AebComparePage() {
 
   const [idA, setIdA] = useState<number | null>(null);
   const [idB, setIdB] = useState<number | null>(null);
+  const [filters, setFilters] = useState<Record<string, VersionFilter>>({});
 
   useEffect(() => {
     vehicsimApi
@@ -42,6 +44,31 @@ export default function AebComparePage() {
   const versionA = (versions ?? []).find((v) => v.id === idA) ?? null;
   const versionB = (versions ?? []).find((v) => v.id === idB) ?? null;
   const catalog = new Map((ctx?.parameters ?? []).map((p) => [p.code, p]));
+  const columns = [
+    { key: "parameter", label: "Tham số" },
+    { key: "layer", label: "Tầng điều khiển" },
+    { key: "a", label: `Bản A (${versionA?.label ?? ""})` },
+    { key: "b", label: `Bản B (${versionB?.label ?? ""})` },
+    { key: "difference", label: "Chênh lệch tuyệt đối (Δ)" },
+    { key: "percent", label: "Mức thay đổi (%)" },
+  ];
+  const rows = versionA && versionB ? KEY_PARAMS.map(code => {
+    const def = catalog.get(code);
+    const valA = versionA.parameters[code];
+    const valB = versionB.parameters[code];
+    const diff = valB !== undefined && valA !== undefined ? valB - valA : 0;
+    const pct = valA && valA !== 0 ? (diff / valA) * 100 : 0;
+    const layerLabel = code === "TTC_THRESHOLD" ? "Quyết định" : code === "MAX_DECELERATION" ? "Động lực học" : "Điều khiển";
+    return { code, diff, pct, isDiff: Math.abs(diff) > 0.0001, cells: {
+      parameter: def?.name ?? code,
+      layer: layerLabel,
+      a: paramValue(valA, def?.unit ?? ""),
+      b: paramValue(valB, def?.unit ?? ""),
+      difference: `${diff > 0 ? "+" : ""}${diff.toFixed(2)} ${displayUnit(def?.unit)}`.trim(),
+      percent: `${pct > 0 ? "+" : ""}${pct.toFixed(1)}%`,
+    } };
+  }) : [];
+  const filteredRows = rows.filter(row => Object.entries(filters).every(([key, filter]) => matchesVersionFilter(row.cells[key as keyof typeof row.cells], filter)));
 
   const pickA = (id: number) => {
     setIdA(id);
@@ -159,41 +186,32 @@ export default function AebComparePage() {
             <table className="w-full min-w-[960px] text-left text-[13px]">
               <thead className="border-b border-solid border-slate-700 bg-slate-800 text-[12.5px] font-black uppercase tracking-wider text-white">
                 <tr className="h-12">
-                  <th className="px-5 py-3.5">Tham số</th>
-                  <th className="px-5 py-3.5">Tầng điều khiển</th>
-                  <th className="px-5 py-3.5 text-center">Bản A ({versionA.label})</th>
-                  <th className="px-5 py-3.5 text-center">Bản B ({versionB.label})</th>
-                  <th className="px-5 py-3.5 text-center">Chênh lệch tuyệt đối (Δ)</th>
-                  <th className="px-5 py-3.5 text-center">Mức thay đổi (%)</th>
+                  {columns.map(column => <th key={column.key} scope="col" className="px-5 py-3.5"><span className="flex items-center gap-1.5">{column.label}<VersionColumnFilter
+                    label={column.label}
+                    choices={[...new Set(rows.map(row => row.cells[column.key as keyof typeof row.cells]))].sort((a, b) => a.localeCompare(b, "vi", { numeric: true }))}
+                    filter={filters[column.key]}
+                    onChange={filter => setFilters(previous => {
+                      const next = { ...previous };
+                      if (filter) next[column.key] = filter;
+                      else delete next[column.key];
+                      return next;
+                    })}
+                  /></span></th>)}
                 </tr>
               </thead>
               <tbody className="divide-y divide-solid divide-vehicsim-line bg-vehicsim-surface">
-                {KEY_PARAMS.map((code) => {
-                  const def = catalog.get(code);
-                  const valA = versionA.parameters[code];
-                  const valB = versionB.parameters[code];
-                  const diff = valB !== undefined && valA !== undefined ? valB - valA : 0;
-                  const pct = valA && valA !== 0 ? (diff / valA) * 100 : 0;
-                  const isDiff = Math.abs(diff) > 0.0001;
-
-                  const layerLabel =
-                    code === "TTC_THRESHOLD"
-                      ? "Quyết định"
-                      : code === "MAX_DECELERATION"
-                      ? "Động lực học"
-                      : "Điều khiển";
-
-                  return (
+                {filteredRows.length === 0 && <tr><td colSpan={columns.length} className="p-8 text-center text-vehicsim-muted">Không có thông số phù hợp với bộ lọc.</td></tr>}
+                {filteredRows.map(({ code, diff, isDiff, cells }) => (
                     <tr key={code} className={cx(isDiff && "bg-vehicsim-row/40")}>
                       <td className="px-5 py-4 font-bold text-vehicsim-ink">
-                        {def?.name ?? code}
+                        {cells.parameter}
                       </td>
-                      <td className="px-5 py-4 font-bold text-vehicsim-ink">{layerLabel}</td>
+                      <td className="px-5 py-4 font-bold text-vehicsim-ink">{cells.layer}</td>
                       <td className="px-5 py-4 text-center font-semibold text-vehicsim-ink">
-                        {paramValue(valA, def?.unit ?? "")}
+                        {cells.a}
                       </td>
                       <td className="px-5 py-4 text-center font-bold text-vehicsim-ink">
-                        {paramValue(valB, def?.unit ?? "")}
+                        {cells.b}
                       </td>
                       <td className="px-5 py-4 text-center">
                         <span
@@ -206,7 +224,7 @@ export default function AebComparePage() {
                               : "bg-vehicsim-danger-bg text-vehicsim-danger",
                           )}
                         >
-                          {diff > 0 ? `+${diff.toFixed(2)}` : diff.toFixed(2)} {displayUnit(def?.unit)}
+                          {cells.difference}
                         </span>
                       </td>
                       <td className="px-5 py-4 text-center">
@@ -216,12 +234,11 @@ export default function AebComparePage() {
                             !isDiff ? "text-vehicsim-faint" : diff > 0 ? "text-vehicsim-ok" : "text-vehicsim-danger",
                           )}
                         >
-                          {pct > 0 ? `+${pct.toFixed(1)}%` : `${pct.toFixed(1)}%`}
+                          {cells.percent}
                         </span>
                       </td>
                     </tr>
-                  );
-                })}
+                  ))}
               </tbody>
             </table>
           </div>

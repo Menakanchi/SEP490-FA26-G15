@@ -10,6 +10,7 @@ import type { OptimizationRun, OptimizationTrial } from "@/types/vehicsim";
 import { VehicSimSelect } from "@/components/VehicSimSelect";
 import { formatMetric, formatObjective } from "@/components/analysis/analysisMetricFormat";
 import { hasCompleteTrialEvidence, isFeasibleTrial } from "@/components/aeb/optimizationEvidence";
+import { matchesVersionFilter, VersionColumnFilter, type VersionFilter } from "@/components/aeb/VersionColumnFilter";
 
 export default function AebMoboTrialsPage() {
   const router = useRouter();
@@ -54,13 +55,26 @@ export default function AebMoboTrialsPage() {
   const activeRun = runs?.find((r) => r.id === selectedRunId) ?? null;
 
   const [page, setPage] = useState(1);
+  const [filters, setFilters] = useState<Record<string, VersionFilter>>({});
   const PAGE_SIZE = 12;
 
-  const filteredTrials = (trials ?? []).filter((t) => {
+  const trialsForMode = (trials ?? []).filter((t) => {
     if (filterMode === "PARETO") return t.is_pareto_optimal && isFeasibleTrial(t);
     if (filterMode === "FEASIBLE") return isFeasibleTrial(t);
     return true;
   });
+
+  const columns = ["Lượt thử", "Nguồn sinh mẫu", "Điểm tiềm năng (qEHVI)", "TTC (s)", "Trễ phanh (s)", "Giảm tốc (m/s²)", "Tăng lực phanh (m/s³)", "Độ giật RMS (m/s³)", "Va chạm (m/s)", "Quãng phanh (m)", "Ràng buộc", "Biên Pareto"];
+  const cells = (trial: OptimizationTrial) => [
+    `#${trial.trial_number}`,
+    ["INITIAL_DESIGN", "SOBOL_INIT"].includes(trial.sampling_source) ? "Khởi tạo ban đầu" : "Bayesian GP",
+    formatMetric(trial.acquisition_value, 5),
+    ...["TTC_THRESHOLD", "BRAKE_ACTIVATION_DELAY", "MAX_DECELERATION", "BRAKE_BUILDUP_RATE"].map(code => formatMetric(trial.parameters?.[code], 3)),
+    formatObjective(trial.rms_jerk_mps3), formatMetric(trial.impact_speed_mps, 3, true), formatObjective(trial.stopping_distance_m),
+    !hasCompleteTrialEvidence(trial) ? "Chưa đánh giá" : trial.constraint_violated ? "Vi phạm" : "Thỏa mãn",
+    trial.is_pareto_optimal && isFeasibleTrial(trial) ? "Pareto" : "—",
+  ];
+  const filteredTrials = trialsForMode.filter(trial => columns.every((label, index) => !filters[label] || matchesVersionFilter(cells(trial)[index], filters[label])));
 
   const totalPages = Math.max(1, Math.ceil(filteredTrials.length / PAGE_SIZE));
   const safePage = Math.min(page, totalPages);
@@ -172,7 +186,7 @@ export default function AebMoboTrialsPage() {
           </div>
         </div>
 
-        {runs?.length === 0 ? <div className="p-10"><EmptyState title="Chưa có đợt tối ưu">Tạo đợt tối ưu để xem các lượt thử.</EmptyState></div> : trials === null ? <p role="status" className="p-5 text-[13px] text-vehicsim-muted">{error ? "Chưa tải được lượt thử." : "Đang tải lượt thử…"}</p> : filteredTrials.length === 0 ? (
+        {runs?.length === 0 ? <div className="p-10"><EmptyState title="Chưa có đợt tối ưu">Tạo đợt tối ưu để xem các lượt thử.</EmptyState></div> : trials === null ? <p role="status" className="p-5 text-[13px] text-vehicsim-muted">{error ? "Chưa tải được lượt thử." : "Đang tải lượt thử…"}</p> : trialsForMode.length === 0 ? (
           <div className="p-10">
             <EmptyState title="Không có lượt thử nghiệm nào khớp bộ lọc">
               Hãy chọn bộ lọc khác hoặc kiểm tra lại tiến độ đợt chạy.
@@ -183,21 +197,14 @@ export default function AebMoboTrialsPage() {
             <table className="w-full min-w-[860px] text-left text-[13px]">
               <thead className="border-b border-solid border-slate-700 bg-slate-800 text-[12.5px] font-black uppercase tracking-wider text-white">
                 <tr className="h-12">
-                  <th className="pl-5 pr-3 py-3.5 whitespace-nowrap">Lượt thử</th>
-                  <th className="leading-tight px-3 py-3.5">Nguồn sinh mẫu</th>
-                  <th className="leading-tight px-3 py-3.5">Điểm tiềm năng (qEHVI)</th>
-                  <th className="px-3 py-3.5">TTC (s)</th>
-                  <th className="px-3 py-3.5">Trễ phanh (s)</th>
-                  <th className="px-3 py-3.5">Giảm tốc (m/s²)</th>
-                  <th className="px-3 py-3.5">Tăng lực phanh (m/s³)</th>
-                  <th className="leading-tight px-3 py-3.5 text-emerald-300">Độ giật RMS (m/s³)</th>
-                  <th className="leading-tight px-3 py-3.5 text-rose-300">Va chạm (m/s)</th>
-                  <th className="leading-tight px-3 py-3.5 text-slate-200">Quãng phanh (m)</th>
-                  <th className="leading-tight px-3 py-3.5">Ràng buộc</th>
-                  <th className="leading-tight px-3 py-3.5 text-right">Biên Pareto</th>
+                  {columns.map((label, index) => <th key={label} scope="col" className="leading-tight px-3 py-3.5"><span className="flex items-center gap-1.5">{label}<VersionColumnFilter
+                    label={label} choices={[...new Set(trialsForMode.map(trial => cells(trial)[index]))].sort((a, b) => a.localeCompare(b, "vi", { numeric: true }))} filter={filters[label]}
+                    onChange={filter => { setFilters(previous => { const next = { ...previous }; if (filter) next[label] = filter; else delete next[label]; return next; }); setPage(1); }}
+                  /></span></th>)}
                 </tr>
               </thead>
               <tbody className="divide-y divide-solid divide-vehicsim-line bg-vehicsim-surface">
+                {pagedTrials.length === 0 && <tr><td colSpan={columns.length} className="p-8 text-center text-vehicsim-muted">Không có lượt thử phù hợp với bộ lọc.</td></tr>}
                 {pagedTrials.map((t) => (
                   <tr key={t.id} className={cx("hover:bg-vehicsim-row transition-colors", t.is_pareto_optimal && "bg-vehicsim-ok-bg/25")}>
                     <td className="pl-5 pr-3 py-3.5 font-mono font-bold text-vehicsim-ink">#{t.trial_number}</td>
