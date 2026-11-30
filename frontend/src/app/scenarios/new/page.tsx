@@ -296,10 +296,9 @@ export default function DescribeScenarioPage() {
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <PillButton variant="dark" href={`/scenarios?family=${created.scenario_id}`}>
+            <PillButton variant="dark" href={`/scenarios/run?scenario_id=${created.scenario_id}`}>
               Tiếp tục: Chạy CARLA
             </PillButton>
-            <PillButton href={`/analysis/carla?family=${created.scenario_id}`}>Chạy trên CARLA</PillButton>
             <PillButton
               onClick={() => {
                 setCreated(null);
