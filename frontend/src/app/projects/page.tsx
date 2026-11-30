@@ -138,8 +138,8 @@ export default function ListProjectPage() {
         <>
           <div className="grid w-full grid-cols-1 gap-5 lg:grid-cols-2 2xl:grid-cols-3">
             {list.items.map((p) => engineer && p.workspace_id != null ? (
-              <div key={p.id} className="flex flex-col gap-3 rounded-xl border border-vehicsim-line bg-vehicsim-surface p-5">
-                <strong>{p.name}</strong>
+              <div key={p.id} className="flex min-w-0 flex-col gap-3 rounded-xl border border-vehicsim-line bg-vehicsim-surface p-5">
+                <strong className="[overflow-wrap:anywhere]" title={p.name}>{p.name}</strong>
                 <span className="flex flex-wrap items-center gap-2 text-sm text-vehicsim-muted">{p.vehicle_name ?? "Chưa chọn xe"}<Tag withIcon tone={p.status === "ACTIVE" ? "ok" : "neutral"}>{p.status === "ACTIVE" ? "Đang hoạt động" : "Lưu trữ"}</Tag></span>
                 <div className="flex flex-wrap gap-2"><PillButton onClick={() => go(p.id, "/")}>Mở project</PillButton></div>
               </div>

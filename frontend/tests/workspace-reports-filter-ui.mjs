@@ -32,6 +32,8 @@ try {
       if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers: { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization,content-type", "Access-Control-Allow-Methods": "GET,POST,OPTIONS" } });
       if (path === "/auth/me") return reply(actor);
       if (path === "/vehicsim/notifications") return reply({ items: [], unread_count: 0 });
+      if (path === "/vehicsim/my-workspaces") return reply([]);
+      if (path.startsWith("/avatars/")) return reply({ detail: "No avatar" }, 404);
       if (path === "/vehicsim/projects") return reply({ items: [], total: 0, page: 1, page_size: 20 });
       if (path === "/vehicsim/context") return reply({ project: null, workspace: null, vehicle: null, system: null, versions: [], families: [], parameters: [], reviewer_projects: [], reviewer_can_decide: false });
       if (path === "/vehicsim/workspaces/8") return reply({ workspace: { id: 8, name: "Workspace Fixture", status: "ACTIVE" }, projects: [project] });
