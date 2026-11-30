@@ -1,5 +1,7 @@
 # Phase 03 — Giao diện yêu cầu cấp tài khoản và kích hoạt
 
+> **Cập nhật 01/12/2026 (gộp vào main):** migration `033`/`034`/`035` của nhánh `fix/main-bussinessflowChuvv` đổi số thành `035_2026-12-01_account_requests.sql`, `036_2026-12-01_account_request_delivery.sql`, `037_2026-12-01_simulation_run_repetition_index.sql` vì main đã có 033 (ẩn model xe, ADR-080) và 034 (ứng viên tối ưu chưa chọn về DRAFT); ADR-080 của nhánh đổi thành [ADR-081](../../adr/ADR-081-cap-tai-khoan-hang-loat-kich-hoat.md). Số cũ trong phần thân là số trước khi gộp.
+
 Ngày 01/12/2026. Nền: `main` HEAD `06ee345f47bbcac5d89af54c849b2c1ea968bf08`, tiếp tục giữ thay đổi chưa commit của Phase 01/02. Đã đọc `AGENTS.md`, `frontend/AGENTS.md`, bảng quy định trong `CLAUDE.md`, ADR-080, báo cáo hai phase trước, API thực tế và code UI hiện có. Giữ ADR-078 và các luồng workspace hiện tại. Không sửa `.env`, không commit/push/deploy hay áp migration lên DB.
 
 ## Chức năng và contract

@@ -32,7 +32,7 @@ class AccountRequestMigrationMysqlTest {
 
         jdbc.execute("CREATE TABLE users (id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY, email VARCHAR(255) NOT NULL UNIQUE, password_hash VARCHAR(255) NOT NULL, last_name VARCHAR(80) NOT NULL, first_name VARCHAR(80) NOT NULL) ENGINE=InnoDB");
         jdbc.update("INSERT INTO users(email,password_hash,last_name,first_name) VALUES (?,?,?,?)", "old@example.test", "existing-hash", "Họ", "Tên");
-        new ResourceDatabasePopulator(new FileSystemResource("database/mysql/migrations/033_2026-12-01_account_requests.sql")).execute(ds);
+        new ResourceDatabasePopulator(new FileSystemResource("database/mysql/migrations/035_2026-12-01_account_requests.sql")).execute(ds);
         assertThat(jdbc.queryForMap("SELECT email,password_hash,personal_email,must_change_password FROM users WHERE id=1"))
                 .containsEntry("email", "old@example.test").containsEntry("password_hash", "existing-hash")
                 .containsEntry("personal_email", null).containsEntry("must_change_password", false);
@@ -44,8 +44,8 @@ class AccountRequestMigrationMysqlTest {
         assertThatThrownBy(() -> jdbc.update(insert, 2, 2, "Họ", "Tên", "candidate@example.test", "candidate@example.test", "REVIEWER"))
                 .isInstanceOf(DuplicateKeyException.class);
 
-        // Upgrade a populated 033 database: delivery metadata must preserve existing pending items.
-        new ResourceDatabasePopulator(new FileSystemResource("database/mysql/migrations/034_2026-12-01_account_request_delivery.sql")).execute(ds);
+        // Upgrade a populated 035 database: delivery metadata must preserve existing pending items.
+        new ResourceDatabasePopulator(new FileSystemResource("database/mysql/migrations/036_2026-12-01_account_request_delivery.sql")).execute(ds);
         var upgraded = jdbc.queryForMap("SELECT personal_email,pending_personal_email,email_status,email_lease_token,email_lease_until,email_attempts FROM account_request_items WHERE request_id=1");
         assertThat(upgraded).containsEntry("personal_email", "candidate@example.test")
                 .containsEntry("pending_personal_email", "candidate@example.test")

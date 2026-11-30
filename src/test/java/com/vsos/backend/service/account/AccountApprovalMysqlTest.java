@@ -44,7 +44,7 @@ class AccountApprovalMysqlTest {
         jdbc.update("INSERT INTO roles(code) VALUES ('EXPERIENCER'),('ADMIN'),('MANAGER'),('ENGINEER'),('REVIEWER')");
         jdbc.update("INSERT INTO users(email,password_hash,role_id,last_name,first_name) SELECT 'manager@example.test','hash',id,'M','M' FROM roles WHERE code='MANAGER'");
         jdbc.update("INSERT INTO users(email,password_hash,role_id,last_name,first_name) SELECT 'admin@example.test','hash',id,'A','A' FROM roles WHERE code='ADMIN'");
-        new ResourceDatabasePopulator(new FileSystemResource("database/mysql/migrations/033_2026-12-01_account_requests.sql")).execute(ds);
+        new ResourceDatabasePopulator(new FileSystemResource("database/mysql/migrations/035_2026-12-01_account_requests.sql")).execute(ds);
         jdbc.execute("CREATE TABLE workspace_members (id BIGINT UNSIGNED PRIMARY KEY AUTO_INCREMENT, user_id BIGINT UNSIGNED NOT NULL) ENGINE=InnoDB");
         jdbc.execute("CREATE TABLE project_members (id BIGINT UNSIGNED PRIMARY KEY AUTO_INCREMENT, user_id BIGINT UNSIGNED NOT NULL) ENGINE=InnoDB");
         var notifications = mock(NotificationService.class);

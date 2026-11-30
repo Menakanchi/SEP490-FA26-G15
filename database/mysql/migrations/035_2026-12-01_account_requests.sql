@@ -1,5 +1,5 @@
--- Migration 033: yêu cầu cấp tài khoản hệ thống (Phase 01).
--- Chỉ chạy một lần trên DB đã áp dụng migration 032; DB mới từ 01_schema.sql không chạy lại.
+-- Migration 035: yêu cầu cấp tài khoản hệ thống (Phase 01). Đổi số từ 033 khi gộp main 01/12/2026 (main đã có 033, 034).
+-- Chỉ chạy một lần trên DB đã áp dụng migration 034; DB mới từ 01_schema.sql không chạy lại.
 -- Các user cũ nhận personal_email=NULL và must_change_password=FALSE.
 ALTER TABLE users
   ADD COLUMN personal_email VARCHAR(255) NULL COMMENT 'Email cá nhân nhận thông tin tài khoản, nếu được cung cấp' AFTER email,

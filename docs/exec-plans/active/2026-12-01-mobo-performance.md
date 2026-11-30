@@ -1,5 +1,7 @@
 # Giảm chi phí xử lý MOBO
 
+> **Cập nhật 01/12/2026 (gộp vào main):** migration `033`/`034`/`035` của nhánh `fix/main-bussinessflowChuvv` đổi số thành `035_2026-12-01_account_requests.sql`, `036_2026-12-01_account_request_delivery.sql`, `037_2026-12-01_simulation_run_repetition_index.sql` vì main đã có 033 (ẩn model xe, ADR-080) và 034 (ứng viên tối ưu chưa chọn về DRAFT); ADR-080 của nhánh đổi thành [ADR-081](../../adr/ADR-081-cap-tai-khoan-hang-loat-kich-hoat.md). Số cũ trong phần thân là số trước khi gộp.
+
 Kiểm tra luồng chạy campaign, lưu kết quả FA và các yêu cầu giao diện; giữ nguyên thuật toán, objective và kiểm chứng handoff. Tách hàng đợi điều phối campaign khỏi hàng đợi run thông thường, giữ khóa CARLA; giảm đọc dữ liệu lặp, gom truy vấn danh sách và giảm polling thừa. Thêm chỉ mục cho truy vấn đếm repetition qua migration 035.
 
 Đã đọc AGENTS và frontend/AGENTS, CLAUDE, ADR-040/044/055 và kế hoạch 20/10. Kế hoạch mô tả mục tiêu lịch sử; kết quả hiện nay phải đối chiếu source và dữ liệu từng run.

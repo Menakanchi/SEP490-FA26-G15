@@ -1,5 +1,7 @@
 # Kiểm chứng runtime — cấp tài khoản hàng loạt
 
+> **Cập nhật 01/12/2026 (gộp vào main):** migration `033`/`034`/`035` của nhánh `fix/main-bussinessflowChuvv` đổi số thành `035_2026-12-01_account_requests.sql`, `036_2026-12-01_account_request_delivery.sql`, `037_2026-12-01_simulation_run_repetition_index.sql` vì main đã có 033 (ẩn model xe, ADR-080) và 034 (ứng viên tối ưu chưa chọn về DRAFT); ADR-080 của nhánh đổi thành [ADR-081](../../adr/ADR-081-cap-tai-khoan-hang-loat-kich-hoat.md). Số cũ trong phần thân là số trước khi gộp.
+
 Ngày 01/12/2026. Nền `06ee345f47bbcac5d89af54c849b2c1ea968bf08` cùng thay đổi Phase 01–03 chưa commit. Đã đọc AGENTS, frontend AGENTS, bảng CLAUDE, ADR-080, báo cáo các phase và code/script liên quan. Không sửa `.env`, không gửi email đến người thật, không commit/push/merge/deploy hoặc thay volume/DB sẵn có.
 
 ## Hạ tầng, SMTP và lỗi đã sửa

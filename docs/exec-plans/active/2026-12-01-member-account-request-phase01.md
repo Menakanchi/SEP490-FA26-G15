@@ -1,5 +1,7 @@
 # Phase 01 — Yêu cầu cấp tài khoản hệ thống
 
+> **Cập nhật 01/12/2026 (gộp vào main):** migration `033`/`034`/`035` của nhánh `fix/main-bussinessflowChuvv` đổi số thành `035_2026-12-01_account_requests.sql`, `036_2026-12-01_account_request_delivery.sql`, `037_2026-12-01_simulation_run_repetition_index.sql` vì main đã có 033 (ẩn model xe, ADR-080) và 034 (ứng viên tối ưu chưa chọn về DRAFT); ADR-080 của nhánh đổi thành [ADR-081](../../adr/ADR-081-cap-tai-khoan-hang-loat-kich-hoat.md). Số cũ trong phần thân là số trước khi gộp.
+
 Ngày 01/12/2026. Nền triển khai: `main` tại `06ee345f47bbcac5d89af54c849b2c1ea968bf08`; working tree sạch khi bắt đầu. Đã đọc AGENTS, bảng tài liệu CLAUDE, schema/migrations, ADR-078 và code auth, admin, quyền, notification, workspace. Đây là luồng cấp tài khoản mới, độc lập với luồng yêu cầu thay đổi vai trò và membership workspace của ADR-078.
 
 ## Phạm vi và contract

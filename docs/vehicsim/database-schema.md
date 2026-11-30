@@ -1,6 +1,6 @@
 # Từ điển dữ liệu VehicSim (MySQL, 44 bảng)
 
-`account_requests` và `account_request_items` (migration 033) lưu yêu cầu Manager đề nghị Admin cấp tài khoản hệ thống; không gắn workspace/project. File Excel gốc và các dòng được lưu cùng transaction. Migration 034 bổ sung lease để xử lý email sau khi cấp tài khoản commit. `pending_personal_email` là khóa giữ email của ticket đang chờ: khi từ chối hoặc duyệt phải xóa giá trị này trong cùng transaction chuyển trạng thái; unique giúp chặn gửi trùng đồng thời. Hai cột mới của `users` mặc định NULL/FALSE đối với dữ liệu cũ; không lưu mật khẩu rõ.
+`account_requests` và `account_request_items` (migration 035) lưu yêu cầu Manager đề nghị Admin cấp tài khoản hệ thống; không gắn workspace/project. File Excel gốc và các dòng được lưu cùng transaction. Migration 036 bổ sung lease để xử lý email sau khi cấp tài khoản commit. `pending_personal_email` là khóa giữ email của ticket đang chờ: khi từ chối hoặc duyệt phải xóa giá trị này trong cùng transaction chuyển trạng thái; unique giúp chặn gửi trùng đồng thời. Hai cột mới của `users` mặc định NULL/FALSE đối với dữ liệu cũ; không lưu mật khẩu rõ.
 
 #### `account_requests`
 
@@ -192,7 +192,7 @@ ghi lại nhưng không phanh — làm mốc tham chiếu cho baseline. Regressi
 
 `simulation_runs.repetition` và `simulation_runs.attempt` (migration 019, 24/11/2026, [ADR-065](../adr/ADR-065-khoi-dataset-trong-result-json.md)): lần lặp
 của cùng một cấu hình và số lần worker nhận run; ghi vào `dataset.identity` của `result.json`.
-Migration 035 thêm `idx_sr_repetition` cho sáu trường dùng để đếm lượt lặp. Chỉ mục không thay đổi quy tắc đánh số; cần áp dụng migration riêng cho DB đã tồn tại.
+Migration 037 thêm `idx_sr_repetition` cho sáu trường dùng để đếm lượt lặp. Chỉ mục không thay đổi quy tắc đánh số; cần áp dụng migration riêng cho DB đã tồn tại.
 
 ### 3.5 Khớp với CARLA 0.9.16
 
@@ -1207,6 +1207,9 @@ Cùng một PR (luật mềm ở `AGENTS.md`):
 | `032_2026-11-30_workspace_role_requests.sql` | Thêm bảng yêu cầu cấp vai trò; không sửa dữ liệu hiện có. |
 | `033_2026-12-01_an-model-xe-tach-khoi-ho-tro.sql` | Thêm cột `carla_vehicle_models.is_hidden` (ADR-080): tách ẩn model xe khỏi `is_supported`. |
 | `034_2026-12-01_ung-vien-toi-uu-chua-chon-ve-ban-thu.sql` | Chỉ sửa dữ liệu: phiên bản AEB từ trial tối ưu chưa từng được chọn (không có bài kiểm chứng) về `DRAFT`; chỉ bấm "Chọn làm ứng viên" mới thành `CANDIDATE`. |
+| `035_2026-12-01_account_requests.sql` | Thêm `users.personal_email`, `users.must_change_password`, bảng `account_requests` và `account_request_items` (ADR-081), 42 → 44 bảng. Số cũ 033 trên nhánh trước khi gộp main. |
+| `036_2026-12-01_account_request_delivery.sql` | Thêm lease / số lần thử gửi email cho `account_request_items`; chạy sau 035. Số cũ 034. |
+| `037_2026-12-01_simulation_run_repetition_index.sql` | Thêm chỉ mục `idx_sr_repetition` cho `simulation_runs`; không đổi dữ liệu. Số cũ 035. |
 
 Hai nhánh có migration trùng số **019 và 020**. Xác định bằng **tên file đầy đủ**, không bỏ một file vì số đã có. DB đang ở mốc 018 cần cả sáu file 019–022 ở trên và 023 trước verification từ dataset nhiều seed; DB mới từ schema hiện tại đã chứa chúng. Không tự chạy lại migration ALTER TABLE trên DB đã nâng. Migration 023 chỉ đổi thành phần của một UNIQUE, giữ 445 cột, 86 FK, 37 CHECK và 48 UNIQUE; chưa tự áp vào DB nhóm.
 

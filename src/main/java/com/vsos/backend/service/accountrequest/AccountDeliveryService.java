@@ -82,9 +82,9 @@ public class AccountDeliveryService {
             dispatch(null);
             if (databaseWarning.getAndSet(false)) log.info("Hàng đợi email cấp tài khoản đã hoạt động trở lại");
         } catch (DataAccessException e) {
-            // Installation without migration 034 or a temporary DB outage must not emit a stack trace every poll.
+            // Installation without migration 036 or a temporary DB outage must not emit a stack trace every poll.
             if (databaseWarning.compareAndSet(false, true))
-                log.warn("Chưa đọc được hàng đợi email cấp tài khoản; kiểm tra kết nối DB và migration 033/034");
+                log.warn("Chưa đọc được hàng đợi email cấp tài khoản; kiểm tra kết nối DB và migration 035/036");
         }
     }
 
