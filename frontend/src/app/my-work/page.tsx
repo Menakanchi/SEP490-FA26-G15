@@ -3,6 +3,7 @@
 import React, { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { VehicSimPage } from "@/components/VehicSimPage";
+import { Modal } from "@/components/project/ProjectUi";
 import { Card, CardTitle, EmptyState, ErrorNote, Pagination, PillButton, StatCard, Tag, compactActionClass, cx, fmt, TableScroll } from "@/components/VehicSimUi";
 import { MEMBER_ROLES } from "@/components/workspaceAccess";
 import { ReportFileDownload, ReportFileInput, REPORT_ATTACHMENT_MAX_BYTES } from "@/components/workspace/ReportAttachment";
@@ -81,6 +82,7 @@ function MyWorkContent() {
   const [notice, setNotice] = useState<string | null>(null);
   const [drafts, setDrafts] = useState<Record<number, { status: MemberTaskStatus; progress: number }>>({});
   const [savingTask, setSavingTask] = useState<number | null>(null);
+  const [viewTask, setViewTask] = useState<MyTask | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [draft, setDraft] = useState<ReportDraft>(EMPTY_DRAFT);
   const [reportFile, setReportFile] = useState<File | null>(null);
@@ -398,6 +400,9 @@ function MyWorkContent() {
                         <span className="text-[12px] text-vehicsim-faint">%</span>
                       </span>
                       <span className="flex w-[170px] shrink-0 justify-end gap-2 pr-2">
+                        <PillButton className="px-4 py-2 text-[12px]" aria-label={`Chi tiết task ${t.task.title}`} onClick={() => setViewTask(t)}>
+                          Chi tiết
+                        </PillButton>
                         {changed && (
                           <PillButton variant="dark" className="px-4 py-2 text-[12px]" disabled={savingTask !== null} onClick={() => saveTask(t)}>
                             {savingTask === t.task.id ? "Đang lưu…" : "Lưu"}
@@ -426,6 +431,36 @@ function MyWorkContent() {
               </div>
             )}
           </Card>
+
+          {viewTask && (
+            <Modal title={`Task #${viewTask.task.id}`} onClose={() => setViewTask(null)}>
+              <div className="flex flex-col gap-4">
+                <div>
+                  <strong className="text-[16px] text-vehicsim-ink">{viewTask.task.title}</strong>
+                  <p className="whitespace-pre-line text-[13px] leading-[1.6] text-vehicsim-muted">{viewTask.task.description || "Không có mô tả"}</p>
+                </div>
+                <dl className="grid grid-cols-2 gap-x-6 gap-y-3 rounded-xl border border-solid border-vehicsim-line bg-vehicsim-soft p-4 text-[13px]">
+                  {([
+                    ["Workspace", viewTask.workspace.name],
+                    ["Người nhận", viewTask.task.assignee?.full_name ?? "Chưa giao"],
+                    ["Project", viewTask.task.project?.name ?? "—"],
+                    ["Ưu tiên", PRIORITY[viewTask.task.priority].label],
+                    ["Trạng thái", STATUS[viewTask.task.status].label],
+                    ["Tiến độ", `${viewTask.task.progress_pct}%`],
+                    ["Hạn", `${dateLabel(viewTask.task.due_date)}${viewTask.task.overdue ? " (quá hạn)" : ""}`],
+                    ["Người giao", viewTask.task.created_by?.full_name ?? "—"],
+                    ["Báo cáo", String(viewTask.task.report_count)],
+                  ] as const).map(([label, value]) => (
+                    <div key={label} className="flex flex-col gap-[2px]">
+                      <dt className="text-[12px] text-vehicsim-muted">{label}</dt>
+                      <dd className="font-semibold text-vehicsim-ink">{value}</dd>
+                    </div>
+                  ))}
+                </dl>
+                <div className="flex justify-end"><PillButton type="button" onClick={() => setViewTask(null)}>Đóng</PillButton></div>
+              </div>
+            </Modal>
+          )}
 
           <Card className="overflow-hidden">
             <div className="px-5 pb-3 pt-5">

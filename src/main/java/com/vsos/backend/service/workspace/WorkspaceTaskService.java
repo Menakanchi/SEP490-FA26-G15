@@ -88,6 +88,9 @@ public class WorkspaceTaskService {
         if (current == null) {
             throw new NotFoundException("task");
         }
+        if ("DONE".equals(current.status())) {
+            throw new InvalidRequestException("Task đã hoàn thành, không thể chỉnh sửa");
+        }
         Long previousAssignee = current.assignee() == null ? null : current.assignee().id();
         if (!tasks.lockIfUnchanged(workspaceId, taskId, current.status(), previousAssignee)) {
             throw new InvalidRequestException("Task vừa thay đổi; tải lại trang trước khi sửa");

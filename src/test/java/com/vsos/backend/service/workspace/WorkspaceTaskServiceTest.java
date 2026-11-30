@@ -127,6 +127,20 @@ class WorkspaceTaskServiceTest {
     }
 
     @Test
+    void managerCannotChangeAnyFieldOrReopenACompletedTask() {
+        TaskItem done = new TaskItem(TASK, "Đã xong", "Mô tả", "HIGH", "DONE", 100,
+                new UserRef(ENGINEER, "Kỹ Sư", "e@example.com"), new ProjectRef(PROJECT, "VF9"),
+                new UserRef(MANAGER, "Quản Lý", "m@example.com"), null, false, 1, LocalDateTime.now(), LocalDateTime.now());
+        when(tasks.find(WS, TASK)).thenReturn(done);
+        for (String status : new String[]{"DONE", "TODO", "IN_PROGRESS", "REVIEW"}) {
+            assertThatThrownBy(() -> service.update(MANAGER, "MANAGER", WS, TASK, req(status, 20, ENGINEER, PROJECT, null)))
+                    .isInstanceOf(InvalidRequestException.class).hasMessageContaining("đã hoàn thành");
+        }
+        verify(tasks, never()).update(anyLong(), anyLong(), any(), anyString(), any(), anyString(), anyString(), anyInt(), any(), any());
+        verifyNoInteractions(notifications);
+    }
+
+    @Test
     void taskWithoutAssigneeProjectOrDueDateIsAllowed() {
         service.create(MANAGER, "MANAGER", WS, req(null, null, null, null, null));
         verify(tasks).insert(eq(WS), isNull(), anyString(), anyString(), eq("HIGH"), eq("TODO"), eq(0), isNull(), eq(MANAGER), isNull());

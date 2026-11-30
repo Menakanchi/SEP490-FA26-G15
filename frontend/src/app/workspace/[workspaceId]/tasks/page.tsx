@@ -95,7 +95,7 @@ export default function WorkspaceTasksPage() {
 
   const [onlyMine, setOnlyMine] = useState(false);
   const [statusModalTask, setStatusModalTask] = useState<WorkspaceTask | null>(null);
-  // Bấm một dòng mở chi tiết task; sửa / xoá / cập nhật tiến độ nằm trong hộp thoại chi tiết, không hiện ở dòng.
+  // Tiêu đề hoặc nút chi tiết mở thông tin task cho người có quyền xem.
   const [viewTask, setViewTask] = useState<WorkspaceTask | null>(null);
   const [modalStatus, setModalStatus] = useState<TaskStatus>("IN_PROGRESS");
   const [modalProgress, setModalProgress] = useState<number>(0);
@@ -164,6 +164,7 @@ export default function WorkspaceTasksPage() {
     setError(null);
   };
   const startEdit = (t: WorkspaceTask) => {
+    if (t.status === "DONE") return;
     setForm(toRequest(t));
     setEditing(t.id);
     setTab("manage");
@@ -196,7 +197,7 @@ export default function WorkspaceTasksPage() {
   };
 
   const quickStatus = async (t: WorkspaceTask, next: TaskStatus) => {
-    if (t.status === next) return;
+    if (t.status === "DONE" || t.status === next) return;
     setBusy(true);
     setError(null);
     setNotice(null);
@@ -218,6 +219,7 @@ export default function WorkspaceTasksPage() {
   };
 
   const handleOpenStatusModal = (t: WorkspaceTask) => {
+    if (t.status === "DONE") return;
     setStatusModalTask(t);
     setModalStatus(t.status);
     setModalProgress(t.progress_pct);
@@ -457,7 +459,7 @@ export default function WorkspaceTasksPage() {
               </EmptyState>
             )}
             {visible.length > 0 && (
-              <TableScroll label="Bảng nhiệm vụ" minWidth={1190}>
+              <TableScroll label="Bảng nhiệm vụ" minWidth={1260}>
                 <div className="flex h-11 items-center border-y border-solid border-slate-700 bg-slate-800 px-5 text-[12.5px] font-black uppercase tracking-wider text-white">
                   <span className="w-[45px] shrink-0 pr-2 text-center font-bold">STT</span>
                   <span className="w-[265px] shrink-0 pr-4">Task</span>
@@ -466,7 +468,7 @@ export default function WorkspaceTasksPage() {
                   <span className="w-[145px] shrink-0 pr-3">Trạng thái</span>
                   <span className="w-[125px] shrink-0 pr-3">Tiến độ</span>
                   <span className="w-[95px] shrink-0">Hạn</span>
-                  <span className="w-[110px] shrink-0 text-right">Thao tác</span>
+                  <span className="w-[180px] shrink-0 text-right">Thao tác</span>
                 </div>
                 {pagedTasks.map((t, idx) => (
                   <div
@@ -496,7 +498,7 @@ export default function WorkspaceTasksPage() {
                       <Tag tone={PRIORITY[t.priority].tone}>{PRIORITY[t.priority].label}</Tag>
                     </span>
                     <span className="w-[145px] shrink-0 pr-3">
-                      {active && (isManagerOrAdmin || t.status !== "DONE") ? (
+                      {active && t.status !== "DONE" ? (
                         <select
                           aria-label={`Trạng thái của ${t.title}`}
                           value={t.status}
@@ -529,13 +531,17 @@ export default function WorkspaceTasksPage() {
                       {dateLabel(t.due_date)}
                       {t.overdue && <span className="block text-[11px]">quá hạn</span>}
                     </span>
-                    <span className="flex w-[110px] shrink-0 justify-end gap-1">
+                    <span className="flex w-[180px] shrink-0 justify-end gap-1">
+                      <button type="button" onClick={() => setViewTask(t)} aria-label={`Chi tiết task ${t.title}`}
+                        className="rounded-full border border-vehicsim-line-strong bg-vehicsim-surface px-3 py-[6px] text-[12px] font-semibold text-vehicsim-ink hover:bg-vehicsim-soft">
+                        Chi tiết
+                      </button>
                       {active && (
                         isManagerOrAdmin ? (
                           <>
                             <button
                               type="button"
-                              disabled={busy}
+                              disabled={busy || t.status === "DONE"}
                               onClick={() => startEdit(t)}
                               className="rounded-full border border-vehicsim-line-strong bg-vehicsim-surface px-3 py-[6px] text-[12px] font-semibold text-vehicsim-ink hover:bg-vehicsim-soft disabled:opacity-40"
                             >
@@ -554,7 +560,7 @@ export default function WorkspaceTasksPage() {
                         ) : t.assignee != null && userId != null && String(t.assignee.id) === String(userId) ? (
                           <button
                             type="button"
-                            disabled={busy}
+                            disabled={busy || t.status === "DONE"}
                             onClick={() => handleOpenStatusModal(t)}
                             className="rounded-full border border-vehicsim-line-strong bg-vehicsim-surface px-3 py-[6px] text-[12px] font-semibold text-vehicsim-ink hover:bg-vehicsim-soft disabled:opacity-40"
                           >
@@ -618,12 +624,12 @@ export default function WorkspaceTasksPage() {
                       >
                         Xoá
                       </PillButton>
-                      <PillButton type="button" variant="dark" disabled={busy} onClick={() => { const t = viewTask; setViewTask(null); startEdit(t); }}>
+                      <PillButton type="button" variant="dark" disabled={busy || viewTask.status === "DONE"} onClick={() => { const t = viewTask; setViewTask(null); startEdit(t); }}>
                         Sửa
                       </PillButton>
                     </>
                   )}
-                  {active && !isManagerOrAdmin && viewTask.assignee != null && userId != null && String(viewTask.assignee.id) === String(userId) && (
+                  {active && viewTask.status !== "DONE" && !isManagerOrAdmin && viewTask.assignee != null && userId != null && String(viewTask.assignee.id) === String(userId) && (
                     <PillButton type="button" variant="dark" disabled={busy} onClick={() => { const t = viewTask; setViewTask(null); handleOpenStatusModal(t); }}>
                       Cập nhật tiến độ
                     </PillButton>
