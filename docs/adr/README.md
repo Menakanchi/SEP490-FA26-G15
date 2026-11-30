@@ -87,8 +87,10 @@ giữ lại). VehicSim: ADR-023 trở đi.
 | [ADR-067](ADR-067-api-failure-analysis-v3-va-4-bang-fa-json.md) | API Failure Analysis v3 (`/analysis/v3`: nạp JSON hoặc đọc run/file gộp trong DB, chạy phân tích, báo cáo và bàn giao MOBO `dispatch_allowed = false`) lưu nguyên byte trong 4 bảng `fa_json_*` chỉ thêm (migration 020, 34 bảng); lỗi chung qua `ApiExceptionHandler` | ✅ **Accepted 26/11** — người dùng duyệt gộp (PR #46); hạn mức collection DB được ADR-068 đề xuất thay thế một phần |
 | [ADR-065](ADR-065-khoi-dataset-trong-result-json.md) | `result.json` của run CARLA thêm khối `dataset` (định danh, cấu hình, objective canonical, hash từng file, frames/ground truth, collision evidence, `d_*` tham khảo, trạng thái từng mục) cho Failure Analysis; không đổi định danh run | ✅ **Accepted 24/11** — người dùng chốt; kiểm bằng test và run CARLA thật 2499 |
 | [ADR-066](ADR-066-xac-nhan-va-cham-nguoi-di-bo-carla.md) | `-xosc16` chờ cảm biến CARLA xác nhận va chạm người đi bộ và báo lỗi khi chỉ có chồng lấn chưa xác nhận; giữ bằng chứng `-xosc15` | 🕐 **Proposed 25/11** — đã kiểm CARLA thật |
-| [ADR-064](ADR-064-ky-su-tao-project-cua-workspace.md) | Kỹ sư tạo project của workspace mình là thành viên (`workspace_id`), chọn project theo workspace như Reviewer; ADMIN/MANAGER/REVIEWER không tạo project | ✅ **Accepted 24/11** — người dùng chốt; kiểm bằng test và chạy thật |
+| [ADR-064](ADR-064-ky-su-tao-project-cua-workspace.md) | Kỹ sư chọn project theo membership workspace | ✅ **Accepted 24/11** — phần Kỹ sư tạo project được thay bởi ADR-079 |
+| [ADR-079](ADR-079-manager-quan-ly-project-workspace.md) | Manager được giao quản lý project workspace; Kỹ sư không tạo hoặc sửa project workspace | ✅ **Accepted 30/11** theo yêu cầu người dùng |
 | [ADR-063](ADR-063-bu-pha-tang-luc-rieng-theo-xe.md) | `.xosc` v15: bù pha tăng lực riêng Patrol 0,11 s / Sprinter 0,17 s (kiểm `-xosc14`: còn dài hơn 0,23–0,69 m) | ✅ **Accepted 23/11** — chủ dự án chốt; kiểm `-xosc15` đạt (≤ 0,27 m) |
+| [ADR-078](ADR-078-admin-duyet-vai-tro-thanh-vien.md) | Manager đề nghị cấp role; Admin duyệt trước khi cấp role và thêm thành viên | ✅ **Accepted 30/11** — thay phần Manager tự cấp role của ADR-045 |
 
 ## Luật
 

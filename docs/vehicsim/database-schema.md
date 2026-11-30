@@ -1,4 +1,22 @@
-# Từ điển dữ liệu VehicSim (MySQL, 41 bảng)
+# Từ điển dữ liệu VehicSim (MySQL, 42 bảng)
+
+`workspace_role_requests` (migration 032) lưu đề nghị cấp role của Manager và quyết định của Admin. Việc cấp role
+và thêm thành viên diễn ra cùng transaction khi Admin duyệt; role do Admin cấp được giữ khi rời workspace.
+
+#### `workspace_role_requests`
+
+| Cột | Kiểu | Ý nghĩa |
+|---|---|---|
+| `id` | BIGINT UNSIGNED | Khóa chính. |
+| `workspace_id` | BIGINT UNSIGNED | Workspace đề nghị. |
+| `user_id` | BIGINT UNSIGNED | Tài khoản được đề nghị. |
+| `requested_by_user_id` | BIGINT UNSIGNED | Manager gửi yêu cầu. |
+| `requested_role` | ENUM | ENGINEER hoặc REVIEWER. |
+| `status` | ENUM | PENDING, APPROVED hoặc REJECTED. |
+| `decided_by_user_id` | BIGINT UNSIGNED | Admin quyết định, null khi chờ. |
+| `created_date` | DATETIME | Thời gian gửi. |
+| `decided_at` | DATETIME | Thời gian quyết định. |
+| `pending_user_id` | BIGINT UNSIGNED | Cột sinh để giới hạn một yêu cầu đang chờ cho mỗi người và workspace. |
 
 `user_avatars` (migration 031) lưu ảnh mới cùng transaction với `users.avatar_url`; ảnh cũ trên đĩa vẫn được đọc nếu chưa có bản trong bảng.
 `user_id` BIGINT UNSIGNED là khóa chính và FK đến `users.id` (ON DELETE CASCADE); `image_bytes` MEDIUMBLOB NOT NULL giữ nội dung ảnh.
@@ -33,7 +51,7 @@ ghi/đọc, và bảng nào phục vụ chức năng nào (13 FE theo tài liệ
 
 | | Số lượng |
 |---|---|
-| Bảng | 36 (schema source; DB đang dùng cần kiểm migration riêng) |
+| Bảng | 42 (schema source; DB đang dùng cần kiểm migration riêng) |
 | Cột | 450 |
 | Khoá ngoại | 86 (nhiều khoá ghép) |
 | CHECK | 37 |
@@ -42,7 +60,7 @@ ghi/đọc, và bảng nào phục vụ chức năng nào (13 FE theo tài liệ
 | # | Nhóm | Bảng | Code đang dùng |
 |---|---|---|---|
 | 1 | Tài khoản | `roles`, `users` | Có |
-| 2 | Workspace, cộng tác, task | `workspaces`, `workspace_members`, `workspace_messages`, `workspace_message_attachments`, `notifications`, `workspace_tasks`, `task_reports` | Có: Admin workspace, Manager membership/task/report, chat và notifications |
+| 2 | Workspace, cộng tác, task | `workspaces`, `workspace_members`, `workspace_role_requests`, `workspace_messages`, `workspace_message_attachments`, `notifications`, `workspace_tasks`, `task_reports` | Có: Admin workspace, Manager membership/task/report, chat và notifications |
 | 3 | Project & xe | `projects`, `project_members`, `carla_vehicle_models`, `sensors` | Có, trừ `project_members`, `sensors` |
 | 4 | AEB | `aeb_parameters`, `aeb_versions`, `aeb_parameter_values` | Có |
 | 5 | Kịch bản | `scenarios`, `scenario_versions` | Có |
@@ -59,10 +77,10 @@ Bảng chưa có code là thiết kế trước theo FE (0 dòng); màn hình / 
 | Role | Được làm |
 |---|---|
 | ADMIN | Quản trị user / role, tạo workspace và gán Manager (ADR-038), quản lý `tech_references` |
-| MANAGER | Quản lý workspace được Admin gán: xem mọi thành viên, thêm tài khoản Experiencer và cấp role Engineer / Reviewer cho người đó (ADR-045), giao task, duyệt báo cáo của các project. Không làm kỹ thuật, không tạo project, không duyệt khuyến nghị |
+| MANAGER | Quản lý workspace được Admin gán, thêm Engineer / Reviewer đã có sẵn; đề nghị Admin cấp role cho Experiencer, giao task và duyệt báo cáo. |
 | ENGINEER | Toàn bộ quy trình kỹ thuật trong project của workspace (xe, kịch bản, mô phỏng, tối ưu, regression) |
 | REVIEWER | Xem kết quả, chạy regression trong workspace mình và Accept / Reject khuyến nghị (ADR-049); không chạy baseline kỹ thuật |
-| EXPERIENCER | Người tự đăng ký: project cá nhân, chạy tới tối ưu + regression; **không có** khuyến nghị / duyệt. Được thêm vào workspace thì thành Engineer / Reviewer, rời workspace cuối cùng thì trở lại Experiencer (ADR-045) |
+| EXPERIENCER | Người tự đăng ký: project cá nhân, chạy tới tối ưu + regression; **không có** khuyến nghị / duyệt. Admin có thể duyệt yêu cầu cấp role và thêm vào workspace. |
 
 Quyền xem thành viên (kiểm ở API, ADR-038): Manager xem mọi thành viên workspace mình quản lý; trong project chỉ
 owner và thành viên của chính project đó xem được danh sách thành viên — không xem được thành viên project khác.
@@ -732,7 +750,7 @@ Mỗi trial = một candidate AEB version + điểm số ba mục tiêu (trục 
 | `project_id` | BIGINT UNSIGNED | ✓ |  | FK → `aeb_versions(project_id,id)`; FK → `optimization_runs(project_id,id)` | Project (lặp lại có chủ đích cho FK ghép). |
 | `optimization_run_id` | BIGINT UNSIGNED | ✓ |  | UQ `uq_ot_run_trial`; FK → `optimization_runs(project_id,id)` | Lần tối ưu. |
 | `trial_number` | INT UNSIGNED | ✓ |  | UQ `uq_ot_run_trial` | Thứ tự trial. |
-| `candidate_aeb_version_id` | BIGINT UNSIGNED | ✓ |  | UQ; UQ `uq_ot_id_candidate`; FK → `aeb_versions(project_id,id)` | Bộ tham số thử = một AEB version (`source = OPTIMIZATION`), đem đi regression được. |
+| `candidate_aeb_version_id` | BIGINT UNSIGNED | ✓ |  | UQ; UQ `uq_ot_id_candidate`; FK → `aeb_versions(project_id,id)` | Bộ tham số thử là AEB version DRAFT; chỉ thành CANDIDATE khi được chọn để regression. Bản cũ giữ trạng thái lịch sử. |
 | `sampling_source` | ENUM | ✓ | `'INITIAL_DESIGN'` |  | Điểm này từ đâu: thiết kế ban đầu, hàm thu nhận, active learning, nhập tay — màn Active learning tracker. Giá trị: 'INITIAL_DESIGN', 'ACQUISITION', 'ACTIVE_LEARNING', 'MANUAL'. |
 | `acquisition_value` | DECIMAL(14,6) |  |  |  | Giá trị hàm thu nhận EHVI / ParEGO lúc thuật toán chọn điểm |
 | `rms_jerk_mps3` | DECIMAL(8,3) |  |  |  | Mục tiêu 1: Braking Comfort — RMS jerk (m/s³), cực tiểu; trung bình các run có phanh của họ. |
@@ -1093,9 +1111,9 @@ Từ 21/10/2026 `pass_criteria_json.scenario_set` có thêm `mode` (`old_critica
 
 ## 9. Lệch và khoảng trống đã biết
 
-- **Project scope:** ADMIN/ENGINEER/MANAGER vẫn dùng project nhóm ACTIVE đầu tiên (TD-30);
-  EXPERIENCER theo project cá nhân/owner, REVIEWER theo membership workspace và header project (ADR-048/049).
-  Chưa có API quản trị `project_members`; không tuyên bố cách ly mọi workspace cho Engineer.
+- **Project scope:** EXPERIENCER theo project cá nhân/owner, ENGINEER và REVIEWER theo membership workspace và header project.
+  MANAGER quản lý project của workspace được giao qua API workspace (ADR-079); ADMIN dùng project nhóm mặc định.
+  Chưa có API quản trị `project_members`; thành viên workspace được truy cập các project của workspace theo quyền vai trò.
 - **Trạng thái code cần đối chiếu theo module:** `tech_references` đã có API/màn Admin như §6.9;
   cộng tác có `WorkspaceController`, notifications và chat (không còn chỉ là schema).
   `sensors` chưa có luồng quản trị riêng; không suy ra triển khai thuật toán từ bảng tối ưu hoặc `analysis_results`.
@@ -1144,6 +1162,7 @@ Cùng một PR (luật mềm ở `AGENTS.md`):
 | `024_2026-11-26_fa-db-collection-2mib.sql` | Tăng CHECK lưu nguồn FA lên 2 MiB cho collection DB; hạn mức upload/từng run giữ 1 MiB |
 | `027_2026-11-28_auth_revoked_tokens.sql` | Thêm bảng hash JWT đã thu hồi; không lưu token gốc |
 | `028_2026-11-29_optional_totp.sql` | Thêm cấu hình TOTP tự nguyện và hash mã khôi phục |
+| `032_2026-11-30_workspace_role_requests.sql` | Thêm bảng yêu cầu cấp vai trò; không sửa dữ liệu hiện có. |
 
 Hai nhánh có migration trùng số **019 và 020**. Xác định bằng **tên file đầy đủ**, không bỏ một file vì số đã có. DB đang ở mốc 018 cần cả sáu file 019–022 ở trên và 023 trước verification từ dataset nhiều seed; DB mới từ schema hiện tại đã chứa chúng. Không tự chạy lại migration ALTER TABLE trên DB đã nâng. Migration 023 chỉ đổi thành phần của một UNIQUE, giữ 445 cột, 86 FK, 37 CHECK và 48 UNIQUE; chưa tự áp vào DB nhóm.
 

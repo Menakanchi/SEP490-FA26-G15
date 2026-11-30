@@ -17,7 +17,7 @@ chỉ từ tên màn hình, bảng DB hoặc tài liệu kế hoạch.
 
 VehicSim / VSOS (SEP490-FA26-G15) hỗ trợ kỹ sư kiểm thử, hiệu chỉnh AEB/FCW:
 tạo tình huống giả lập phanh, phân tích lỗi, tạo candidate và kiểm chứng bằng regression.
-Stack hiện tại: **Spring Boot Java 21 + Next.js 16 + MySQL (41 bảng: gồm `fa_json_*`, dọn file local, xác thực, ảnh đại diện và đính kèm chat) + Redis + adapter CARLA Python**.
+Stack hiện tại: **Spring Boot Java 21 + Next.js 16 + MySQL (42 bảng: gồm `fa_json_*`, dọn file local, xác thực, ảnh đại diện, yêu cầu role và đính kèm chat) + Redis + adapter CARLA Python**.
 Java xử lý REST/nghiệp vụ/DB và lõi AEB, mô phỏng, chấm điểm (`com.vsos.core`, ADR-042);
 Python `worker/` chỉ gọi API CARLA và nói chuyện với lõi Java qua cầu nối stdio `vsos-bridge/1`.
 Backend FastAPI và Scenario Forge đã gỡ; không khôi phục kiến trúc cũ khi làm tính năng mới.
@@ -101,7 +101,7 @@ chạy `.\mvnw.cmd clean` rồi build lại. Mô phỏng mặc định qua threa
 1. Mọi lời gọi LLM qua `LlmService`; bộ sinh `.xosc` offline, không dùng LLM.
 2. Java, kể cả lõi `com.vsos.core`, không import `carla`; lời gọi API CARLA chỉ ở adapter trong `worker/`.
 3. Mọi route `/api/v1/vehicsim/*` cần đăng nhập. Mỗi tài khoản một role:
-   ADMIN/ENGINEER/EXPERIENCER được ghi; MANAGER quản lý workspace và chỉ xem danh mục phương tiện chung theo [ADR-072](docs/adr/ADR-072-manager-xem-danh-muc-phuong-tien.md), không truy cập kỹ thuật khác; REVIEWER được chạy regression và Accept/Reject theo [ADR-049](docs/adr/ADR-049-reviewer-chay-regression-de-kiem-tra.md).
+   ADMIN/ENGINEER/EXPERIENCER được ghi kỹ thuật; MANAGER quản lý workspace và project của workspace được giao theo [ADR-079](docs/adr/ADR-079-manager-quan-ly-project-workspace.md), xem danh mục phương tiện chung theo [ADR-072](docs/adr/ADR-072-manager-xem-danh-muc-phuong-tien.md), không truy cập kỹ thuật khác; REVIEWER được chạy regression và Accept/Reject theo [ADR-049](docs/adr/ADR-049-reviewer-chay-regression-de-kiem-tra.md).
    Header `X-VehicSim-Project` chọn project (`ProjectAccess`): EXPERIENCER trong project cá nhân (`ProjectScope`), Reviewer và Kỹ sư trong project
    của workspace mình thuộc về (`ReviewerScope`, [ADR-064](docs/adr/ADR-064-ky-su-tao-project-cua-workspace.md)); ADMIN dùng project nhóm (TD-30).
 4. Cùng biến thể + seed phải tái lập được; candidate chạy đúng seed baseline.
