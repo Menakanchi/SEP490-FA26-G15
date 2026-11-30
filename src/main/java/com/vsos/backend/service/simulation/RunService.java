@@ -1783,9 +1783,14 @@ public class RunService {
     // ------------------------------------------------------------------ chạy cả họ
 
     public List<Long> runFamilyFromUi(long projectId, long scenarioId, long userId, Long aebVersionId, boolean withAebOff) {
+        return runFamilyFromUi(projectId, scenarioId, userId, aebVersionId, withAebOff, null);
+    }
+
+    /** {@code variantIds}: chỉ chạy các biến thể này (thuộc bộ biến thể hiện hành); null = cả họ, rỗng hoặc id lạ = 400. */
+    public List<Long> runFamilyFromUi(long projectId, long scenarioId, long userId, Long aebVersionId, boolean withAebOff, List<Long> variantIds) {
         return tx.execute(s -> {
             lockWritableProject(projectId, userId);
-            return runFamily(projectId, scenarioId, userId, aebVersionId, withAebOff);
+            return runFamily(projectId, scenarioId, userId, aebVersionId, withAebOff, variantIds);
         });
     }
 
@@ -1801,6 +1806,12 @@ public class RunService {
      */
     @Transactional
     public List<Long> runFamily(long projectId, long scenarioId, long userId, Long aebVersionId, boolean withAebOff) {
+        return runFamily(projectId, scenarioId, userId, aebVersionId, withAebOff, null);
+    }
+
+    /** Như trên, nhưng chỉ chạy {@code variantIds} khi khác null (thử vài ca thay vì cả họ). */
+    @Transactional
+    public List<Long> runFamily(long projectId, long scenarioId, long userId, Long aebVersionId, boolean withAebOff, List<Long> variantIds) {
         Row scenario = db.first("SELECT * FROM scenarios WHERE id = ? AND project_id = ?", scenarioId, projectId);
         if (scenario == null) {
             throw new NotFoundException("scenario family");
@@ -1812,6 +1823,17 @@ public class RunService {
             throw new NotFoundException("AEB version");
         }
         List<Row> variants = families.variantsOf(families.latestBaseVersionId(scenarioId));
+        if (variantIds != null) {
+            java.util.Set<Long> wanted = new java.util.LinkedHashSet<>(variantIds);
+            if (wanted.isEmpty()) {
+                throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST, "Chọn ít nhất một biến thể để chạy");
+            }
+            List<Row> picked = variants.stream().filter(v -> wanted.contains(v.lng("id"))).toList();
+            if (picked.size() != wanted.size()) {
+                throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST, "Có biến thể không thuộc họ kịch bản này");
+            }
+            variants = picked;
+        }
         long vehicleId = queries.activeVehicle(projectId).lng("id");
         String purpose = "BASELINE".equals(version.str("status")) ? "BASELINE" : "EVALUATION";
         List<Long> ids = new ArrayList<>(createRuns(projectId, scenarioId, variants, vehicleId, version.lng("id"), userId, purpose, null, null));

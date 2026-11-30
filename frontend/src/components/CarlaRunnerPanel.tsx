@@ -1,5 +1,6 @@
 "use client";
 
+import { VariantPicker } from "@/components/VariantPicker";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
@@ -35,6 +36,8 @@ export function CarlaRunnerPanel({ tab, onViewRuns }: { tab: "run" | "history" |
   const [frame, setFrame] = useState(0);
   const [image, setImage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // null = chạy cả họ; mảng = chỉ các biến thể đã chọn.
+  const [variantIds, setVariantIds] = useState<number[] | null>(null);
   const [cancelling, setCancelling] = useState<Set<number>>(new Set());
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -93,7 +96,7 @@ export function CarlaRunnerPanel({ tab, onViewRuns }: { tab: "run" | "history" |
     if (!familyId) return;
     setBusy(true); setError(null);
     try {
-      await vehicsimApi.runFamily(Number(familyId));
+      await vehicsimApi.runFamily(Number(familyId), undefined, false, variantIds);
       const latest = await loadRuns();
       const queued = latest.find(run => run.scenario_id === Number(familyId));
       if (queued) { setSelected(queued.id); setData(null); setImage(null); }
@@ -189,10 +192,11 @@ export function CarlaRunnerPanel({ tab, onViewRuns }: { tab: "run" | "history" |
             {ctx?.families.map(f => <option key={f.id} value={f.id}>{f.code} · {f.name}</option>)}
           </select>
         </label>
-        <PillButton variant="dark" disabled={!canEditRuns || !ready || !xoscProfile || !familyId || busy} onClick={() => void start()}>
-          {busy ? "Đang xử lý…" : "Chạy trên CARLA"}
+        <PillButton variant="dark" disabled={!canEditRuns || !ready || !xoscProfile || !familyId || busy || variantIds?.length === 0} onClick={() => void start()}>
+          {busy ? "Đang xử lý…" : variantIds ? `Chạy ${variantIds.length} biến thể trên CARLA` : "Chạy trên CARLA"}
         </PillButton>
       </div>
+      {familyId && <VariantPicker scenarioId={Number(familyId)} onChange={setVariantIds} disabled={!canEditRuns || busy} />}
       {connection?.simulator && (
         <p className="text-[12px] text-vehicsim-muted">
           Lượt mới chạy bằng <b className="text-vehicsim-ink">{simulatorLabel(connection.simulator)}</b>

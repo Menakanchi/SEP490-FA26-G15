@@ -61,17 +61,18 @@ public class SimulationController {
     private final RunCollectionService collections;
 
     /** {@code with_aeb_off}: thêm một lượt AEB tắt cho mỗi biến thể (mốc tham chiếu của baseline, chốt 13/11/2026); mặc định không. */
-    public record RunFamilyRequest(@JsonProperty("aeb_version_id") Long aebVersionId, @JsonProperty("with_aeb_off") Boolean withAebOff) {
+    public record RunFamilyRequest(@JsonProperty("aeb_version_id") Long aebVersionId, @JsonProperty("with_aeb_off") Boolean withAebOff,
+                                   @JsonProperty("variant_ids") List<Long> variantIds) {
     }
 
-    @Operation(summary = "Chạy mọi biến thể của họ bằng một AEB version (mặc định: baseline)")
+    @Operation(summary = "Chạy mọi biến thể của họ (hoặc chỉ `variant_ids`) bằng một AEB version (mặc định: baseline)")
     @PostMapping("/families/{scenarioId}/run")
     public ResponseEntity<Map<String, Object>> runFamily(@PathVariable long scenarioId, @RequestBody(required = false) RunFamilyRequest body,
                                                          @AuthenticationPrincipal UserDetails user) {
         long uid = VehicSimAccess.requireEngineer(user);
         access.limitWrites(uid, "run");
         List<Long> ids = runs.runFamilyFromUi(access.projectId(), scenarioId, uid, body == null ? null : body.aebVersionId(),
-                body != null && Boolean.TRUE.equals(body.withAebOff()));
+                body != null && Boolean.TRUE.equals(body.withAebOff()), body == null ? null : body.variantIds());
         return ResponseEntity.status(HttpStatus.ACCEPTED).body(Json.obj("queued_runs", ids.size()));
     }
 

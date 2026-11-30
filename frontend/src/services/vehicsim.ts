@@ -143,10 +143,10 @@ export const vehicsimApi = {
   cancelFamily: (scenarioId: number, simulatorType?: "CARLA" | "KINEMATIC") =>
     apiRequest<{ scenario_id: number; stopped: number; stopping: number }>(`/vehicsim/families/${scenarioId}/cancel${simulatorType ? `?simulator_type=${simulatorType}` : ""}`, { method: "POST" }),
   /** ``withAebOff``: thêm một lượt AEB tắt cho mỗi biến thể — mốc tham chiếu "không có AEB" của baseline, không bao giờ làm baseline regression/tối ưu. */
-  runFamily: (scenarioId: number, aebVersionId?: number, withAebOff = false) =>
+  runFamily: (scenarioId: number, aebVersionId?: number, withAebOff = false, variantIds?: number[] | null) =>
     apiRequest<{ queued_runs: number }>(`/vehicsim/families/${scenarioId}/run`, {
       method: "POST",
-      body: JSON.stringify({ aeb_version_id: aebVersionId ?? null, with_aeb_off: withAebOff }),
+      body: JSON.stringify({ aeb_version_id: aebVersionId ?? null, with_aeb_off: withAebOff, variant_ids: variantIds ?? null }),
     }),
 
   aebVersions: () => apiRequest<AebVersion[]>("/vehicsim/aeb/versions"),
