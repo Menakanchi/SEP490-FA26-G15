@@ -90,6 +90,38 @@ class EngineerProjectPermissionsMysqlTest {
 
     @Test
     @EnabledIfEnvironmentVariable(named="VSOS_ENGINEER_UI_URL", matches="http://localhost:3000")
+    void managerAddsExistingRolesThroughRealBrowser() throws Exception {
+        long admin=user("member-admin@example.invalid","ADMIN"), manager=user("member-manager@example.invalid","MANAGER"),
+                other=user("member-other@example.invalid","ENGINEER");
+        jdbc.update("INSERT INTO workspaces(name,manager_id,created_by_user_id) VALUES ('Untouched demo workspace',?,?)",manager,admin);
+        long untouched=jdbc.queryForObject("SELECT id FROM workspaces WHERE name='Untouched demo workspace'",Long.class);
+        jdbc.update("INSERT INTO workspace_members(workspace_id,user_id) VALUES (?,?)",untouched,other);
+        for (int i=0;i<2;i++) {
+            long engineer=user("member-engineer-"+i+"@example.invalid","ENGINEER"),
+                    reviewer=user("member-reviewer-"+i+"@example.invalid","REVIEWER");
+            jdbc.update("INSERT INTO workspaces(name,manager_id,created_by_user_id) VALUES (?, ?, ?)","Member demo "+i,manager,admin);
+            long workspace=jdbc.queryForObject("SELECT id FROM workspaces WHERE name=?",Long.class,"Member demo "+i);
+            Path log=ROOT.resolve("member-browser-"+i+".log");
+            var process=new ProcessBuilder("node","tests/workspace-member-live-ui.mjs").directory(Path.of("frontend").toFile())
+                    .redirectErrorStream(true).redirectOutput(log.toFile());
+            process.environment().put("VSOS_MEMBER_UI_BACKEND","http://127.0.0.1:"+port);
+            process.environment().put("VSOS_MEMBER_UI_WORKSPACE",Long.toString(workspace));
+            process.environment().put("VSOS_MEMBER_UI_INDEX",Integer.toString(i));
+            process.environment().put("VSOS_MEMBER_UI_WIDTH",i==0?"1440":"320");
+            Process browser=process.start();
+            if(!browser.waitFor(180,TimeUnit.SECONDS)) { browser.destroyForcibly(); throw new AssertionError("Browser demo timed out"); }
+            assertThat(browser.exitValue()).as("member browser %s: %s",i,Files.readString(log)).isZero();
+            for(long member:List.of(engineer,reviewer)) {
+                assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM workspace_members WHERE workspace_id=? AND user_id=?",Integer.class,workspace,member)).isZero();
+                assertThat(jdbc.queryForObject("SELECT r.code FROM users u JOIN roles r ON r.id=u.role_id WHERE u.id=?",String.class,member))
+                        .isEqualTo(member==engineer?"ENGINEER":"REVIEWER");
+            }
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM workspace_members WHERE workspace_id=? AND user_id=?",Integer.class,untouched,other)).isEqualTo(1);
+        }
+    }
+
+    @Test
+    @EnabledIfEnvironmentVariable(named="VSOS_ENGINEER_UI_URL", matches="http://localhost:3000")
     void browserDeletesCarlaBaselinesAgainstRealDemoBackend() throws Exception {
         long admin=user("ui-run-admin@example.invalid","ADMIN"), engineer=user("ui-run-engineer@example.invalid","ENGINEER"),
                 colleague=user("ui-run-colleague@example.invalid","ENGINEER");
