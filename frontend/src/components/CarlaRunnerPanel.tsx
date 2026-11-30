@@ -24,6 +24,7 @@ export function CarlaRunnerPanel({ tab, onViewRuns }: { tab: "run" | "history" |
   const [connection, setConnection] = useState<CarlaStatus | null>(null);
   const [runs, setRuns] = useState<CarlaRun[] | null>(null);
   const [family, setFamily] = useState("");
+  const [showAllFamilies, setShowAllFamilies] = useState(false);
   // Được bàn giao từ màn thiết kế (/analysis/carla?family=<id>): chọn sẵn đúng họ.
   useEffect(() => {
     const id = new URLSearchParams(window.location.search).get("family");
@@ -126,6 +127,7 @@ export function CarlaRunnerPanel({ tab, onViewRuns }: { tab: "run" | "history" |
   };
 
   const familyRuns = runs?.filter(run => run.scenario_id === Number(familyId)) ?? [];
+  const visibleRuns = showAllFamilies ? runs : familyRuns;
   const familyDone = familyRuns.some(run => run.status === "COMPLETED");
 
   const cancelFamily = async () => {
@@ -207,7 +209,7 @@ export function CarlaRunnerPanel({ tab, onViewRuns }: { tab: "run" | "history" |
       <div className="flex flex-wrap items-end gap-3">
         <label className="flex min-w-0 flex-1 basis-[260px] flex-col gap-1.5 text-[13px] font-semibold text-vehicsim-ink">
           Họ kịch bản
-          <select aria-label="Họ kịch bản chạy CARLA" value={familyId} onChange={e => setFamily(e.target.value)}
+          <select aria-label="Họ kịch bản chạy CARLA" value={familyId} onChange={e => { setFamily(e.target.value); setShowAllFamilies(false); setNotice(null); }}
             className="min-h-11 w-full min-w-0 rounded-lg border border-vehicsim-line bg-vehicsim-surface px-3 text-[13px] font-normal focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vehicsim-primary">
             {!ctx?.families.length && <option value="">{ctx === null ? "Đang tải họ kịch bản…" : "Chưa có họ kịch bản"}</option>}
             {ctx?.families.map(f => <option key={f.id} value={f.id}>{f.code} · {f.name}</option>)}
@@ -262,7 +264,7 @@ export function CarlaRunnerPanel({ tab, onViewRuns }: { tab: "run" | "history" |
         )}
         <label className="mt-4 flex max-w-lg flex-col gap-1.5 text-[13px] font-semibold text-vehicsim-ink">
           Họ kịch bản để quản lý
-          <select aria-label="Họ kịch bản để quản lý" value={familyId} onChange={e => setFamily(e.target.value)}
+            <select aria-label="Họ kịch bản để quản lý" value={familyId} onChange={e => { setFamily(e.target.value); setShowAllFamilies(false); setNotice(null); }}
             className="min-h-11 w-full min-w-0 rounded-lg border border-vehicsim-line bg-vehicsim-surface px-3 text-[13px] font-normal focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vehicsim-primary">
             {!ctx?.families.length && <option value="">{ctx === null ? "Đang tải họ kịch bản…" : "Chưa có họ kịch bản"}</option>}
             {ctx?.families.map(f => <option key={f.id} value={f.id}>{f.code} · {f.name}</option>)}
@@ -271,7 +273,7 @@ export function CarlaRunnerPanel({ tab, onViewRuns }: { tab: "run" | "history" |
         {(familyId && canEditRuns || familyRuns.length > 0) && (
           <details className="mt-4 rounded-lg bg-vehicsim-soft px-4 py-3 text-[13px]">
             <summary className="cursor-pointer font-semibold text-vehicsim-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vehicsim-primary">Quản lý họ kịch bản</summary>
-            <p className="mt-2 max-w-[75ch] text-[12px] leading-relaxed text-vehicsim-muted">Hủy áp dụng cho lượt CARLA độc lập đang chờ hoặc chạy. Xóa chỉ áp dụng cho lượt baseline CARLA lỗi hoặc đã hủy {isAdmin ? "" : "do bạn tạo "}của họ {familyName}, kể cả lượt không hiển thị bên dưới. Lượt hoàn thành, hồi quy, tối ưu và lượt đang được tham chiếu được giữ lại. Danh sách bên dưới có thể gồm nhiều họ kịch bản.</p>
+            <p className="mt-2 max-w-[75ch] text-[12px] leading-relaxed text-vehicsim-muted">Hủy áp dụng cho lượt CARLA độc lập đang chờ hoặc chạy. Xóa chỉ áp dụng cho lượt baseline CARLA lỗi hoặc đã hủy {isAdmin ? "" : "do bạn tạo "}của họ {familyName}, kể cả lượt không hiển thị bên dưới. Lượt hoàn thành, hồi quy, tối ưu và lượt đang được tham chiếu được giữ lại.</p>
             <div className="mt-3 flex flex-wrap gap-2">
               {familyRuns.length > 0 && <PillButton onClick={() => { setError(null); void vehicsimApi.downloadFamilyXosc(Number(familyId)).catch(e => setError(vi(e.message))); }} title="Tải .zip cho các lượt độc lập của họ này, gồm cả động học và CARLA">Tải .xosc lượt độc lập</PillButton>}
               {familyId && canEditRuns && <>
@@ -284,15 +286,23 @@ export function CarlaRunnerPanel({ tab, onViewRuns }: { tab: "run" | "history" |
             </p>}
           </details>
         )}
-      <div className="mt-4 max-h-[420px] divide-y divide-vehicsim-line overflow-y-auto rounded-lg border border-vehicsim-line">
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-[12px] text-vehicsim-muted">
+        <p>{showAllFamilies ? "Đang xem tất cả họ trong danh sách gần đây." : familyId ? <>Đang xem họ <b className="text-vehicsim-ink">{familyName}</b> trong danh sách gần đây.</> : "Chọn họ kịch bản để xem lượt chạy."}</p>
+        <label className="flex min-h-11 items-center gap-2 font-semibold text-vehicsim-ink">
+          <input type="checkbox" checked={showAllFamilies} onChange={e => setShowAllFamilies(e.target.checked)} /> Hiển thị tất cả họ
+        </label>
+        <p className="basis-full">Danh sách lấy tối đa 30 lượt gần nhất trước khi lọc; có thể còn lượt cũ hơn. {showAllFamilies && familyId && <>Hủy và xóa theo họ vẫn chỉ áp dụng cho <b className="text-vehicsim-ink">{familyName}</b>.</>}</p>
+      </div>
+      <div className="mt-2 max-h-[420px] divide-y divide-vehicsim-line overflow-y-auto rounded-lg border border-vehicsim-line">
         {runs === null && <p role="status" className="p-4 text-[13px] text-vehicsim-muted">Đang tải lượt chạy…</p>}
         {runs?.length === 0 && <p className="p-4 text-[13px] text-vehicsim-muted">Chưa có lượt CARLA. Tạo họ kịch bản rồi chạy để xem dữ liệu tại đây.</p>}
-        {runs?.map(run => (
+        {runs && runs.length > 0 && visibleRuns?.length === 0 && <p className="p-4 text-[13px] text-vehicsim-muted">{familyId ? "Không có lượt của họ này trong danh sách gần đây. Hãy xem tất cả họ hoặc kiểm tra số lượt có thể xóa ở trên." : "Chọn họ kịch bản hoặc hiển thị tất cả họ để xem lượt chạy."}</p>}
+        {runs && visibleRuns?.map(run => (
           <div key={run.id} className={cx("flex flex-wrap items-center justify-between gap-x-5 gap-y-2 px-4 py-3.5 text-[13px]", selected === run.id && "bg-vehicsim-soft")}>
             <div className="flex min-w-0 flex-wrap items-center gap-2">
               <span className="mr-1 font-bold tabular-nums text-vehicsim-ink">{runCode(run.id)}</span>
               <Tag withIcon tone={run.status === "FAILED" ? "danger" : run.status === "COMPLETED" ? "ok" : "neutral"}>{statusLabel[run.status]}</Tag>
-              {ctx?.families.find(f => f.id === run.scenario_id) && <Tag tone="neutral">{ctx.families.find(f => f.id === run.scenario_id)?.name}</Tag>}
+              <Tag tone="neutral">{ctx?.families.find(f => f.id === run.scenario_id)?.name ?? `Họ #${run.scenario_id}`}</Tag>
               {isAdmin && projectName(run.project_id) && <Tag tone="neutral">{projectName(run.project_id)}</Tag>}
               {run.aeb_mode === "OFF" && <AebSwitch on={false} />}
               {run.regression_test_id != null && <Tag tone="neutral">Hồi quy</Tag>}
