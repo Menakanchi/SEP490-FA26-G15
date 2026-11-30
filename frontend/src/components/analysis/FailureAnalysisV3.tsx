@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { failureAnalysisV3 as api } from "@/services/failureAnalysisV3";
-import { FAError, object, matchReport, type Execution, type ReportMetadata, type HandoffMetadata, type DiagnosticReport } from "./failureAnalysisV3Data";
+import { FAError, object, matchReport, type Execution, type ReportMetadata, type DiagnosticReport } from "./failureAnalysisV3Data";
 import { FailureAnalysisV3Report } from "./FailureAnalysisV3Report";
 import { FailureAnalysisScenarioExplorer } from "./FailureAnalysisScenarioExplorer";
 import styles from "./FailureAnalysisV3.module.css";
@@ -46,7 +46,6 @@ function ExecutionView({ id, reportId, project, canWrite, families, onExecution,
     {(data.blocked + data.failed > 0) && <p role="status">Một số lượt chưa thể phân tích. Hãy kiểm tra dữ liệu của các lượt đó.</p>}
     {(data.members.length > 1 || !selected) && <div className={styles.table} role="region" aria-label="Kết quả các lượt chạy" tabIndex={0}><table><thead><tr><th>Lượt chạy</th><th>Trạng thái</th><th>Kết quả</th></tr></thead><tbody>{data.members.map(m => <tr key={m.member_index}><td>{m.run_key ? `Lượt ${m.run_key}` : "Chưa xác định"}</td><td>{m.status === "ANALYZED" ? "Đã phân tích" : m.status === "FAILED" ? "Phân tích thất bại" : "Chưa thể phân tích"}</td><td>{m.report_id ? <button className="analysis-button" aria-pressed={reportId === m.report_id} onClick={() => onReport(m.report_id!)}>Xem kết quả {m.run_key ?? m.member_index}</button> : "Chưa có kết quả"}</td></tr>)}</tbody></table></div>}
     <Pager offset={offset} length={metas.length} onPage={setOffset} />
-    <Handoff key={data.handoff_id} id={data.handoff_id} execution={data} project={project} />
   </>}</>;
 }
 function ReportView({ id, execution, project, canWrite, families, onExecution }: { id: string; execution: Execution; project: number; canWrite: boolean; families: { id: number; name: string }[]; onExecution: (id: string) => void }) {
@@ -85,16 +84,4 @@ function ReportView({ id, execution, project, canWrite, families, onExecution }:
     </div>
     <FailureAnalysisV3Report data={data} declaredIdentity={metadata?.run_identity} project={project} families={families} pairedComparison={paired?.key === pairKey ? paired.value : { status: "UNAVAILABLE" }} />
   </>}</>;
-}
-function Handoff({ id, execution, project }: { id: string; execution: Execution; project: number }) {
-  const params = useSearchParams();
-  const query = new URLSearchParams(params.toString()); query.delete("fa_execution"); query.delete("fa_report"); query.set("view", "dataset");
-  const [data, setData] = useState<HandoffMetadata | null>(null), [error, setError] = useState<unknown>(null);
-  useEffect(() => { let active = true; api.handoff(project, id).then(h => { if (h.execution_id !== execution.id || h.source_id !== execution.source_id) throw new FAError("HANDOFF_IDENTITY_MISMATCH", "Kết quả bàn giao không khớp lần phân tích."); if (active) setData(h); }).catch(e => { if (active) setError(e); }); return () => { active = false; }; }, [id, project, execution]);
-  const reasons: Record<string, string> = {
-    APPROVED_CONTEXT_AND_COHORT_UNAVAILABLE: "Chưa có tập dữ liệu và phạm vi đã được rà soát để bàn giao.",
-    CONSUMER_NOT_INTEGRATED: "Handoff này chưa có bộ tiếp nhận tối ưu phù hợp.",
-    NO_V31_HANDOFF_INPUT: "Chưa có dữ liệu đầu vào bàn giao đầy đủ cho tối ưu.",
-  };
-  return <section aria-label="Bước tiếp theo"><h3>Bước tiếp theo</h3><ErrorState error={error} />{data ? data.dispatch_allowed && data.content_digest ? <><p>Đã có tập bàn giao và đủ điều kiện tiếp tục tối ưu.</p><Link className="analysis-link" href={`/aeb/mobo/new?handoff_id=${id}&handoff_digest=${data.content_digest}`}>Tiếp tục tối ưu →</Link></> : <><p>{data.status === "DIAGNOSTIC_ONLY" ? "Đã có kết quả phân tích; tập bàn giao hiện chỉ dùng để chẩn đoán và chưa đủ điều kiện tối ưu." : "Tập bàn giao chưa đủ điều kiện để tối ưu."} Hãy chuẩn bị và rà soát tập bàn giao.</p>{data.reason_codes.length > 0 && <><ul>{[...new Set(data.reason_codes.map(code => reasons[code] ?? "Còn điều kiện bàn giao cần kiểm tra trong chi tiết kỹ thuật."))].map(reason => <li key={reason}>{reason}</li>)}</ul><details className={styles.details}><summary>Chi tiết điều kiện bàn giao</summary><ul>{data.reason_codes.map(code => <li key={code}><code>{code}</code></li>)}</ul></details></>}<Link className="analysis-link" href={`/analysis/failures?${query}`}>Chuẩn bị tập bàn giao →</Link></> : !error && <p role="status">Đang kiểm tra điều kiện tối ưu…</p>}</section>;
 }

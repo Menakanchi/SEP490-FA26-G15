@@ -45,6 +45,7 @@ try {
         return reply({detail:"Fixture: không lưu được thay đổi. Dữ liệu nhập được giữ lại."},409);
       }
       const match=p.match(/^\/vehicsim\/admin\/(users|workspaces|tech-references)(?:\/(\d+))?$/);
+      if(p==="/vehicsim/admin/workspace-role-requests")return reply([]); // ADR-078
       if(!match){unexpected.push(p);return reply({detail:"Unknown fixture"},404);}
       const resource=match[1],id=match[2];
       const row=resource==="users"?user:resource==="workspaces"?workspace:reference;
@@ -58,6 +59,7 @@ try {
       const items=mode==="empty"?[]:resource==="users"?Array.from({length:4},(_,i)=>({...row,id:row.id+i+(page-1)*20,full_name:i===1?"Tên tài khoản dài để kiểm tra bố cục và khoảng cách trong bảng":row.full_name,email:i===1?"email-very-long-for-layout-checks-ui-fixture-only@example.invalid":row.email})):resource==="workspaces"?[row,{...row,id:202,name:"Workspace lưu trữ",status:"ARCHIVED"}]:[row,{...row,id:402,ref_code:"UI-REF-002",ref_name:"Tiêu chuẩn kiểm thử",ref_type:"STANDARD",ref_value:null,is_active:false}];
       return reply({items,total:mode==="empty"?0:resource==="users"?24:items.length,page,page_size:20});
     }
+    if(p==="/vehicsim/admin/workspace-role-requests")return reply([]); // ADR-078
     if(p==="/vehicsim/my-workspaces")return reply([]); // nút chat trên thanh trên cùng
     if(req.method()==="GET"&&/^\/avatars\/\d+$/.test(p))return reply({},404);
   unexpected.push(p);return reply({detail:`Unhandled fixture ${p}`},404);
@@ -338,7 +340,8 @@ try {
   await page.getByLabel("Email",{exact:true}).fill(actor.email);await page.getByLabel("Mật khẩu",{exact:true}).fill("Browser-fixture-only-12");
   await page.getByRole("button",{name:"Đăng nhập",exact:true}).click();await ready("Tài khoản");
   await page.setViewportSize({width:768,height:1024});await page.getByRole("button",{name:"Menu",exact:true}).click();
-  await page.getByRole("button",{name:"Đăng xuất",exact:true}).click();await page.waitForURL(base+"/login");
+  await page.getByRole("button",{name:"Menu",exact:true}).click(); // đóng menu điều hướng mobile
+  await page.getByRole("button",{name:"Tài khoản của tôi",exact:true}).click();await page.getByRole("menuitem",{name:"Đăng xuất",exact:true}).click();await page.waitForURL(base+"/login");
   assert.equal(await page.evaluate(()=>localStorage.getItem("vehicsim_access_token")),null);
   assert.deepEqual(unexpected,[]);assert.deepEqual(errors,[]);
   await fs.writeFile(path.join(output,"result.json"),JSON.stringify({status:"PASS",kind:"BROWSER_FIXTURE_ONLY",viewports,shortViewports,screenshots,checks:["fixture login and legacy /admin entry both lead to /admin/users","three routes, unique h1, breadcrumbs, metadata, active nav","shared typography/control dimensions, visible focus, dialog token inheritance","desktop/tablet/mobile and no document overflow","native menu keyboard/Escape/client navigation/history","three editors at short heights: unclipped fields/actions, Tab wrap, review/discard/Escape/draft/return focus; rejected PUT remains usable","skip link focus and notification popup bounds","existing editor open/cancel, PUT confirmation/error preserves values","server search/pagination remains connected","loading/empty/503/403/retry","profile exit restores global shell","four non-Admin roles denied on all resources without Admin API reads","expired token, unauthenticated redirect, mobile logout"],adminWrites:writes.length,liveBackendVerified:false,figmaVerified:false},null,2));

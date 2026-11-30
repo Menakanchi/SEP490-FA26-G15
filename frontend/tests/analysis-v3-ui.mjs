@@ -100,18 +100,17 @@ try {
  const openExecution=async f=>{await page.goto(base+`/analysis/failures?view=runs&scenario_id=42&q=kept&fa_execution=${f.execution.id}`);await page.getByRole("region",{name:"Kết quả các lượt chạy",exact:true}).waitFor()};
  const report=()=>page.getByRole("article",{name:"Kết quả phân tích",exact:true});
  // A completed single-run analysis opens its report without an intermediate
- // selection, while the handoff remains accessible for the next workflow.
+ // selection. Even a bookmarked legacy dataset URL must not reveal handoff UI.
  const standalone=cases.standalone;
  const beforeHandoffs=requests.filter(r=>r.path.includes("/handoffs/")).length;
  await page.goto(base+`/analysis/failures?view=dataset&scenario_id=42&fa_execution=${standalone.execution.id}`);
  await report().waitFor();
  assert.match(await report().innerText(),/2499/);
  assert.equal(await page.getByRole("region",{name:"Kết quả các lượt chạy",exact:true}).count(),0);
- assert.equal(await page.getByText("Kết quả đã lưu và chuẩn bị tập bàn giao",{exact:true}).isVisible(),false);
- await page.getByRole("region",{name:"Bước tiếp theo",exact:true}).waitFor();
- await page.getByRole("region",{name:"Bước tiếp theo",exact:true}).locator("a").first().waitFor();
- assert(requests.filter(r=>r.path.includes("/handoffs/")).length>beforeHandoffs);
- checks.push("single-run report opens directly and handoff remains accessible");
+ assert.equal(await page.getByText("Kết quả đã lưu và chuẩn bị tập bàn giao",{exact:true}).count(),0);
+ assert.equal(await page.getByRole("region",{name:"Bước tiếp theo",exact:true}).count(),0);
+ assert.equal(requests.filter(r=>r.path.includes("/handoffs/")).length,beforeHandoffs);
+ checks.push("single-run report opens directly; handoff UI remains hidden even on legacy deep links");
  run2499Unanalyzed=true;
  await page.goto(base+"/analysis/failures?fa_scenario=42");
  await page.getByRole("button",{name:/Biến thể 3 · ID 1033/}).click();
@@ -147,7 +146,6 @@ try {
  checks.push("empty-summary distinguishes zero from null; kinematic runs do not expose CARLA analysis and AEB filter reaches server");
  await page.goto(base+"/analysis/failures");
  await page.getByRole("heading",{name:"Họ kịch bản",exact:true}).waitFor();
- await page.getByText("Chọn lượt chạy để xem kết quả đã lưu. Mở các công cụ bổ sung khi cần điều tra hoặc bàn giao.",{exact:true}).waitFor();
  await page.getByRole("link",{name:/Họ kiểm thử · CP/}).waitFor();await shot("scenario-overview");
  await page.getByRole("searchbox",{name:"Tìm kiếm",exact:true}).fill("2499");
  await page.waitForURL(url=>url.searchParams.get("fa_q")==="2499");
@@ -268,7 +266,7 @@ try {
  const deep=page.url();await page.reload();await report().waitFor();assert.equal(page.url(),deep);
  await page.getByRole("button",{name:"Xem kết quả 2511",exact:true}).click();await report().getByText(/Lượt chạy 2511/).waitFor();assert.match(await report().innerText(),/AEB tắt/);
  checks.push("saved source, collection execution, selected report and OFF reference remain available after reload");
- await page.getByRole("region",{name:"Bước tiếp theo",exact:true}).waitFor();
+ assert.equal(await page.getByRole("region",{name:"Bước tiếp theo",exact:true}).count(),0);
  for(const name of ["partial","blocked"]){await openExecution(cases[name]);await page.getByText("Chưa thể phân tích",{exact:true}).first().waitFor();assert.match(await workspace().innerText(),/chưa thể phân tích/)}
  checks.push("partial and blocked executions remain visible and cannot be silently promoted");
  // Hidden source/history tools must not mount or issue background requests.

@@ -47,6 +47,7 @@ try{
   if(p.startsWith("/vehicsim/admin/")){
    if(req.method()!=="GET"){writes.push(p);return reply({detail:"No writes allowed in entry regression"},405);}
    const resource=p.slice("/vehicsim/admin/".length);
+   if(p==="/vehicsim/admin/workspace-role-requests")return reply([]); // ADR-078
    if(!resources.includes(resource)){unexpected.push(p);return reply({detail:"Unexpected resource"},404);}
    const behavior=mode;
    reads.push({resource,query:Object.fromEntries(url.searchParams)});
@@ -61,6 +62,7 @@ try{
    const items=resource==="users"&&behavior!=="empty"?[row]:[];
    return reply({items,total:items.length,page:1,page_size:Number(url.searchParams.get("page_size")||20)});
   }
+  if(p==="/vehicsim/admin/workspace-role-requests")return reply([]); // ADR-078
   if(p==="/vehicsim/my-workspaces")return reply([]); // nút chat trên thanh trên cùng
   if(req.method()==="GET"&&/^\/avatars\/\d+$/.test(p))return reply({},404);
   unexpected.push(p);return reply({detail:"Unhandled fixture "+p},404);
@@ -97,7 +99,7 @@ try{
   await page.setViewportSize({width,height});
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   if(width<1024){await page.getByRole("button",{name:"Menu",exact:true}).focus();await page.keyboard.press("Enter");}
-  assert.equal(await nav().getByText("Cài đặt",{exact:true}).count(),1);
+  assert.equal(await nav().getByText("Hệ thống & Quản trị",{exact:true}).count(),1);
   assert.equal(await nav().getByText("Quản trị hệ thống",{exact:true}).count(),1);
   assert.deepEqual(await nav().locator("a[href]").evaluateAll(nodes=>nodes.map(n=>n.getAttribute("href"))),[...resources.map(r=>"/admin/"+r),"/admin/vehicles"],"Admin navigation contains only the administration pages (gồm Model xe, ADR-077)");
   for(const technicalSection of ["Tổng quan & Thiết bị","Quy trình kiểm thử (5 bước)","Không gian làm việc"]){
@@ -148,7 +150,7 @@ try{
   await page.getByRole("heading",{name:"Trang này yêu cầu quyền truy cập",exact:true}).waitFor();
   assert.equal(await frame.count(),0);assert.equal(reads.length,count);
   if(otherRole==="ENGINEER"||otherRole==="REVIEWER"){
-   assert(await nav().getByText("Quy trình 5 bước",{exact:true}).isVisible(),`${otherRole} retains technical navigation`);
+   assert(await nav().getByText("Quy trình kiểm thử (5 bước)",{exact:true}).isVisible(),`${otherRole} retains technical navigation`);
    assert.equal(await nav().getByRole("link",{name:"Nhiệm vụ & Báo cáo",exact:true}).getAttribute("href"),"/my-work");
   }
  }
@@ -161,7 +163,7 @@ try{
  await page.waitForURL(base+"/workspace");
  await page.getByText("Bạn chưa được giao workspace nào",{exact:true}).waitFor();
  assert.deepEqual(await nav().locator("a[href]").evaluateAll(nodes=>nodes.map(n=>n.getAttribute("href"))),["/vehicles","/workspace"]);
- assert(await nav().getByText("Quản lý",{exact:true}).isVisible());
+ assert(await nav().getByText("Hệ thống & Quản trị",{exact:true}).isVisible());
  await nav().getByRole("link",{name:"Phương tiện & Cấu hình",exact:true}).click();
  await page.waitForURL(base+"/vehicles");
  await page.getByText("Xe kiểm thử",{exact:true}).first().waitFor();
