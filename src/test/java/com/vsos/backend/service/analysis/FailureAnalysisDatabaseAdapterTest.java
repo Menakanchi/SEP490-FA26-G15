@@ -40,6 +40,51 @@ class FailureAnalysisDatabaseAdapterTest {
         var uploaded=service.ingest(4,7,new java.io.ByteArrayInputStream(raw),raw.length,null);
         assertThat(uploaded.get("identity_disagreement")).isEqualTo("NONE_DETECTED");
     }
+    @Test void onOffComparisonUsesUniqueVerifiedProducerPairAndPreservesReport() throws Exception {
+        byte[] collection = FailureAnalysisServiceTest.input("vsos-collections-2026-11-24/vehicsim-variant-1033-collection.json");
+        List<?> members = (List<?>) at(FailureAnalysisJson.object(collection), "/runs");
+        Object offDocument = members.stream().map(m -> at(m, "/result"))
+                .filter(m -> "2511".equals(Objects.toString(at(m, "/dataset/identity/run_id")))).findFirst().orElseThrow();
+        byte[] offBytes = FailureAnalysisJson.bytes(offDocument);
+        Row off = identity(offBytes);
+        service.persistProducerResult(off, offBytes);
+        when(repo.run(4,2511)).thenReturn(off);
+        when(repo.oppositeModeCandidates(4,row,"OFF")).thenReturn(List.of(off));
+        var execution = adapter.analyze(4,7,2499,false,null);
+        String report = service.list(Kind.REPORT,4,execution.get("id").toString(),20,0).getFirst().get("id").toString();
+        byte[] before = service.download(Kind.REPORT,4,report);
+        var result = adapter.onOffComparison(4,report);
+        assertThat(result).containsEntry("status","MATCHED").containsEntry("on_run_id",2499L).containsEntry("off_run_id",2511L);
+        assertThat(at(result,"/rows/outcome/on/value")).isEqualTo(true);
+        assertThat(at(result,"/rows/outcome/off/value")).isEqualTo(true);
+        assertThat(((Number)at(result,"/rows/impact_speed/on/value")).doubleValue()).isCloseTo(6.084, within(0.001));
+        assertThat(((Number)at(result,"/rows/impact_speed/off/value")).doubleValue()).isCloseTo(13.999, within(0.001));
+        assertThat(at(result,"/rows/brake_command/on/status")).isEqualTo("OBSERVED");
+        assertThat(at(result,"/rows/brake_command/off/status")).isEqualTo("NOT_APPLICABLE");
+        assertThat(at(result,"/rows/stopping_distance/on/value")).isNull();
+        assertThat(((Number)at(result,"/rows/distance_to_contact/on/value")).doubleValue()).isBetween(49.0,51.0);
+        assertThat(((Number)at(result,"/rows/distance_to_contact/off/value")).doubleValue()).isBetween(49.0,51.0);
+        assertThat(service.download(Kind.REPORT,4,report)).isEqualTo(before);
+        assertThatThrownBy(() -> adapter.onOffComparison(2,report)).hasMessage("RESOURCE_NOT_FOUND");
+
+        when(repo.oppositeModeCandidates(4,off,"ON")).thenReturn(List.of(row));
+        var offExecution = adapter.analyze(4,7,2511,false,null);
+        String offReport = service.list(Kind.REPORT,4,offExecution.get("id").toString(),20,0).getFirst().get("id").toString();
+        assertThat(adapter.onOffComparison(4,offReport)).containsEntry("status","MATCHED")
+                .containsEntry("selected_run_id",2511L).containsEntry("selected_mode","OFF")
+                .containsEntry("on_run_id",2499L).containsEntry("off_run_id",2511L);
+
+        when(repo.oppositeModeCandidates(4,row,"OFF")).thenReturn(List.of(off,off));
+        assertThat(adapter.onOffComparison(4,report)).containsEntry("status","UNAVAILABLE").containsEntry("reason_code","AMBIGUOUS_PAIR");
+        when(repo.oppositeModeCandidates(4,row,"OFF")).thenReturn(List.of());
+        assertThat(adapter.onOffComparison(4,report)).containsEntry("reason_code","NO_COMPATIBLE_PAIR");
+        var missing = new LinkedHashMap<>(off.asMap()); missing.put("id",99999L);
+        when(repo.oppositeModeCandidates(4,row,"OFF")).thenReturn(List.of(off,new Row(missing)));
+        assertThat(adapter.onOffComparison(4,report)).containsEntry("reason_code","CANDIDATE_SOURCE_UNAVAILABLE");
+        var retry = new LinkedHashMap<>(row.asMap()); retry.put("attempt",2L);
+        when(repo.run(4,2499)).thenReturn(new Row(retry));
+        assertThat(adapter.onOffComparison(4,report)).containsEntry("reason_code","REPORT_IDENTITY_CHANGED");
+    }
     @Test void playbackLinkPinsOriginalAttemptAndRefusesChangedProjectionOrForeignProject() throws Exception {
         var execution=adapter.analyze(4,7,2499,false,null);
         String report=service.list(Kind.REPORT,4,execution.get("id").toString(),20,0).getFirst().get("id").toString();

@@ -35,6 +35,17 @@ public class FailureAnalysisDatabaseRepository {
                 + "WHERE project_id=? AND id=? AND simulator_type='CARLA' AND status='COMPLETED'", project, id);
     }
 
+    /** Bounded set of potential opposite-mode runs; the analysis still validates every source. */
+    public List<Row> oppositeModeCandidates(long project, Row run, String oppositeMode) {
+        return db.list("SELECT " + IDENTITY + " FROM simulation_runs WHERE project_id=? AND scenario_id=? "
+                + "AND scenario_version_id=? AND aeb_version_id=? AND carla_vehicle_model_id=? "
+                + "AND random_seed=? AND repetition=? AND simulator_version=? AND purpose=? AND simulator_type='CARLA' "
+                + "AND status='COMPLETED' AND aeb_mode=? AND id<>? ORDER BY id LIMIT 17",
+                project, run.get("scenario_id"), run.get("scenario_version_id"), run.get("aeb_version_id"),
+                run.get("carla_vehicle_model_id"), run.get("random_seed"), run.get("repetition"),
+                run.get("simulator_version"), run.get("purpose"), oppositeMode, run.get("id"));
+    }
+
     /** Read-only playback projection; unlike the CARLA intake list, supports every completed simulator. */
     public Row playbackRun(long project, long id) {
         return db.first("SELECT " + IDENTITY + ",simulator_type,telemetry_json, "

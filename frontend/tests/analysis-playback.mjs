@@ -74,7 +74,7 @@ test("source preparation diagnoses duplicate/backward/invalid timestamps without
 });
 test("discrete collision/stop state is never activated early or inferred from zero speed/TTC",()=>{
   const f={ego_v:0,ttc:0,aeb:false,fcw:false,detected:false};
-  assert.equal(frameStatus(f,3,[]).label,"CHƯA CÓ CỜ AEB/FCW");
+  assert.equal(frameStatus(f,3,[]).label,"CHƯA GHI NHẬN TÍN HIỆU AEB");
   const events=[{t:1,kind:"collision"}];
   assert.notEqual(frameStatus(f,1-1e-7,events).label,"VA CHẠM");
   assert.equal(frameStatus(f,1,events).label,"VA CHẠM");
@@ -87,7 +87,7 @@ test("OFF shadow signals never become real AEB/FCW actions; missing mode remains
   assert.equal(frameStatus(f,1,[{kind:"collision",t:1}],"OFF").label,"VA CHẠM");
   assert.equal(eventName({kind:"aeb_decision"},"ON"),"Quyết định AEB");
   assert.match(eventName({kind:"aeb_decision"},"OFF"),/giả lập.*không tác động phanh/);
-  assert.match(eventName({kind:"fcw"},"OFF"),/tính toán \(shadow\)/);
+  assert.match(eventName({kind:"fcw"},"OFF"),/tính thử \(AEB tắt\)/);
   assert.match(eventName({kind:"brake_onset"},"OFF"),/chưa rõ nguồn/);
   assert.match(eventName({kind:"aeb_decision"}),/chưa rõ chế độ/);
   assert.match(eventName({kind:"brake_onset"}),/chưa rõ chế độ/);

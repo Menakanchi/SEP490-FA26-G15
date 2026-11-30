@@ -106,6 +106,11 @@ public class FailureAnalysisController {
         return database.inspect(project(user), id, false);
     }
 
+    @GetMapping("/reports/{id}/on-off-comparison")
+    public Map<String, Object> onOffComparison(@AuthenticationPrincipal UserDetails user, @PathVariable String id) throws IOException {
+        return database.onOffComparison(project(user), id);
+    }
+
     @GetMapping("/database/collections/{id}")
     public Map<String, Object> databaseCollection(@AuthenticationPrincipal UserDetails user, @PathVariable long id) throws IOException {
         return database.inspect(project(user), id, true);

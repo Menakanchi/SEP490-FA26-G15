@@ -93,6 +93,7 @@ try {
    writes.push(p);if(holdSelection)await new Promise(resolve=>pending.push(resolve));
    return reply({candidate_aeb_version_id:p.includes('/optimizations/2/')?21:20,regression_test_id:30});
   }
+  if(p==="/vehicsim/my-workspaces")return reply([]); // nút chat trên thanh trên cùng
   unexpected.push(p);return reply({detail:"Unhandled fixture"},404);
  });
  const page=await context.newPage();page.setDefaultTimeout(Number(process.env.MOBO_UI_TIMEOUT)||15000);page.on("pageerror",error=>errors.push(error.message));
@@ -191,29 +192,11 @@ try {
  datasetMode="normal";await page.getByRole("button",{name:"Kiểm tra lại dataset",exact:true}).click();await page.getByRole("heading",{name:"Tập đã chốt #91 · FA frozen fixture",exact:true}).waitFor();
  await page.goto(base+"/aeb/mobo/new?dataset_id=invalid");await page.getByText("Mã tập phân tích không hợp lệ. Mở lại tập đã chốt từ Phân tích lỗi.",{exact:true}).waitFor();assert(await page.getByRole("button",{name:/Bắt đầu tối ưu/}).isDisabled());assert.equal(campaignWrites.length,2,"Invalid or stale datasets never silently create a different campaign");
  failedCampaign=true;await page.goto(base+"/aeb/mobo?run_id=1");await page.getByText("Định danh hoặc checksum dataset đã thay đổi. Không thể tiếp tục đợt tối ưu với nguồn này.",{exact:true}).waitFor();assert.equal(await page.getByRole("link",{name:"Xem tập nguồn",exact:true}).getAttribute("href"),"/analysis/failures?view=dataset&dataset_id=91");failedCampaign=false;
- // Explicit human confirmations create a V3 context; a transient execution failure retries the same stored context.
- await page.goto(base+"/analysis/failures?view=dataset&dataset_id=91");
- const review=page.getByRole("region",{name:"Rà soát bàn giao V3",exact:true});await review.waitFor();
- const confirmV3=review.getByRole("button",{name:"Xác nhận và phân tích V3",exact:true});assert(await confirmV3.isDisabled());
- await review.getByLabel("Lý do xác nhận bàn giao V3",{exact:true}).fill("Reviewed stored canonical targets and independent safe controls");
- await review.getByRole("checkbox",{name:/Đã rà soát ca đối chứng #12/}).check();
- await review.getByRole("checkbox",{name:/Chỉ tối ưu ba chỉ số đã lưu/}).check();
- await review.getByRole("checkbox",{name:/Hiệu chuẩn vật lý không áp dụng/}).check();
- await review.getByRole("checkbox",{name:/Tôi đã rà soát lựa chọn, hai tập độc lập/}).check();
- assert(await confirmV3.isDisabled(),"Both partitions need an explicitly reviewed control");assert.equal(contextWrites.length,0);
- await review.getByRole("checkbox",{name:/Đã rà soát ca đối chứng #14/}).check();
- for(const width of [1366,390,320]){await page.setViewportSize({width,height:844});await noOverflow();if(width!==390)await page.screenshot({path:path.join(output,"v3-context-"+width+".png"),fullPage:true});}
- executionStatus=503;await confirmV3.click();await review.getByText(/HTTP_REASON_UNAVAILABLE/).waitFor();
- assert.equal(contextWrites.length,1);assert.equal(contextExecutions.length,1);assert.equal(contextExecutions[0],null);
- assert.deepEqual(contextWrites[0],{dataset_id:91,dataset_digest:digest,reason:"Reviewed stored canonical targets and independent safe controls",confirmed:true,canonical_targets_only:true,calibration_not_applicable:true,nonhazard_run_ids:[12,14]});
- assert.equal(await review.getByRole("link",{name:"Mở MOBO từ handoff V3 →",exact:true}).count(),0);
- executionStatus=200;handoffReady=false;await review.getByRole("button",{name:"Thử lại phân tích với context đã lưu",exact:true}).click();await review.getByText("Chưa đủ điều kiện tối ưu",{exact:true}).waitFor();
- assert.match(await review.innerText(),/Hãy kiểm tra lại dữ liệu và điều kiện bàn giao/);assert.equal(contextWrites.length,1);
- assert.equal(await review.getByRole("link",{name:"Mở MOBO từ handoff V3 →",exact:true}).count(),0,"Blocked V3 never exposes a V2 optimizer substitute");
- handoffReady=true;await review.getByRole("button",{name:"Thử lại phân tích với context đã lưu",exact:true}).click();
- const v3Link=review.getByRole("link",{name:"Mở MOBO từ handoff V3 →",exact:true});await v3Link.waitFor();
- assert.equal(contextWrites.length,1);assert.equal(await v3Link.getAttribute("href"),`/aeb/mobo/new?handoff_id=${handoffId}&handoff_digest=${handoffDigest}`);
- const beforeV3Reads=datasetReads.length;await v3Link.click();await page.getByRole("heading",{name:"Tập bàn giao · FA frozen fixture",exact:true}).waitFor();
+ // FA no longer exposes the handoff preparation workspace. Exercise the existing
+ // MOBO consumer directly with a server-issued handoff fixture.
+ const beforeV3Reads=datasetReads.length;
+ await page.goto(base+`/aeb/mobo/new?handoff_id=${handoffId}&handoff_digest=${handoffDigest}`);
+ await page.getByRole("heading",{name:"Tập bàn giao · FA frozen fixture",exact:true}).waitFor();
  assert(await page.getByRole("button",{name:"Kịch bản kiểm thử",exact:true}).isDisabled());assert(await page.getByRole("button",{name:/Mô phỏng CARLA 3D/}).isDisabled());
  assert.equal(await page.locator('input[type="file"]').count(),0);await page.getByText("Nguồn và miền tham số đã xác nhận",{exact:true}).click();await page.getByText("BRAKE_BUILDUP_RATE",{exact:true}).waitFor();
  await page.screenshot({path:path.join(output,"v3-campaign-320.png"),fullPage:true});
@@ -235,6 +218,6 @@ try {
  assert.deepEqual(errors,[]);assert.deepEqual(unexpected,[]);
  await page.goto(base+"/aeb/mobo");await page.getByText("Chưa có đợt tối ưu",{exact:true}).waitFor();
  assert.equal(writes.length,3);assert.deepEqual(errors,[]);assert.deepEqual(unexpected,[]);
- await fs.writeFile(path.join(output,"result.json"),JSON.stringify({status:"PASS",kind:"BROWSER_FIXTURE_ONLY",checks:["standalone and combined studio completed-only feasibility","tiny impact preserved without safety claim","mobile bounds","late response isolation","single candidate submission","candidate scoped to campaign including in-flight campaign change","exact regression detail navigation","FA dataset scenario/simulator/digest pinned in campaign request","stale/missing digest/source failure block without fallback; explicit retry","persisted campaign failure translated with exact frozen dataset source link","V3 explicit human context confirmation and reviewed controls in both partitions","V3 execution retry reuses stored context, blocked handoff has no dispatch link","V3 handoff partition and domain pinned in exclusive campaign request","V3 missing/checksum/project/overlap/domain/stale failures never fall back to V2","empty campaigns"],liveBackendVerified:false},null,2));
+ await fs.writeFile(path.join(output,"result.json"),JSON.stringify({status:"PASS",kind:"BROWSER_FIXTURE_ONLY",checks:["standalone and combined studio completed-only feasibility","tiny impact preserved without safety claim","mobile bounds","late response isolation","single candidate submission","candidate scoped to campaign including in-flight campaign change","exact regression detail navigation","FA dataset scenario/simulator/digest pinned in campaign request","stale/missing digest/source failure block without fallback; explicit retry","persisted campaign failure translated with exact frozen dataset source link","V3 handoff partition and domain pinned in exclusive campaign request","V3 missing/checksum/project/overlap/domain/stale failures never fall back to V2","empty campaigns"],liveBackendVerified:false},null,2));
  console.log("PASS MOBO browser workflow; API fixtures only");
 } finally {for(const release of pending)release();await browser.close();}
