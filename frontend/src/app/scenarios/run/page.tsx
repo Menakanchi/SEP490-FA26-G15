@@ -44,7 +44,7 @@ export default function ScenarioRunPage() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [withAebOff, setWithAebOff] = useState(true);
+  const [savingAebOff, setSavingAebOff] = useState(false);
   // null = chạy cả họ; mảng = chỉ các biến thể đã chọn.
   const [variantIds, setVariantIds] = useState<number[] | null>(null);
 
@@ -63,6 +63,25 @@ export default function ScenarioRunPage() {
   useEffect(load, [load]);
 
   const selectedFamily = (families ?? []).find((f) => f.id === selectedId) ?? null;
+  // Thiết lập lưu trên họ (scenarios.run_aeb_off), dùng chung với form thiết kế và trang Chạy CARLA; thiếu = bật.
+  const withAebOff = selectedFamily?.run_aeb_off ?? true;
+
+  const changeAebOff = async (value: boolean) => {
+    if (!selectedFamily) return;
+    const id = selectedFamily.id;
+    const apply = (v: boolean) => setFamilies((prev) => prev?.map((f) => (f.id === id ? { ...f, run_aeb_off: v } : f)) ?? prev);
+    setSavingAebOff(true);
+    setError(null);
+    apply(value);
+    try {
+      await vehicsimApi.setFamilyRunAebOff(id, value);
+    } catch (err) {
+      apply(!value);
+      setError(err instanceof Error ? vi(err.message) : "Không lưu được thiết lập AEB tắt của họ");
+    } finally {
+      setSavingAebOff(false);
+    }
+  };
 
   // Tự động làm mới khi có lượt đang chờ / đang chạy
   const progressAvailable = !!ctx?.vehicle && !!ctx.system.baseline && selectedFamily?.baseline_progress != null;
@@ -250,11 +269,17 @@ export default function ScenarioRunPage() {
             <input
               type="checkbox"
               checked={withAebOff}
-              onChange={(e) => setWithAebOff(e.target.checked)}
-              disabled={!canOperate || pending > 0 || busy}
+              onChange={(e) => void changeAebOff(e.target.checked)}
+              disabled={!canOperate || pending > 0 || busy || savingAebOff}
               className="mt-1 size-4 shrink-0 accent-vehicsim-primary"
             />
-            <span><span className="font-semibold">Chạy thêm lượt AEB tắt</span><span className="mt-0.5 block text-vehicsim-muted">Thêm một lượt cho mỗi biến thể để đối chiếu; không dùng làm cơ sở kiểm chứng.</span></span>
+            <span>
+              <span className="font-semibold">Chạy thêm lượt AEB tắt</span>
+              <span className="mt-0.5 block text-vehicsim-muted">
+                Thiết lập của họ {selectedFamily.code}, lưu ngay cho mọi lần chạy sau (kể cả khi tạo hoặc sửa họ). Thêm một lượt cho mỗi biến thể để
+                so sánh AEB bật/tắt; không dùng làm cơ sở kiểm chứng.{savingAebOff ? " Đang lưu…" : ""}
+              </span>
+            </span>
           </label>
         </Card>
       )}

@@ -33,6 +33,7 @@ class RunFamilyAebOffPairingTest {
     private Db db;
     private final List<Object[]> inserts = new ArrayList<>();
     private RunService service;
+    private FamilyService families;
 
     private static Row row(Object... keyValues) {
         return new Row(Json.obj(keyValues));
@@ -49,7 +50,7 @@ class RunFamilyAebOffPairingTest {
     void setUp() {
         db = mock(Db.class);
         Queries queries = mock(Queries.class);
-        FamilyService families = mock(FamilyService.class);
+        families = mock(FamilyService.class);
         // Chế độ chạy không phải "inline": dispatch giao cho executor giả, test không chạy mô phỏng.
         VehicSimProperties props = new VehicSimProperties("kinematic", "", "0.9.16", "", "thread", 60, 1, "python", "worker", false, 1000, 1000);
         when(db.first(startsWith("SELECT * FROM scenarios"), any(Object[].class))).thenReturn(row("id", SCENARIO));
@@ -92,6 +93,19 @@ class RunFamilyAebOffPairingTest {
         assertThat(inserts).extracting(i -> arg(i, "aeb_mode")).containsExactly("ON", "ON");
         assertThat(inserts).extracting(i -> ((Number) arg(i, "repetition")).longValue()).containsOnly(2L);
         assertThat(ids).hasSize(2);
+    }
+
+    /** Tạo / sửa họ có "Chạy cơ sở" (runFamily 4 tham số): trước đây luôn bỏ lượt AEB tắt; nay theo thiết lập lưu trên họ. */
+    @Test
+    void runFromFamilyFormFollowsTheFamilyAebOffSetting() {
+        when(families.runAebOff(PROJECT, SCENARIO)).thenReturn(true);
+        service.runFamily(PROJECT, SCENARIO, USER, null);
+        assertThat(inserts).extracting(i -> arg(i, "aeb_mode")).containsExactly("ON", "OFF", "ON", "OFF");
+
+        inserts.clear();
+        when(families.runAebOff(PROJECT, SCENARIO)).thenReturn(false);
+        service.runFamily(PROJECT, SCENARIO, USER, null);
+        assertThat(inserts).extracting(i -> arg(i, "aeb_mode")).containsExactly("ON", "ON");
     }
 
     @Test

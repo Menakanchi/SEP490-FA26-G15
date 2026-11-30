@@ -87,6 +87,8 @@ public class ScenarioController {
             @NotNull @Size(min = 1) List<String> weathers,
             @JsonProperty("times_of_day") @NotNull @Size(min = 1) List<String> timesOfDay,
             @JsonProperty("run_baseline") Boolean runBaseline,
+            /* Thiết lập của họ: chạy baseline kèm lượt AEB tắt (scenarios.run_aeb_off). Bỏ trống: họ mới bật, sửa họ giữ nguyên. */
+            @JsonProperty("run_aeb_off") Boolean runAebOff,
             @Valid FamilyOrigin origin) {
 
         boolean leadVehicle() {
@@ -146,8 +148,14 @@ public class ScenarioController {
         }
         long pid = access.projectId();
         Map<String, Object> created = families.createFamily(pid, spec, uid, origin);
+        long scenarioId = ((Number) created.get("scenario_id")).longValue();
+        if (body.runAebOff() != null) {
+            families.setRunAebOff(pid, scenarioId, body.runAebOff());
+        }
+        created.put("run_aeb_off", families.runAebOff(pid, scenarioId));
         if (body.runBaseline() == null || body.runBaseline()) {
-            created.put("queued_runs", runs.runFamily(pid, ((Number) created.get("scenario_id")).longValue(), uid, null).size());
+            // Lượt AEB tắt theo thiết lập của họ vừa lưu.
+            created.put("queued_runs", runs.runFamily(pid, scenarioId, uid, null).size());
         }
         return ResponseEntity.status(HttpStatus.CREATED).body(created);
     }
@@ -162,10 +170,28 @@ public class ScenarioController {
         FamilyService.FamilyDefinition spec = spec(body, body.leadVehicle() ? "" : FamilyService.MOTIF_NAME);
         long pid = access.projectId();
         Map<String, Object> created = families.createVersion(pid, scenarioId, spec, uid);
+        if (body.runAebOff() != null) {
+            families.setRunAebOff(pid, scenarioId, body.runAebOff());
+        }
+        created.put("run_aeb_off", families.runAebOff(pid, scenarioId));
         if (body.runBaseline() == null || body.runBaseline()) {
             created.put("queued_runs", runs.runFamily(pid, scenarioId, uid, null).size());
         }
         return ResponseEntity.status(HttpStatus.CREATED).body(created);
+    }
+
+    public record RunSettingsRequest(@JsonProperty("run_aeb_off") @NotNull Boolean runAebOff) {
+    }
+
+    @Operation(summary = "Thiết lập chạy của họ: run_aeb_off = mỗi lần chạy baseline thêm một lượt AEB tắt cho mỗi biến thể (đối chứng)")
+    @PutMapping("/families/{scenarioId}/run-settings")
+    public Map<String, Object> setRunSettings(@PathVariable long scenarioId, @Valid @RequestBody RunSettingsRequest body,
+                                              @AuthenticationPrincipal UserDetails user) {
+        long uid = VehicSimAccess.requireEngineer(user);
+        access.limitWrites(uid, "family");
+        Map<String, Object> out = families.setRunAebOff(access.projectId(), scenarioId, body.runAebOff());
+        AuditLog.event("family.run_settings", "success", "scenario_id", scenarioId, "run_aeb_off", body.runAebOff(), "by", uid);
+        return out;
     }
 
     @Operation(summary = "Lịch sử bản của họ kịch bản (v1, v2…), bản cuối là hiện hành")

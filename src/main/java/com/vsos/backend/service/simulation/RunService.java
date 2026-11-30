@@ -1843,22 +1843,29 @@ public class RunService {
 
     // ------------------------------------------------------------------ chạy cả họ
 
-    public List<Long> runFamilyFromUi(long projectId, long scenarioId, long userId, Long aebVersionId, boolean withAebOff) {
+    public List<Long> runFamilyFromUi(long projectId, long scenarioId, long userId, Long aebVersionId, Boolean withAebOff) {
         return runFamilyFromUi(projectId, scenarioId, userId, aebVersionId, withAebOff, null);
     }
 
-    /** {@code variantIds}: chỉ chạy các biến thể này (thuộc bộ biến thể hiện hành); null = cả họ, rỗng hoặc id lạ = 400. */
-    public List<Long> runFamilyFromUi(long projectId, long scenarioId, long userId, Long aebVersionId, boolean withAebOff, List<Long> variantIds) {
+    /**
+     * {@code variantIds}: chỉ chạy các biến thể này (thuộc bộ biến thể hiện hành); null = cả họ, rỗng hoặc id lạ = 400.
+     * {@code withAebOff} null = theo thiết lập của họ ({@code scenarios.run_aeb_off}).
+     */
+    public List<Long> runFamilyFromUi(long projectId, long scenarioId, long userId, Long aebVersionId, Boolean withAebOff, List<Long> variantIds) {
         return tx.execute(s -> {
             lockWritableProject(projectId, userId);
-            return runFamily(projectId, scenarioId, userId, aebVersionId, withAebOff, variantIds);
+            boolean off = withAebOff != null ? withAebOff : families.runAebOff(projectId, scenarioId);
+            return runFamily(projectId, scenarioId, userId, aebVersionId, off, variantIds);
         });
     }
 
-    /** Chạy mọi biến thể của bộ biến thể hiện hành bằng AEB version (mặc định: baseline) trên xe đang dùng. */
+    /**
+     * Chạy mọi biến thể của bộ biến thể hiện hành bằng AEB version (mặc định: baseline) trên xe đang dùng; kèm lượt AEB tắt theo thiết lập
+     * của họ. Dùng khi tạo / sửa họ có "Chạy cơ sở" — trước đây đường này luôn bỏ lượt AEB tắt nên baseline không có cặp đối chứng.
+     */
     @Transactional
     public List<Long> runFamily(long projectId, long scenarioId, long userId, Long aebVersionId) {
-        return runFamily(projectId, scenarioId, userId, aebVersionId, false);
+        return runFamily(projectId, scenarioId, userId, aebVersionId, families.runAebOff(projectId, scenarioId));
     }
 
     /**

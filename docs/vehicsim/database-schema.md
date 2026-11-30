@@ -720,6 +720,7 @@ Họ kịch bản (mô típ, vd người đi bộ băng ngang), thuộc một tr
 | `code` | VARCHAR(30) | ✓ |  | UQ `uq_scenarios_code` | Mã họ trong project: `PX`, `PX2`… _S01, S02…_ |
 | `name` | VARCHAR(150) | ✓ |  | UQ `uq_scenarios_name` | Tên họ; duy nhất trong project (trùng thì `family.py` thêm ` (mã)`). |
 | `description` | TEXT |  |  |  | Mô tả. |
+| `run_aeb_off` | BOOLEAN | ✓ | `TRUE` |  | Chạy baseline kèm một lượt AEB tắt cho mỗi biến thể, cùng seed và lần lặp, để có cặp đối chứng AEB bật/tắt (ADR-055). Mặc định cho mọi đường chạy họ: tạo/sửa họ có "Chạy cơ sở", trang Chạy baseline, Chạy CARLA; đổi bằng `PUT /families/{id}/run-settings` (migration 039). |
 | `created_by_user_id` | BIGINT UNSIGNED | ✓ |  | FK → `users` | Người tạo. |
 | `created_date` | DATETIME | ✓ | `CURRENT_TIMESTAMP` |  | Lúc tạo. |
 | `updated_at` | DATETIME | ✓ | `CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP` |  | Lần sửa gần nhất. |

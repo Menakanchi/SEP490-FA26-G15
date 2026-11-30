@@ -509,6 +509,8 @@ CREATE TABLE scenarios (
   code               VARCHAR(30)  NOT NULL COMMENT 'S01, S02…',
   name               VARCHAR(150) NOT NULL,
   description        TEXT NULL,
+  run_aeb_off        BOOLEAN NOT NULL DEFAULT TRUE
+                     COMMENT 'Chạy baseline kèm một lượt AEB tắt cho mỗi biến thể (đối chứng, ADR-055); mặc định cho mọi lần chạy họ',
   created_by_user_id BIGINT UNSIGNED NOT NULL,
   created_date       DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at         DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,

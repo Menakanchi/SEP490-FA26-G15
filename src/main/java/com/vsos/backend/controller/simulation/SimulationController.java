@@ -60,7 +60,8 @@ public class SimulationController {
     private final VehicSimAccess access;
     private final RunCollectionService collections;
 
-    /** {@code with_aeb_off}: thêm một lượt AEB tắt cho mỗi biến thể (mốc tham chiếu của baseline, chốt 13/11/2026); mặc định không. */
+    /** {@code with_aeb_off}: thêm một lượt AEB tắt cho mỗi biến thể (mốc tham chiếu của baseline, chốt 13/11/2026); bỏ trống = theo
+     * thiết lập của họ ({@code scenarios.run_aeb_off}, mặc định bật). */
     public record RunFamilyRequest(@JsonProperty("aeb_version_id") Long aebVersionId, @JsonProperty("with_aeb_off") Boolean withAebOff,
                                    @JsonProperty("variant_ids") List<Long> variantIds) {
     }
@@ -72,7 +73,7 @@ public class SimulationController {
         long uid = VehicSimAccess.requireEngineer(user);
         access.limitWrites(uid, "run");
         List<Long> ids = runs.runFamilyFromUi(access.projectId(), scenarioId, uid, body == null ? null : body.aebVersionId(),
-                body != null && Boolean.TRUE.equals(body.withAebOff()), body == null ? null : body.variantIds());
+                body == null ? null : body.withAebOff(), body == null ? null : body.variantIds());
         return ResponseEntity.status(HttpStatus.ACCEPTED).body(Json.obj("queued_runs", ids.size()));
     }
 

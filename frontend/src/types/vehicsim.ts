@@ -194,7 +194,8 @@ export interface VehicSimContextData {
   simulator: string;
   system: { id: number; name: string; baseline: VersionBrief | null };
   versions: VersionBrief[];
-  families: { id: number; code: string; name: string }[];
+  /** `run_aeb_off`: thiết lập của họ — mỗi lần chạy baseline thêm một lượt AEB tắt cho mỗi biến thể (thiếu = bật). */
+  families: { id: number; code: string; name: string; run_aeb_off?: boolean }[];
   parameters: ParameterDef[];
 }
 
@@ -231,6 +232,8 @@ export interface FamilyItem {
   version: number;
   version_count: number;
   base_version_id: number;
+  /** Thiết lập của họ: mỗi lần chạy baseline thêm một lượt AEB tắt cho mỗi biến thể để đối chứng (thiếu = bật). */
+  run_aeb_off?: boolean;
   /** Số biến thể của bản hiện hành theo nhãn tập thử (task 5). */
   risk_counts: RiskCounts;
 }
@@ -295,6 +298,8 @@ export interface FamilyRequest {
   weathers: Weather[];
   times_of_day: TimeOfDay[];
   run_baseline: boolean;
+  /** Lưu trên họ: mỗi lần chạy baseline (kể cả chạy ngay khi tạo / sửa) thêm một lượt AEB tắt cho mỗi biến thể. */
+  run_aeb_off?: boolean;
   /** Họ tạo từ bước "Sinh từ mô tả": lưu câu gốc + model + IR vào bản gốc (source NATURAL_LANGUAGE). */
   origin?: { natural_language_input: string; llm_model?: string | null; described?: Record<string, unknown> };
 }

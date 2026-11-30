@@ -58,7 +58,8 @@ public class SystemViewService {
                 "system", Json.obj("id", project.lng("id"), "name", AEB_SYSTEM_NAME,
                         "baseline", baseline == null ? null : AebViewService.versionBrief(baseline)),
                 "versions", versions.stream().map(AebViewService::versionBrief).toList(),
-                "families", fams.stream().map(f -> Json.obj("id", f.lng("id"), "code", f.str("code"), "name", f.str("name"))).toList(),
+                "families", fams.stream().map(f -> Json.obj("id", f.lng("id"), "code", f.str("code"), "name", f.str("name"),
+                        "run_aeb_off", !Boolean.FALSE.equals(f.boolOrNull("run_aeb_off")))).toList(),
                 "parameters", parameters);
     }
 

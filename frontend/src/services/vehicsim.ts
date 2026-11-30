@@ -143,6 +143,12 @@ export const vehicsimApi = {
   /** Hủy mọi run đang chờ/đang chạy của họ (run của regression/tối ưu không bị đụng). */
   cancelFamily: (scenarioId: number, simulatorType?: "CARLA" | "KINEMATIC") =>
     apiRequest<{ scenario_id: number; stopped: number; stopping: number }>(`/vehicsim/families/${scenarioId}/cancel${simulatorType ? `?simulator_type=${simulatorType}` : ""}`, { method: "POST" }),
+  /** Thiết lập chạy của họ: ``run_aeb_off`` = mỗi lần chạy baseline thêm một lượt AEB tắt cho mỗi biến thể (cặp đối chứng). */
+  setFamilyRunAebOff: (scenarioId: number, runAebOff: boolean) =>
+    apiRequest<{ scenario_id: number; run_aeb_off: boolean }>(`/vehicsim/families/${scenarioId}/run-settings`, {
+      method: "PUT",
+      body: JSON.stringify({ run_aeb_off: runAebOff }),
+    }),
   /** ``withAebOff``: thêm một lượt AEB tắt cho mỗi biến thể — mốc tham chiếu "không có AEB" của baseline, không bao giờ làm baseline regression/tối ưu. */
   runFamily: (scenarioId: number, aebVersionId?: number, withAebOff = false, variantIds?: number[] | null) =>
     apiRequest<{ queued_runs: number }>(`/vehicsim/families/${scenarioId}/run`, {

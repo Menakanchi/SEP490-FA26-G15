@@ -39,8 +39,9 @@ export function CarlaRunnerPanel({ tab, onViewRuns }: { tab: "run" | "history" |
   const [busy, setBusy] = useState(false);
   // null = chạy cả họ; mảng = chỉ các biến thể đã chọn.
   const [variantIds, setVariantIds] = useState<number[] | null>(null);
-  // Mặc định giống trang chạy baseline: thêm lượt AEB tắt để báo cáo có cặp đối chứng AEB bật/tắt.
-  const [withAebOff, setWithAebOff] = useState(true);
+  // Thiết lập "chạy kèm lượt AEB tắt" lưu trên họ (dùng chung với trang Chạy baseline); giá trị vừa lưu ở đây đè lên context cũ.
+  const [savedAebOff, setSavedAebOff] = useState<Record<string, boolean>>({});
+  const [savingAebOff, setSavingAebOff] = useState(false);
   const [cancelling, setCancelling] = useState<Set<number>>(new Set());
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -54,6 +55,18 @@ export function CarlaRunnerPanel({ tab, onViewRuns }: { tab: "run" | "history" |
   const [runProjects, setRunProjects] = useState<CarlaRunProject[]>([]);
   const familyId = ctx?.families.some(f => String(f.id) === family) ? family : String(ctx?.families[0]?.id ?? "");
   const familyName = ctx?.families.find(f => f.id === Number(familyId))?.name ?? `#${familyId}`;
+  const withAebOff = savedAebOff[familyId] ?? ctx?.families.find(f => f.id === Number(familyId))?.run_aeb_off ?? true;
+  const changeAebOff = async (value: boolean) => {
+    if (!familyId) return;
+    const id = familyId, previous = withAebOff;
+    setSavingAebOff(true); setError(null);
+    setSavedAebOff(prev => ({ ...prev, [id]: value }));
+    try { await vehicsimApi.setFamilyRunAebOff(Number(id), value); }
+    catch (e) {
+      setSavedAebOff(prev => ({ ...prev, [id]: previous }));
+      setError(e instanceof Error ? vi(e.message) : "Không lưu được thiết lập AEB tắt của họ");
+    } finally { setSavingAebOff(false); }
+  };
   const currentProjectId = ctx?.project.id;
   const runsKey = `${currentProjectId ?? ""}:${isAdmin ? projectFilter : ""}:${showAllFamilies ? "all" : familyId}`;
   const activeRunsKey = useRef(runsKey);
@@ -247,9 +260,9 @@ export function CarlaRunnerPanel({ tab, onViewRuns }: { tab: "run" | "history" |
       {familyId && <VariantPicker scenarioId={Number(familyId)} onChange={setVariantIds} disabled={!canEditRuns || busy} />}
       {familyId && (
         <label className="flex items-start gap-2.5 text-[13px] text-vehicsim-ink">
-          <input type="checkbox" checked={withAebOff} onChange={e => setWithAebOff(e.target.checked)} disabled={!canEditRuns || busy}
+          <input type="checkbox" checked={withAebOff} onChange={e => void changeAebOff(e.target.checked)} disabled={!canEditRuns || busy || savingAebOff}
             className="mt-1 size-4 shrink-0 accent-vehicsim-primary" />
-          <span><span className="font-semibold">Chạy thêm lượt AEB tắt</span><span className="mt-0.5 block text-vehicsim-muted">Thêm một lượt cho mỗi biến thể để đối chiếu AEB bật/tắt; không dùng làm cơ sở kiểm chứng.</span></span>
+          <span><span className="font-semibold">Chạy thêm lượt AEB tắt</span><span className="mt-0.5 block text-vehicsim-muted">Thiết lập của họ, lưu ngay cho mọi lần chạy sau. Thêm một lượt cho mỗi biến thể để đối chiếu AEB bật/tắt; không dùng làm cơ sở kiểm chứng.{savingAebOff ? " Đang lưu…" : ""}</span></span>
         </label>
       )}
       {connection?.simulator && (

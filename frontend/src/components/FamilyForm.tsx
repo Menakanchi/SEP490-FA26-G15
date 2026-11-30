@@ -122,6 +122,8 @@ export function FamilyForm({
   const [weathers, setWeathers] = useState<Weather[]>(initial?.weathers ?? ["CLEAR"]);
   const [times, setTimes] = useState<TimeOfDay[]>(initial?.times_of_day ?? ["DAY", "NIGHT"]);
   const [runBaseline, setRunBaseline] = useState(true);
+  // Lưu trên họ: mọi lần chạy baseline của họ (kể cả chạy ngay ở đây) thêm một lượt AEB tắt cho mỗi biến thể để đối chứng.
+  const [runAebOff, setRunAebOff] = useState(initial?.run_aeb_off ?? true);
 
   const parsed = Object.fromEntries(AXES.map((a) => [a.key, parseAxis(axes[a.key])])) as Record<AxisKey, number[]>;
   const axisError = (a: (typeof AXES)[number]) => {
@@ -245,11 +247,22 @@ export function FamilyForm({
           {lead ? "Giảm khoảng cách ban đầu hoặc tăng chênh lệch tốc độ." : "Tăng tốc độ xe hoặc giảm khoảng cách kích hoạt."}
         </div>
       )}
-      <div className="flex items-center justify-between gap-4 border-t border-solid border-vehicsim-line pt-4">
-        <label className="flex items-center gap-3 text-[13px] text-vehicsim-ink">
-          <Toggle on={runBaseline} onChange={setRunBaseline} label="Chạy cơ sở" />
-          Chạy ngay mọi biến thể với bản cơ sở AEB hiện hành
-        </label>
+      <div className="flex flex-wrap items-center justify-between gap-4 border-t border-solid border-vehicsim-line pt-4">
+        <div className="flex min-w-0 flex-col gap-3">
+          <label className="flex items-center gap-3 text-[13px] text-vehicsim-ink">
+            <Toggle on={runBaseline} onChange={setRunBaseline} label="Chạy cơ sở" />
+            Chạy ngay mọi biến thể với bản cơ sở AEB hiện hành
+          </label>
+          <label className="flex items-start gap-3 text-[13px] text-vehicsim-ink">
+            <Toggle on={runAebOff} onChange={setRunAebOff} label="Chạy kèm lượt AEB tắt" />
+            <span className="min-w-0">
+              Chạy kèm lượt AEB tắt
+              <span className="mt-0.5 block text-[12px] text-vehicsim-muted">
+                Lưu trên họ: mỗi lần chạy baseline thêm một lượt AEB tắt cho mỗi biến thể để so sánh AEB bật/tắt. Đổi lại được ở trang Chạy baseline.
+              </span>
+            </span>
+          </label>
+        </div>
         <PillButton
           variant="dark"
           disabled={!valid || busy}
@@ -268,6 +281,7 @@ export function FamilyForm({
                     weathers,
                     times_of_day: times,
                     run_baseline: runBaseline,
+                    run_aeb_off: runAebOff,
                   }
                 : {
                     name: name.trim(),
@@ -279,6 +293,7 @@ export function FamilyForm({
                     weathers,
                     times_of_day: times,
                     run_baseline: runBaseline,
+                    run_aeb_off: runAebOff,
                   },
             )
           }

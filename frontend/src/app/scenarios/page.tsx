@@ -830,6 +830,8 @@ function initialFrom(f: FamilyItem) {
     lateral_overlaps_pct: (ps.lateral_overlap_pct ?? undefined) as number[] | undefined,
     weathers: (ps.weather ?? []) as Weather[],
     times_of_day: (ps.time_of_day ?? []) as TimeOfDay[],
+    // Sửa họ giữ thiết lập chạy kèm lượt AEB tắt đã lưu.
+    run_aeb_off: f.run_aeb_off ?? true,
   };
 }
 

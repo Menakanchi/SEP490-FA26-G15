@@ -535,6 +535,23 @@ public class FamilyService {
      * {@code scenario_ir_json} nên run tạo sau đó chép theo vào {@code run_config_json}; run đã có giữ cấu hình lúc chạy.
      */
     @Transactional
+    /**
+     * Thiết lập "chạy kèm lượt AEB tắt" của họ ({@code scenarios.run_aeb_off}, ADR-055): mặc định cho mọi lần chạy baseline của họ,
+     * kể cả chạy ngay khi tạo / sửa họ. Họ không tồn tại hoặc DB chưa có cột (chưa chạy migration 039) thì coi là bật.
+     */
+    public boolean runAebOff(long projectId, long scenarioId) {
+        Row row = db.first("SELECT * FROM scenarios WHERE id = ? AND project_id = ?", scenarioId, projectId);
+        return row == null || !Boolean.FALSE.equals(row.boolOrNull("run_aeb_off"));
+    }
+
+    @Transactional
+    public Map<String, Object> setRunAebOff(long projectId, long scenarioId, boolean runAebOff) {
+        if (db.update("UPDATE scenarios SET run_aeb_off = ? WHERE id = ? AND project_id = ?", runAebOff, scenarioId, projectId) == 0) {
+            throw new NotFoundException("scenario");
+        }
+        return Json.obj("scenario_id", scenarioId, "run_aeb_off", runAebOff);
+    }
+
     public Map<String, Object> setRiskLabel(long projectId, long scenarioId, long variantId, String label) {
         if (!List.of(RISK_DANGEROUS, RISK_SAFE, RISK_AUTO).contains(label)) {
             throw new InvalidRequestException("Nhãn phải là " + RISK_DANGEROUS + ", " + RISK_SAFE + " hoặc " + RISK_AUTO);
