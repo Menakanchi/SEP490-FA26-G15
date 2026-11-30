@@ -872,9 +872,15 @@ public class RunService {
 
     public List<Map<String, Object>> carlaRuns(RunViewScope scope) {
         List<Object> args = new ArrayList<>();
-        String visible = scope.sql("", args);
-        return db.list("SELECT id, project_id, status, scenario_id, aeb_version_id, simulator_version, aeb_mode, purpose, regression_test_id, optimization_trial_id, created_by_user_id, error_message, queued_at FROM simulation_runs "
-                + "WHERE simulator_type = 'CARLA'" + visible + " ORDER BY id DESC LIMIT 30", args.toArray()).stream().map(Row::asMap).toList();
+        String visible = scope.sql("r.", args);
+        return db.list("SELECT r.id, r.project_id, r.status, r.scenario_id, r.aeb_version_id, r.simulator_version, r.aeb_mode, r.purpose, "
+                + "r.regression_test_id, r.optimization_trial_id, r.created_by_user_id, r.error_message, r.queued_at, "
+                + RUN_HAS_REFERENCES + " AS has_references FROM simulation_runs r "
+                + "WHERE r.simulator_type = 'CARLA'" + visible + " ORDER BY r.id DESC LIMIT 30", args.toArray()).stream().map(row -> {
+                    Map<String, Object> result = new LinkedHashMap<>(row.asMap());
+                    result.put("has_references", row.bool("has_references"));
+                    return result;
+                }).toList();
     }
 
     /** Project có lượt CARLA (mới chạy gần nhất trước), cho ADMIN chọn project muốn xem. */
@@ -1069,6 +1075,11 @@ public class RunService {
     private static final Set<String> DELETABLE_STATUSES = Set.of("FAILED", "STOPPED");
     private static final Set<String> ACTIVE_STATUSES = Set.of("PENDING", "RUNNING", "PAUSED");
 
+    /** Tham chiếu cần được giữ lại, dùng cả cho danh sách và phần xem trước; DELETE vẫn kiểm tra lại. */
+    private static final String RUN_HAS_REFERENCES = "(EXISTS (SELECT 1 FROM simulation_runs child WHERE child.baseline_run_id = r.id) "
+            + "OR EXISTS (SELECT 1 FROM regression_test_items item WHERE item.baseline_run_id = r.id) "
+            + "OR EXISTS (SELECT 1 FROM analysis_results analysis WHERE analysis.worst_case_run_id = r.id))";
+
     /**
      * Xoá kết quả của một run baseline: dòng {@code simulation_runs} (kèm {@code collision_events}, {@code failures}, {@code root_causes}, {@code simulation_artifacts}
      * theo ON DELETE CASCADE) rồi cả thư mục file của run (ảnh/video/CSV/{@code result.json}). Chỉ run {@code BASELINE} không thuộc regression/tối ưu,
@@ -1104,6 +1115,18 @@ public class RunService {
 
     private static boolean ownedBy(Row run, long userId) {
         return !run.isNull("created_by_user_id") && run.lng("created_by_user_id") == userId;
+    }
+
+    /** Xem trước toàn bộ họ, không giới hạn 30 dòng lịch sử; thao tác xóa vẫn kiểm tra lại trong transaction. */
+    public Map<String, Object> deletableCarlaBaselines(long projectId, long scenarioId, long userId, boolean admin) {
+        if (db.first("SELECT id FROM scenarios WHERE id = ? AND project_id = ?", scenarioId, projectId) == null) {
+            throw new NotFoundException("scenario family");
+        }
+        Object count = db.scalar("SELECT COUNT(*) FROM simulation_runs r WHERE r.project_id = ? AND r.scenario_id = ? "
+                + "AND r.simulator_type = 'CARLA' AND r.status IN ('FAILED','STOPPED') AND r.purpose = 'BASELINE' "
+                + "AND r.regression_test_id IS NULL AND r.optimization_trial_id IS NULL AND (? OR r.created_by_user_id = ?) "
+                + "AND NOT " + RUN_HAS_REFERENCES, projectId, scenarioId, admin, userId);
+        return Json.obj("scenario_id", scenarioId, "deletable_count", ((Number) count).longValue());
     }
 
     /**

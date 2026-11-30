@@ -136,6 +136,13 @@ public class SimulationController {
         return runs.deleteBaselineRun(access.projectId(), runId, uid, "ADMIN".equals(VehicSimAccess.roleOf(user)));
     }
 
+    @Operation(summary = "Số lượt baseline CARLA có thể xóa của họ, theo quyền của người dùng")
+    @GetMapping("/families/{scenarioId}/carla-baselines/deletable")
+    public Map<String, Object> deletableCarlaBaselines(@PathVariable long scenarioId, @AuthenticationPrincipal UserDetails user) {
+        long uid = VehicSimAccess.requireEngineer(user);
+        return runs.deletableCarlaBaselines(access.projectId(), scenarioId, uid, "ADMIN".equals(VehicSimAccess.roleOf(user)));
+    }
+
     @Operation(summary = "Xoá mọi kết quả baseline lỗi hoặc đã hủy của một họ kịch bản theo cùng luật xoá từng run; trả số run giữ lại theo từng lý do")
     @DeleteMapping("/families/{scenarioId}/baseline-runs")
     public Map<String, Object> deleteFamilyBaselineRuns(
