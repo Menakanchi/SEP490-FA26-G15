@@ -43,9 +43,9 @@ class AdminServiceTest {
         assertThat(result).doesNotContainKeys("password_hash","auth_version");
     }
     @Test void duplicateEmailAndOversizeUtf8PasswordRejected() {
-        when(repo.emailExists("user@example.com",0)).thenReturn(true);
+        when(repo.emailOrPersonalEmailExists("user@example.com")).thenReturn(true);
         assertThatThrownBy(()->service.createUser(1,userRequest(RoleCode.ENGINEER,true))).isInstanceOf(InvalidRequestException.class);
-        when(repo.emailExists(anyString(),anyLong())).thenReturn(false);
+        when(repo.emailOrPersonalEmailExists(anyString())).thenReturn(false);
         var b=new UserRequest("user@example.com","A",null,"B",RoleCode.MANAGER,true,"ậ".repeat(25));
         assertThatThrownBy(()->service.createUser(1,b)).isInstanceOf(InvalidRequestException.class);
         verify(repo,never()).createUser(anyString(),anyString(),any(),anyString(),anyString(),anyBoolean(),anyString());

@@ -29,7 +29,7 @@ import java.util.UUID;
 public class OtpService {
 
     public enum Purpose {
-        REGISTER("register"), RESET("reset");
+        REGISTER("register"), RESET("reset"), ACTIVATE("activate");
 
         private final String value;
 

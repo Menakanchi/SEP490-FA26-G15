@@ -99,7 +99,7 @@ export default function ForgotPasswordPage() {
       <AuthCard
         stepLabel="Bước 1/2 · Email"
         title="Quên mật khẩu"
-        subtitle="Nhập email tài khoản để nhận mã xác minh 6 số."
+        subtitle="Nhập email đăng nhập. Nếu tài khoản có email cá nhân, mã sẽ được gửi tới email đó."
         backHref="/login"
         backLabel="Quay lại trang Đăng nhập"
         error={error}
@@ -148,7 +148,7 @@ export default function ForgotPasswordPage() {
       footer={footer}
     >
       <form onSubmit={handleResetSubmit} className="space-y-4">
-        <OtpCodeField email={email} value={code} onChange={setCode} onResend={sendCode} conditionalDelivery />
+        <OtpCodeField email="email nhận mã đã đăng ký" value={code} onChange={setCode} onResend={sendCode} conditionalDelivery />
 
         <div>
           <label htmlFor="reset-password" className={labelClass}>

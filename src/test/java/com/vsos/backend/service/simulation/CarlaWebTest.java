@@ -591,6 +591,48 @@ class CarlaWebTest {
     }
 
     @Test
+    @SuppressWarnings("unchecked")
+    void cancelledRunWaitingForCarlaReturnsBeforeLockReleaseAndNeverStartsWorker() throws Exception {
+        var lockField = RunService.class.getDeclaredField("CARLA_LOCK");
+        lockField.setAccessible(true);
+        var lock = (java.util.concurrent.locks.ReentrantLock) lockField.get(null);
+        var executingField = RunService.class.getDeclaredField("executing");
+        executingField.setAccessible(true);
+        var executing = (java.util.Set<Long>) executingField.get(runs);
+        var workerMethod = RunService.class.getDeclaredMethod("runWorker", Row.class, Map.class);
+        workerMethod.setAccessible(true);
+        var failure = new java.util.concurrent.atomic.AtomicReference<Throwable>();
+        var run = new Row(Json.obj("id", 42L, "simulator_version", "carla-0.9.16-xosc16"));
+        var worker = new Thread(() -> {
+            try { workerMethod.invoke(runs, run, Map.of()); }
+            catch (java.lang.reflect.InvocationTargetException e) { failure.set(e.getCause()); }
+            catch (Throwable e) { failure.set(e); }
+        });
+        stubRunning42();
+        doAnswer(call -> ((org.springframework.transaction.support.TransactionCallback<?>) call.getArgument(0)).doInTransaction(null))
+                .when(tx).execute(any());
+        executing.add(42L);
+        lock.lock();
+        try {
+            worker.start();
+            long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(5);
+            while (!lock.hasQueuedThread(worker) && System.nanoTime() < deadline) Thread.sleep(10);
+            assertThat(lock.hasQueuedThread(worker)).isTrue();
+            assertThat(runs.cancelRun(1, 42, 7)).isEqualTo("STOPPING");
+            worker.join(3000);
+            assertThat(worker.isAlive()).as("run hủy phải thoát trước khi CARLA được thả").isFalse();
+            assertThat(failure.get()).isNotNull();
+            assertThat(failure.get().getClass().getSimpleName()).isEqualTo("RunCancelledException");
+            verify(props, never()).carlaCommand();
+            assertThat(Files.exists(directory.resolve("runs/42"))).isFalse();
+        } finally {
+            lock.unlock();
+            worker.join(5000);
+            executing.remove(42L);
+        }
+    }
+
+    @Test
     void runListIsFilteredByTheViewScope() {
         runs.carlaRuns(com.vsos.backend.security.RunViewScope.own(9, 18));
         runs.carlaRuns(com.vsos.backend.security.RunViewScope.all());

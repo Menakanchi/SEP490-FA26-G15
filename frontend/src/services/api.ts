@@ -117,6 +117,7 @@ function authHeaders(path: string): Record<string, string> {
 // ---------------------------------------------------------------------------
 
 const SESSION_EXPIRED_EVENT = "vehicsim:session-expired";
+const ACTIVATION_REQUIRED_EVENT = "vehicsim:activation-required";
 
 /** Các route trả 401 vì sai thông tin đăng nhập chứ không phải vì hết phiên — không được đá người dùng ra. */
 const CREDENTIAL_PATHS = ["/auth/login", "/auth/register", "/auth/password/forgot", "/auth/password/reset"];
@@ -134,12 +135,19 @@ export function onSessionExpired(callback: () => void): () => void {
   return () => window.removeEventListener(SESSION_EXPIRED_EVENT, callback);
 }
 
+export function onActivationRequired(callback: () => void): () => void {
+  if (typeof window === "undefined") return () => undefined;
+  window.addEventListener(ACTIVATION_REQUIRED_EVENT, callback);
+  return () => window.removeEventListener(ACTIVATION_REQUIRED_EVENT, callback);
+}
+
 /** Lỗi HTTP có mã trạng thái, để nơi gọi phân biệt 401 (hết phiên) với lỗi khác. */
 export class ApiError extends Error {
   constructor(
     message: string,
     public readonly status: number,
     public readonly code?: string,
+    public readonly payload?: unknown,
   ) {
     super(message);
     this.name = "ApiError";
@@ -148,6 +156,7 @@ export class ApiError extends Error {
 
 /** Tải file (CSV…) từ API có kèm token rồi cho trình duyệt lưu. */
 export async function apiBlob(path: string, options?: RequestInit): Promise<Blob> {
+  const token = getStoredToken();
   const headers = new Headers(options?.headers);
   Object.entries(authHeaders(path)).forEach(([name, value]) => headers.set(name, value));
   if (options?.body) headers.set("Content-Type", "application/json");
@@ -155,7 +164,7 @@ export async function apiBlob(path: string, options?: RequestInit): Promise<Blob
     ...options,
     headers,
   });
-  if (!res.ok) throw new ApiError(`API ${res.status}: ${res.statusText}`, res.status);
+  if (!res.ok) throw await apiErrorFrom(res, path, token);
   return res.blob();
 }
 
@@ -206,18 +215,21 @@ async function send<T>(
   if (!res.ok) throw await apiErrorFrom(res, path, token);
 
   if (res.status === 204) return undefined as T;
-  return res.json() as Promise<T>;
+  const body = await res.text();
+  return (body ? JSON.parse(body) : undefined) as T;
 }
 
 /** Đổi response lỗi thành {@link ApiError} (câu tiếng Việt của backend); 401 khi có token = hết phiên. */
 async function apiErrorFrom(res: Response, path: string, token: string | null): Promise<ApiError> {
   // Có gửi token mà vẫn 401 = phiên hết hạn: xoá phiên để giao diện đưa người dùng về trang đăng nhập.
-  if (res.status === 401 && token && !CREDENTIAL_PATHS.some((p) => path.startsWith(p))) handleSessionExpired();
+  if (res.status === 401 && token && getStoredToken() === token && !CREDENTIAL_PATHS.some((p) => path.startsWith(p))) handleSessionExpired();
   const bodyText = await res.text().catch(() => "");
   let messageVi = "";
   let code: string | undefined;
+  let payload: unknown;
   try {
     const json = JSON.parse(bodyText);
+    payload = json;
     if (typeof json.code === "string") code = json.code;
     if (typeof json.detail === "string") {
       messageVi = json.detail;
@@ -242,10 +254,14 @@ async function apiErrorFrom(res: Response, path: string, token: string | null): 
   } catch {
     messageVi = typeof bodyText === "string" ? bodyText : "";
   }
+  if (res.status === 403 && code === "ACCOUNT_ACTIVATION_REQUIRED" && token && getStoredToken() === token && typeof window !== "undefined") {
+    window.dispatchEvent(new Event(ACTIVATION_REQUIRED_EVENT));
+  }
   return new ApiError(
     messageVi || `API ${res.status}: ${res.statusText}`,
     res.status,
     code,
+    payload,
   );
 }
 
@@ -382,6 +398,16 @@ export async function requestPasswordResetCode(email: string): Promise<{ message
   return request<{ message_vi: string }>("/auth/password/forgot", {
     method: "POST",
     body: JSON.stringify({ email }),
+  });
+}
+
+export function requestAccountActivation(): Promise<{ message_vi: string }> {
+  return request("/auth/activation/request", { method: "POST" });
+}
+
+export function completeAccountActivation(code: string, newPassword: string): Promise<SessionResponse> {
+  return request("/auth/activation/complete", {
+    method: "POST", body: JSON.stringify({ code, new_password: newPassword }),
   });
 }
 

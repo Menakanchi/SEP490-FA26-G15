@@ -23,11 +23,8 @@ public final class RestJsonAnalysis {
      * never by an uploaded JSON document or a client-provided declaration. */
     public Parsed parseProducer(byte[] bytes, InputResourcePolicy limits, String independentlyExpectedSha256) throws IOException {
         if (bytes.length > limits.maxMemberBytes()) throw BoundedInput.limit("MEMBER_BYTES", "source");
-        Path temporary = Files.createTempFile("fa-json-", ".json");
-        try {
-            Files.write(temporary, bytes);
-            // A transport/storage checksum is NOT an independent producer trust anchor.
-            try (var adapter = new JsonInputAdapter(temporary, limits, independentlyExpectedSha256)) {
+        // A transport/storage checksum is NOT an independent producer trust anchor.
+        try (var adapter = new JsonInputAdapter(bytes, limits, independentlyExpectedSha256)) {
                 String uri = "urn:vehicsim:failure-analysis:sha256:" + sha256(bytes);
                 List<JsonInputAdapter.Entry> entries = new ArrayList<>();
                 for (var entry : adapter.entries()) {
@@ -41,8 +38,7 @@ public final class RestJsonAnalysis {
                     entries.add(new JsonInputAdapter.Entry(entry.runKey(), entry.pointer(), run, entry.issues()));
                 }
                 return new Parsed(adapter.manifest(), entries);
-            }
-        } finally { Files.deleteIfExists(temporary); }
+        }
     }
     public Map<String,Object> diagnose(Run run, Parsed input) {
         return new DiagnosticReport().analyze(run, FailureAnalysisInput.comparator(run, input.runs()), AnalysisContext.empty());

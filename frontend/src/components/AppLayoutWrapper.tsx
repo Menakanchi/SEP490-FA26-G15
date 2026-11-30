@@ -1,14 +1,14 @@
 "use client";
 
-import React from "react";
-import { usePathname } from "next/navigation";
+import React, { useEffect } from "react";
+import { usePathname, useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { VehicSimShell } from "@/components/VehicSimShell";
 import { LandingPage } from "@/components/landing/LandingPage";
 import { useAuth } from "@/context/AuthContext";
 
 /** Trang đứng độc lập (không sidebar, không cần đăng nhập): xác thực và trang giới thiệu. */
-const STANDALONE_PATHS = ["/login", "/register", "/forgot-password", "/gioi-thieu"];
+const STANDALONE_PATHS = ["/login", "/register", "/forgot-password", "/gioi-thieu", "/activate-account"];
 
 /**
  * Mọi trang còn lại (Tổng quan, kịch bản, AEB, phân tích, kiểm định, hồ sơ) dùng khung
@@ -18,7 +18,15 @@ const STANDALONE_PATHS = ["/login", "/register", "/forgot-password", "/gioi-thie
  */
 export function AppLayoutWrapper({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const { isAuthenticated, isLoading } = useAuth();
+  const router = useRouter();
+  const { isAuthenticated, isLoading, user } = useAuth();
+  const mustActivate = isAuthenticated && user?.mustChangePassword === true;
+  useEffect(() => {
+    if (!isLoading && mustActivate && pathname !== "/activate-account") router.replace("/activate-account");
+  }, [isLoading, mustActivate, pathname, router]);
+  if (!isLoading && mustActivate && pathname !== "/activate-account") {
+    return <div role="status" className="flex min-h-dvh items-center justify-center">Đang mở trang kích hoạt…</div>;
+  }
 
   if (STANDALONE_PATHS.includes(pathname)) {
     return (

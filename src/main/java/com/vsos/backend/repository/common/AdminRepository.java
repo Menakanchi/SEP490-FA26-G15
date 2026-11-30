@@ -74,7 +74,10 @@ public class AdminRepository {
     }
 
     public Row user(long id, boolean lock) {
-        return db.first(USERS+" WHERE u.id=?"+(lock ? " FOR UPDATE" : ""),id);
+        // The recovery address and activation flag are available only on the admin detail,
+        // rather than exposing them in the paginated user directory.
+        String detail = USERS.replace("u.id,u.email,", "u.id,u.email,u.personal_email,u.must_change_password,");
+        return db.first(detail+" WHERE u.id=?"+(lock ? " FOR UPDATE" : ""),id);
     }
     public Row workspace(long id, boolean lock) {
         return db.first(WORKSPACES+" WHERE w.id=?"+(lock ? " FOR UPDATE" : ""),id);
@@ -84,6 +87,21 @@ public class AdminRepository {
     }
     public boolean emailExists(String email,long except) {
         return db.first("SELECT id FROM users WHERE email=? AND id<>?",email,except)!=null;
+    }
+    /** Serialize account creation across provisioning, admin creation and public registration. */
+    public void lockAccountCreation() {
+        if (db.first("SELECT id FROM roles WHERE code='EXPERIENCER' FOR UPDATE") == null)
+            throw new IllegalStateException("Missing EXPERIENCER role; account creation unavailable");
+    }
+    public boolean emailOrPersonalEmailExists(String email) {
+        return db.first("SELECT id FROM users WHERE email=? OR personal_email=? LIMIT 1 FOR UPDATE", email, email) != null;
+    }
+    public long createProvisionedUser(String email, String personalEmail, String last, String middle,
+                                      String first, String role, String hash) {
+        return db.insert("""
+            INSERT INTO users(email,personal_email,last_name,middle_name,first_name,role_id,is_active,password_hash,must_change_password)
+            VALUES(?,?,?,?,?,(SELECT id FROM roles WHERE code=?),TRUE,?,TRUE)
+            """,email,personalEmail,last,middle,first,role,hash);
     }
     public boolean workspaceNameExists(String name,long except) {
         return db.first("SELECT id FROM workspaces WHERE name=? AND id<>?",name,except)!=null;

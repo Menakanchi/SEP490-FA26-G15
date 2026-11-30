@@ -23,4 +23,5 @@ public class LoginRequest {
     @com.fasterxml.jackson.annotation.JsonProperty("mfa_code")
     @Size(max = 64, message = "Mã xác thực quá dài")
     private String mfaCode;
+    @Override public String toString() { return "LoginRequest[redacted]"; }
 }

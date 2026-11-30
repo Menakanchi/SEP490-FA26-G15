@@ -27,6 +27,13 @@ public class User {
     @Column(nullable = false, unique = true, length = 255)
     private String email;
 
+    @Column(name = "personal_email", length = 255, unique = true)
+    private String personalEmail;
+
+    @Column(name = "must_change_password", nullable = false)
+    @Builder.Default
+    private Boolean mustChangePassword = false;
+
     @Column(name = "password_hash", nullable = false, length = 255)
     private String passwordHash;
 

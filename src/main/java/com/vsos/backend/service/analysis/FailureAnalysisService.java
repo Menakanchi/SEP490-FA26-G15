@@ -72,11 +72,20 @@ public class FailureAnalysisService {
 
     /** Module 2 calls this inside the same transaction that commits the completed simulation result. */
     public Map<String,Object> persistProducerResult(Row run, byte[] raw) throws IOException {
+        return persistProducerResult(run, raw, true);
+    }
+
+    /** Run completion only needs persistence and conflict validation, not the interactive source view. */
+    public void persistProducerResultForRun(Row run, byte[] raw) throws IOException {
+        persistProducerResult(run, raw, false);
+    }
+
+    private Map<String,Object> persistProducerResult(Row run, byte[] raw, boolean includeView) throws IOException {
         long project = run.lng("project_id"), id = run.lng("id"), attempt = run.lng("attempt");
         var provenance = obj("origin", "MODULE2_RESULT_DATABASE", "selection_kind", "RUN", "selection_id", id,
                 "project_id", project, "run_id", id, "attempt", attempt, "original_result_bytes_preserved", true);
         return ingest(project, run.lng("created_by_user_id"), new ByteArrayInputStream(raw), raw.length, null,
-                provenance, SOURCE_BYTES, producerResultKey(project, id, attempt));
+                provenance, SOURCE_BYTES, producerResultKey(project, id, attempt), includeView);
     }
 
     /** The numeric run's current committed attempt is the only official input; never searches disk or uploaded peers. */
@@ -96,11 +105,11 @@ public class FailureAnalysisService {
 
     private Map<String, Object> ingest(long project, long user, InputStream stream, long length, String expectedSha,
                                        Map<String, Object> acquisition, int maxBytes) throws IOException {
-        return ingest(project, user, stream, length, expectedSha, acquisition, maxBytes, null);
+        return ingest(project, user, stream, length, expectedSha, acquisition, maxBytes, null, true);
     }
 
     private Map<String, Object> ingest(long project, long user, InputStream stream, long length, String expectedSha,
-                                       Map<String, Object> acquisition, int maxBytes, String producerKey) throws IOException {
+                                       Map<String, Object> acquisition, int maxBytes, String producerKey, boolean includeView) throws IOException {
         store.requireWritableProject(project);
         if (length > maxBytes) {
             throw new FailureAnalysisException(413, "SOURCE_BYTES_EXCEEDED");
@@ -126,7 +135,7 @@ public class FailureAnalysisService {
                 verify(existing);
                 if (producerKey != null && !digest.equals(existing.byteDigest()))
                     throw new FailureAnalysisException(409, "DB_PRODUCER_RESULT_REVISION_CONFLICT");
-                return sourceView(existing);
+                return includeView ? sourceView(existing) : Map.of();
             }
             var parsed = core.parse(bytes, policy(RESOURCE_BYTES));
             List<Object> identities = new ArrayList<>();
@@ -152,7 +161,7 @@ public class FailureAnalysisService {
             Resource saved = store.saveSource(resource(Kind.SOURCE, project, null, null, key, identity, bytes, meta));
             if (producerKey != null && !digest.equals(saved.byteDigest()))
                 throw new FailureAnalysisException(409, "DB_PRODUCER_RESULT_REVISION_CONFLICT");
-            return sourceView(saved);
+            return includeView ? sourceView(saved) : Map.of();
         } finally {
             if (interactive) slots.release();
         }

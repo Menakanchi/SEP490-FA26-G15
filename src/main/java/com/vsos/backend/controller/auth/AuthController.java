@@ -1,6 +1,7 @@
 package com.vsos.backend.controller.auth;
 
 import com.vsos.backend.config.OpenApiConfig;
+import com.vsos.backend.dto.auth.AuthRequests;
 import com.vsos.backend.dto.auth.AuthRequests.EmailRequest;
 import com.vsos.backend.dto.auth.AuthRequests.PasswordChangeRequest;
 import com.vsos.backend.dto.auth.AuthRequests.PasswordResetRequest;
@@ -92,6 +93,19 @@ public class AuthController {
     }
 
     // ---- cần đăng nhập
+
+    @PostMapping("/activation/request")
+    public ResponseEntity<Map<String, String>> requestActivation(@AuthenticationPrincipal CustomUserDetails user, HttpServletRequest http) {
+        authService.requestActivation(user.getUsername(), authVersion(user), clientIp(http));
+        return ResponseEntity.accepted().body(Map.of("message_vi", OTP_SENT_MESSAGE));
+    }
+
+    @PostMapping("/activation/complete")
+    public ResponseEntity<AuthResponse> completeActivation(@AuthenticationPrincipal CustomUserDetails user,
+            @Valid @RequestBody AuthRequests.ActivationRequest body) {
+        return ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore())
+                .body(authService.completeActivation(user.getUsername(), authVersion(user), body.code(), body.newPassword()));
+    }
 
     @GetMapping("/mfa/status")
     public ResponseEntity<Map<String, Boolean>> mfaStatus(@AuthenticationPrincipal CustomUserDetails user) {

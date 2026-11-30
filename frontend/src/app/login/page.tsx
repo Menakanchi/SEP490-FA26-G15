@@ -72,7 +72,7 @@ export default function LoginPage() {
     setMfaError(null);
     try {
       const user = await login(email, password, mfaCode);
-      router.push(homeFor(user.role));
+      router.push(user.mustChangePassword ? "/activate-account" : homeFor(user.role));
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : "Không thể đăng nhập. Vui lòng thử lại.";
       const needsMfa = err instanceof ApiError && err.status === 401 &&

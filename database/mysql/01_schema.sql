@@ -1,5 +1,5 @@
 -- =====================================================================
--- VehicSim — MySQL 8.4 schema (42 bảng) — bản chuẩn hóa Scope luận văn & Đồ án tốt nghiệp
+-- VehicSim — MySQL 8.4 schema (44 bảng) — bản chuẩn hóa Scope luận văn & Đồ án tốt nghiệp
 -- Bảng lịch sử thứ 30 thuộc ADR-047 Proposed (migration 013).
 -- Phạm vi kỹ thuật: 4 tham số AEB + 3 mục tiêu MOBO + 7 Category kịch bản Euro NCAP
 -- Từ điển dữ liệu (nghĩa từng cột, ai ghi, JSON): docs/vehicsim/database-schema.md
@@ -40,6 +40,8 @@ CREATE TABLE users (
   auth_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
   id            BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   email         VARCHAR(255)  NOT NULL,
+  personal_email VARCHAR(255) NULL COMMENT 'Email cá nhân nhận thông tin tài khoản, nếu được cung cấp',
+  must_change_password BOOLEAN NOT NULL DEFAULT FALSE,
   password_hash VARCHAR(255)  NOT NULL,
   role_id       INT UNSIGNED  NOT NULL COMMENT 'Mỗi người đúng 1 role; tự đăng ký = EXPERIENCER',
   is_active     BOOLEAN       NOT NULL DEFAULT TRUE COMMENT 'ADMIN khóa/mở user; không xóa cứng để giữ lịch sử',
@@ -57,9 +59,59 @@ CREATE TABLE users (
   updated_at    DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
   UNIQUE KEY uq_users_email (email),
+  UNIQUE KEY uq_users_personal_email (personal_email),
   UNIQUE KEY uq_users_phone (phone_number),
   KEY idx_users_role (role_id),
   CONSTRAINT fk_users_role FOREIGN KEY (role_id) REFERENCES roles(id) ON DELETE RESTRICT ON UPDATE RESTRICT
+) ENGINE=InnoDB;
+
+-- Yêu cầu cấp tài khoản hệ thống, độc lập với workspace và project.
+CREATE TABLE account_requests (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  title VARCHAR(255) NOT NULL,
+  description TEXT NOT NULL,
+  requested_by_user_id BIGINT UNSIGNED NOT NULL,
+  file_name VARCHAR(255) NOT NULL,
+  file_content MEDIUMBLOB NOT NULL,
+  status ENUM('PENDING','APPROVED','REJECTED') NOT NULL DEFAULT 'PENDING',
+  decided_by_user_id BIGINT UNSIGNED NULL,
+  rejection_reason TEXT NULL,
+  created_date DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  decided_at DATETIME NULL,
+  PRIMARY KEY (id),
+  KEY idx_account_requests_requester_status (requested_by_user_id, status, id),
+  KEY idx_account_requests_status (status, id),
+  CONSTRAINT fk_account_request_requester FOREIGN KEY (requested_by_user_id) REFERENCES users(id) ON DELETE RESTRICT,
+  CONSTRAINT fk_account_request_decider FOREIGN KEY (decided_by_user_id) REFERENCES users(id) ON DELETE RESTRICT
+) ENGINE=InnoDB;
+
+-- Email chờ được giữ duy nhất giữa các ticket; service giải phóng khi ticket không còn PENDING.
+CREATE TABLE account_request_items (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  request_id BIGINT UNSIGNED NOT NULL,
+  `row_number` INT UNSIGNED NOT NULL,
+  last_name VARCHAR(80) NOT NULL,
+  middle_name VARCHAR(80) NULL,
+  first_name VARCHAR(80) NOT NULL,
+  personal_email VARCHAR(255) NOT NULL,
+  pending_personal_email VARCHAR(255) NULL,
+  requested_role ENUM('ENGINEER','REVIEWER') NOT NULL,
+  generated_email VARCHAR(255) NULL,
+  created_user_id BIGINT UNSIGNED NULL,
+  email_status ENUM('PENDING','SENT','FAILED') NOT NULL DEFAULT 'PENDING',
+  email_sent_at DATETIME NULL,
+  email_lease_token VARCHAR(36) NULL,
+  email_lease_until DATETIME NULL,
+  email_attempts INT UNSIGNED NOT NULL DEFAULT 0,
+  error_message TEXT NULL,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_account_item_row (request_id, `row_number`),
+  UNIQUE KEY uq_account_item_pending_email (pending_personal_email),
+  UNIQUE KEY uq_account_item_created_user (created_user_id),
+  KEY idx_account_item_request (request_id, id),
+  KEY idx_account_item_delivery (email_status, email_lease_until, id),
+  CONSTRAINT fk_account_item_request FOREIGN KEY (request_id) REFERENCES account_requests(id) ON DELETE CASCADE,
+  CONSTRAINT fk_account_item_user FOREIGN KEY (created_user_id) REFERENCES users(id) ON DELETE RESTRICT
 ) ENGINE=InnoDB;
 
 -- Ảnh mới và users.avatar_url cập nhật trong cùng transaction; ảnh cũ trên đĩa vẫn đọc được.
@@ -720,6 +772,7 @@ CREATE TABLE simulation_runs (
   KEY idx_sr_analysis (project_id, analysis_result_id, aeb_version_id),
   KEY idx_sr_purpose (purpose, status),
   KEY idx_sr_creator (created_by_user_id),
+  KEY idx_sr_repetition (scenario_version_id, aeb_version_id, aeb_mode, carla_vehicle_model_id, simulator_version, random_seed),
   CONSTRAINT fk_sr_project    FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE RESTRICT ON UPDATE RESTRICT,
   CONSTRAINT fk_sr_scenario   FOREIGN KEY (project_id, scenario_id) REFERENCES scenarios(project_id, id) ON DELETE RESTRICT ON UPDATE RESTRICT,
   CONSTRAINT fk_sr_variant    FOREIGN KEY (scenario_id, scenario_version_id) REFERENCES scenario_versions(scenario_id, id) ON DELETE RESTRICT ON UPDATE RESTRICT,

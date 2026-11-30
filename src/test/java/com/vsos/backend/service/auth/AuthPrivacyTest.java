@@ -50,6 +50,7 @@ class AuthPrivacyTest {
     private MailService mail;
     private LegacyAwarePasswordEncoder encoder;
     private MfaService mfa;
+    private JwtService jwt;
     private AuthService auth;
 
     @BeforeEach
@@ -62,7 +63,9 @@ class AuthPrivacyTest {
         when(encoder.dummyHash()).thenReturn("dummy");
         when(otpService.issue(any(), anyString())).thenReturn(Optional.of("123456"));
         when(otpService.reserveLogin(anyString(), org.mockito.ArgumentMatchers.anyInt())).thenReturn("attempt");
-        auth = new AuthService(users, mock(RoleRepository.class), encoder, mock(JwtService.class), otpService, mail, PROPS, mfa, mock(jakarta.persistence.EntityManager.class), mock(org.springframework.context.ApplicationEventPublisher.class));
+        jwt = mock(JwtService.class);
+        when(jwt.keyedDigest(anyString(), org.mockito.ArgumentMatchers.anyInt())).thenAnswer(i -> "digest-" + i.getArgument(0));
+        auth = new AuthService(users, mock(RoleRepository.class), encoder, jwt, otpService, mail, PROPS, mfa, mock(jakarta.persistence.EntityManager.class), mock(org.springframework.context.ApplicationEventPublisher.class));
         ReflectionTestUtils.setField(auth, "appEnv", "development");
     }
 
@@ -102,6 +105,148 @@ class AuthPrivacyTest {
         auth.requestPasswordReset("off@example.com", "1.1.1.1");
         verify(otpService, never()).issue(any(), any());
         verify(mail, never()).sendOtp(any(), any(), any());
+    }
+
+    @Test
+    void internalResetSendsOtpToPersonalEmailAndBindsAccountAndSession() {
+        User user = account("user@vehicsim.com");
+        user.setPersonalEmail("personal@example.com");
+        user.setAuthVersion(4L);
+        when(users.findByEmail(user.getEmail())).thenReturn(Optional.of(user));
+        auth.requestPasswordReset(user.getEmail(), "1.1.1.1");
+        ArgumentCaptor<String> key = ArgumentCaptor.forClass(String.class);
+        verify(otpService).issue(eq(OtpService.Purpose.RESET), key.capture());
+        assertThat(key.getValue()).startsWith("user:1:4:");
+        verify(mail).sendOtp("personal@example.com", "123456", OtpService.Purpose.RESET);
+    }
+
+    @Test
+    void legacyResetUsesLoginAsRecipientButBindsAccountAndCredential() {
+        User user = account("legacy@example.com");
+        user.setAuthVersion(2L);
+        when(users.findByEmail(user.getEmail())).thenReturn(Optional.of(user));
+        auth.requestPasswordReset(user.getEmail(), "ip");
+        user.setAuthVersion(3L);
+        auth.requestPasswordReset(user.getEmail(), "ip");
+        ArgumentCaptor<String> keys = ArgumentCaptor.forClass(String.class);
+        verify(otpService, org.mockito.Mockito.times(2)).issue(eq(OtpService.Purpose.RESET), keys.capture());
+        assertThat(keys.getAllValues().get(0)).startsWith("user:1:2:");
+        assertThat(keys.getAllValues().get(1)).startsWith("user:1:3:");
+        assertThat(keys.getAllValues()).doesNotHaveDuplicates();
+        verify(mail, org.mockito.Mockito.times(2)).sendOtp("legacy@example.com", "123456", OtpService.Purpose.RESET);
+    }
+
+    @Test
+    void personalEmailOrCredentialChangesInvalidateInternalOtpIdentity() {
+        User user = account("user@vehicsim.com");
+        user.setPersonalEmail("one@example.com");
+        user.setAuthVersion(4L);
+        when(users.findByEmail(user.getEmail())).thenReturn(Optional.of(user));
+        auth.requestPasswordReset(user.getEmail(), "ip");
+        user.setPersonalEmail("two@example.com");
+        auth.requestPasswordReset(user.getEmail(), "ip");
+        user.setAuthVersion(5L);
+        auth.requestPasswordReset(user.getEmail(), "ip");
+        ArgumentCaptor<String> keys = ArgumentCaptor.forClass(String.class);
+        verify(otpService, org.mockito.Mockito.times(3)).issue(eq(OtpService.Purpose.RESET), keys.capture());
+        assertThat(keys.getAllValues()).doesNotHaveDuplicates();
+    }
+
+    @Test
+    void resetFromPersonalEmailActivatesOnlyAfterValidCode() {
+        User user = account("user@vehicsim.com");
+        user.setPersonalEmail("personal@example.com");
+        user.setAuthVersion(4L);
+        user.setMustChangePassword(true);
+        when(users.findLockedByEmail(user.getEmail())).thenReturn(Optional.of(user));
+        assertThatThrownBy(() -> auth.resetPassword(user.getEmail(), "000000", "new-password"))
+                .isInstanceOf(ResponseStatusException.class);
+        assertThat(user.getMustChangePassword()).isTrue();
+        when(otpService.verify(eq(OtpService.Purpose.RESET), anyString(), eq("123456"))).thenReturn(true);
+        when(encoder.encode("new-password")).thenReturn("new-hash");
+        auth.resetPassword(user.getEmail(), "123456", "new-password");
+        assertThat(user.getMustChangePassword()).isFalse();
+        assertThat(user.getPasswordHash()).isEqualTo("new-hash");
+        assertThat(user.getAuthVersion()).isEqualTo(5L);
+    }
+
+    @Test
+    void resetCannotActivateByKeepingTemporaryPassword() {
+        User user = account("user@vehicsim.com");
+        user.setPersonalEmail("personal@example.com");
+        user.setAuthVersion(4L);
+        user.setMustChangePassword(true);
+        when(users.findLockedByEmail(user.getEmail())).thenReturn(Optional.of(user));
+        when(otpService.verify(eq(OtpService.Purpose.RESET), anyString(), eq("123456"))).thenReturn(true);
+        when(encoder.matches("same-password", "stored")).thenReturn(true);
+        assertThatThrownBy(() -> auth.resetPassword(user.getEmail(), "123456", "same-password"))
+                .isInstanceOf(ResponseStatusException.class);
+        assertThat(user.getMustChangePassword()).isTrue();
+        assertThat(user.getPasswordHash()).isEqualTo("stored");
+        verify(users, never()).save(any());
+    }
+
+    @Test
+    void accountOtpRateLimitIsStableAcrossSessionsAndSharedByResetAndActivation() {
+        User user = account("user@vehicsim.com");
+        user.setPersonalEmail("personal@example.com");
+        user.setAuthVersion(4L);
+        user.setMustChangePassword(true);
+        when(users.findByEmail(user.getEmail())).thenReturn(Optional.of(user));
+        when(users.findLockedByEmail(user.getEmail())).thenReturn(Optional.of(user));
+        when(otpService.hitRateLimit(eq("otp_user"), eq("1"), org.mockito.ArgumentMatchers.anyInt())).thenReturn(true);
+        auth.requestPasswordReset(user.getEmail(), "ip-a"); // remains indistinguishable from unknown account
+        assertThatThrownBy(() -> auth.requestActivation(user.getEmail(), 4L, "ip-b"))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS));
+        user.setAuthVersion(5L);
+        assertThatThrownBy(() -> auth.requestActivation(user.getEmail(), 5L, "ip-c"))
+                .isInstanceOf(ResponseStatusException.class);
+        verify(otpService, org.mockito.Mockito.times(3)).hitRateLimit(eq("otp_user"), eq("1"), org.mockito.ArgumentMatchers.anyInt());
+        verify(otpService, never()).issue(any(), any());
+        verify(mail, never()).sendOtp(any(), any(), any());
+    }
+
+    @Test
+    void activationRequiresOtpAndChangesPasswordBeforeGivingFullSession() {
+        User user = account("user@vehicsim.com");
+        user.setPersonalEmail("personal@example.com");
+        user.setAuthVersion(4L);
+        user.setMustChangePassword(true);
+        when(users.findLockedByEmail(user.getEmail())).thenReturn(Optional.of(user));
+        when(otpService.verify(eq(OtpService.Purpose.ACTIVATE), anyString(), eq("123456"))).thenReturn(true);
+        when(encoder.encode("new-password")).thenReturn("new-hash");
+        when(users.saveAndFlush(user)).thenReturn(user);
+        auth.completeActivation(user.getEmail(), 4L, "123456", "new-password");
+        assertThat(user.getMustChangePassword()).isFalse();
+        assertThat(user.getPasswordHash()).isEqualTo("new-hash");
+        assertThat(user.getAuthVersion()).isEqualTo(5L);
+    }
+
+    @Test
+    void badOrStaleActivationNeverChangesPassword() {
+        User user = account("user@vehicsim.com");
+        user.setPersonalEmail("personal@example.com");
+        user.setAuthVersion(4L);
+        user.setMustChangePassword(true);
+        when(users.findLockedByEmail(user.getEmail())).thenReturn(Optional.of(user));
+        assertThatThrownBy(() -> auth.completeActivation(user.getEmail(), 4L, "000000", "new-password"))
+                .isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> auth.completeActivation(user.getEmail(), 3L, "123456", "new-password"))
+                .isInstanceOf(ResponseStatusException.class);
+        assertThat(user.getMustChangePassword()).isTrue();
+        assertThat(user.getPasswordHash()).isEqualTo("stored");
+        verify(users, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void publicRegistrationCannotUseInternalDomainOrAnotherUsersPersonalEmail() {
+        assertThatThrownBy(() -> auth.requestRegistration("USER@vehicsim.com", "1.1.1.1"))
+                .isInstanceOf(ResponseStatusException.class);
+        when(users.existsByPersonalEmail("personal@example.com")).thenReturn(true);
+        assertThatThrownBy(() -> auth.requestRegistration("personal@example.com", "1.1.1.1"))
+                .isInstanceOf(ResponseStatusException.class);
+        verify(otpService, never()).issue(any(), any());
     }
 
     @Test

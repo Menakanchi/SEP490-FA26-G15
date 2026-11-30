@@ -1,6 +1,9 @@
 "use client";
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useAuth } from "@/context/AuthContext";
+import { accountRequestNotificationHref } from "@/components/notificationNavigation";
 import { compactActionClass, cx } from "@/components/VehicSimUi";
 import { vehicsimApi } from "@/services/vehicsim";
 import type { NotificationItem } from "@/types/vehicsim";
@@ -28,6 +31,8 @@ function ago(iso: string): string {
 
 /** Chuông thông báo ở thanh trên (M10): số chưa đọc, danh sách 20 thông báo mới nhất, đánh dấu đã đọc. */
 export function NotificationBell() {
+  const router = useRouter();
+  const { user } = useAuth();
   const [open, setOpen] = useState(false);
   const [unread, setUnread] = useState(0);
   const [items, setItems] = useState<NotificationItem[] | null>(null);
@@ -143,12 +148,17 @@ export function NotificationBell() {
           {error && <p className="px-4 py-3 text-[12px] text-vehicsim-danger">{error}</p>}
           <div className="max-h-[420px] overflow-y-auto">
             {items && items.length === 0 && <p className="px-4 py-8 text-center text-[13px] text-vehicsim-muted">Chưa có thông báo nào.</p>}
-            {(items ?? []).map((n) => (
+            {(items ?? []).map((n) => {
+              const href = accountRequestNotificationHref(n, user?.roleCode);
+              return (
               <button
                 key={n.id}
                 type="button"
-                disabled={n.is_read}
-                onClick={() => markRead(n)}
+                disabled={n.is_read && !href}
+                onClick={() => {
+                  void markRead(n);
+                  if (href) { setOpen(false); router.push(href); }
+                }}
                 className={cx(
                   "mx-3 my-2 flex w-[calc(100%-1.5rem)] gap-3 rounded-lg border border-solid border-vehicsim-line-strong px-4 py-3 text-left enabled:hover:bg-vehicsim-soft disabled:cursor-default",
                   !n.is_read && "bg-vehicsim-decision-bg/40",
@@ -162,10 +172,10 @@ export function NotificationBell() {
                     {TYPE_LABEL[n.type] ?? n.type}
                     {n.workspace_name ? ` · ${n.workspace_name}` : ""} · {ago(n.created_date)}
                   </span>
-                  {!n.is_read && <span className="text-[11px] font-semibold text-vehicsim-decision">Đánh dấu đã đọc</span>}
+                  {href ? <span className="text-[11px] font-semibold text-vehicsim-decision">Xem yêu cầu</span> : !n.is_read && <span className="text-[11px] font-semibold text-vehicsim-decision">Đánh dấu đã đọc</span>}
                 </span>
               </button>
-            ))}
+            ); })}
           </div>
         </div>
       )}

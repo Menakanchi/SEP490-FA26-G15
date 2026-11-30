@@ -17,15 +17,20 @@ export interface TrialSelections {
 
 /**
  * Trial nào đã được chọn: dựng từ danh sách phiên bản AEB và kiểm thử hồi quy sẵn có, không thêm trường vào API tối ưu
- * (source {@code OptimizationService} được Failure Analysis ghim hash để audit). Tải lại mỗi khi danh sách trial đổi (sau khi chọn).
+ * Tải lại khi tập candidate thay đổi, khi quay lại trang hoặc định kỳ để thấy thay đổi từ người dùng khác.
  */
-export function useTrialSelections(trials: unknown) {
+export function useTrialSelections(selectionKey: string | null) {
   const [state, setState] = useState<TrialSelections>({ versionStatus: {}, latestTest: {} });
   // A read started before selection may finish afterwards with an older list.
   const selectedHere = useRef<Record<number, number>>({});
   useEffect(() => {
+    if (!selectionKey) return;
     let alive = true;
-    Promise.all([vehicsimApi.aebVersions(), vehicsimApi.regressions()])
+    let inFlight = false;
+    const load = () => {
+      if (inFlight || document.hidden) return;
+      inFlight = true;
+      Promise.all([vehicsimApi.aebVersions(), vehicsimApi.regressions()])
       .then(([versions, tests]) => {
         if (!alive) return;
         const versionStatus: Record<number, string> = {};
@@ -38,9 +43,21 @@ export function useTrialSelections(trials: unknown) {
         });
         setState({ versionStatus, latestTest });
       })
-      .catch(() => { /* Không tải được thì giữ nút chọn như cũ; backend vẫn kiểm khi tạo kiểm thử. */ });
-    return () => { alive = false; };
-  }, [trials]);
+      .catch(() => { /* Không tải được thì giữ nút chọn như cũ; backend vẫn kiểm khi tạo kiểm thử. */ })
+      .finally(() => { inFlight = false; });
+    };
+    load();
+    const interval = setInterval(load, 30000);
+    const onVisible = () => { if (!document.hidden) load(); };
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("focus", load);
+    return () => {
+      alive = false;
+      clearInterval(interval);
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("focus", load);
+    };
+  }, [selectionKey]);
   const markSelected = (candidateId: number, regressionId: number) => {
     selectedHere.current[candidateId] = regressionId;
     setState(current => ({ ...current, latestTest: { ...current.latestTest, [candidateId]: regressionId } }));

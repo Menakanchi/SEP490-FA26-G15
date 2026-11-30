@@ -51,4 +51,5 @@ public class RegisterRequest {
 
     @Size(max = 5000, message = "Giới thiệu tối đa 5000 ký tự")
     private String bio;
+    @Override public String toString() { return "RegisterRequest[redacted]"; }
 }

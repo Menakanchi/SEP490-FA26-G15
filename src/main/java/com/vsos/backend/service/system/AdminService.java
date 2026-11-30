@@ -74,7 +74,8 @@ public class AdminService {
     @Transactional
     public Map<String,Object> createUser(long actor,UserRequest b) {
         String email=email(b.email());
-        if(repo.emailExists(email,0)) throw invalid("Email đã được sử dụng");
+        repo.lockAccountCreation();
+        if(repo.emailOrPersonalEmailExists(email)) throw invalid("Email đã được sử dụng");
         if(b.password()==null || b.password().length()<8 || b.password().getBytes(StandardCharsets.UTF_8).length>72)
             throw invalid("Mật khẩu phải ít nhất 8 ký tự và tối đa 72 byte UTF-8");
         long id=repo.createUser(email,b.lastName().trim(),clean(b.middleName()),b.firstName().trim(),

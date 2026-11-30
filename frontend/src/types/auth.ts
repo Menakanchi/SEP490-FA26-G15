@@ -22,6 +22,7 @@ export interface User {
   roleCode?: string;
   /** Tên hiển thị dự phòng. Tài khoản VehicSim không có username riêng nên đây chính là email. */
   username: string;
+  mustChangePassword: boolean;
 }
 
 /** Hình dạng user mà backend `/auth/*` trả về. */
@@ -32,6 +33,7 @@ export interface ApiUser {
   role: string;
   /** Đường dẫn tương đối tới ảnh đại diện trên máy chủ; null nếu chưa có. */
   avatar_url?: string | null;
+  must_change_password?: boolean;
 }
 
 export interface SessionResponse {
@@ -49,6 +51,7 @@ export interface AuthContextType {
   isLoading: boolean;
   login: (email: string, password: string, mfaCode?: string) => Promise<User>;
   acceptSecuritySession: (session: SessionResponse) => void;
+  completeActivation: (code: string, password: string) => Promise<User>;
   /** Đăng ký một bước: tạo tài khoản EXPERIENCER và đăng nhập luôn. */
   register: (payload: RegisterPayload) => Promise<User>;
   /** Đăng ký 2 bước (mã OTP gửi qua email đã xin bằng `requestRegisterCode`): mã đúng thì tạo tài khoản và đăng nhập luôn. */

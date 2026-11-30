@@ -174,6 +174,14 @@ const GROUPS: Group[] = [
     roles: WORKSPACE_ROLES,
   },
   {
+    key: "account-requests",
+    label: "Yêu cầu cấp tài khoản",
+    icon: taskIcon,
+    href: "/account-requests",
+    prefix: "/account-requests",
+    roles: ["MANAGER"],
+  },
+  {
     key: "my-work",
     label: "Nhiệm vụ & Báo cáo",
     icon: taskIcon,
@@ -515,8 +523,8 @@ function TeamNav({ role }: { role: string }) {
         },
         {
           id: "workspace",
-          title: "Hệ thống & Quản trị",
-          groups: GROUPS.filter((g) => g.key === "workspace"),
+          title: "Không gian làm việc",
+          groups: GROUPS.filter((g) => ["workspace", "account-requests"].includes(g.key)),
         },
       ]
     : team

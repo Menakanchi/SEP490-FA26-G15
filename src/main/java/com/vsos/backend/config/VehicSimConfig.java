@@ -27,6 +27,18 @@ public class VehicSimConfig {
         return executor;
     }
 
+    /** Campaign orchestration must not occupy the queue used by ordinary simulation runs. */
+    @Bean(name = "optimizationExecutor")
+    public TaskExecutor optimizationExecutor() {
+        ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
+        executor.setCorePoolSize(1);
+        executor.setMaxPoolSize(1);
+        executor.setQueueCapacity(100_000);
+        executor.setThreadNamePrefix("vs-optimization-");
+        executor.setDaemon(true);
+        return executor;
+    }
+
     /**
      * Gửi mail OTP chạy nền trên pool riêng. Trước đây {@code @Async} dùng chung {@code simulationExecutor}
      * (1 luồng khi chạy CARLA, hàng đợi 100 000), nên mã xác minh phải xếp sau mọi lượt mô phỏng đang chờ.
@@ -39,6 +51,20 @@ public class VehicSimConfig {
         executor.setQueueCapacity(500);
         executor.setThreadNamePrefix("vs-mail-");
         executor.setDaemon(true);
+        return executor;
+    }
+
+    /** Bounded provisioning pool: long SMTP deliveries must not occupy the OTP pool. */
+    @Bean(name = "accountDeliveryExecutor")
+    public TaskExecutor accountDeliveryExecutor() {
+        ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
+        executor.setCorePoolSize(1);
+        executor.setMaxPoolSize(2);
+        executor.setQueueCapacity(64);
+        executor.setThreadNamePrefix("vs-account-mail-");
+        executor.setDaemon(true);
+        // An event is only a wake-up; durable PENDING rows will be polled if the pool is full.
+        executor.setRejectedExecutionHandler(new java.util.concurrent.ThreadPoolExecutor.DiscardPolicy());
         return executor;
     }
 

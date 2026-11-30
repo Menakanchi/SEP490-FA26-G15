@@ -30,6 +30,7 @@ try{
   const req=route.request(),url=new URL(req.url()),p=url.pathname.replace("/api/v1","");
   const reply=(body,status=200)=>route.fulfill({status,contentType:"application/json",body:JSON.stringify(body),headers:{"Access-Control-Allow-Origin":"*"}});
   if(req.method()==="OPTIONS")return route.fulfill({status:204,headers:{"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"authorization,content-type","Access-Control-Allow-Methods":"GET,POST,OPTIONS"}});
+  if(p==="/vehicsim/admin/account-requests")return reply({items:[],total:0,page:0,size:1});
   if(p==="/auth/login")return reply({access_token:"admin-entry-fixture-only",token_type:"bearer",expires_in:3600,user:{...actor,role}});
   if(p==="/auth/me")return reply({...actor,role});
   if(req.method()==="GET"&&p==="/auth/mfa/status")return reply({enabled:false});
@@ -162,8 +163,8 @@ try{
  await page.getByRole("button",{name:"Đăng nhập",exact:true}).click();
  await page.waitForURL(base+"/workspace");
  await page.getByText("Bạn chưa được giao workspace nào",{exact:true}).waitFor();
- assert.deepEqual(await nav().locator("a[href]").evaluateAll(nodes=>nodes.map(n=>n.getAttribute("href"))),["/vehicles","/workspace"]);
- assert(await nav().getByText("Hệ thống & Quản trị",{exact:true}).isVisible());
+ assert.deepEqual(await nav().locator("a[href]").evaluateAll(nodes=>nodes.map(n=>n.getAttribute("href"))),["/vehicles","/workspace","/account-requests"]);
+ assert(await nav().getByText("Không gian làm việc",{exact:true}).isVisible());
  await nav().getByRole("link",{name:"Phương tiện & Cấu hình",exact:true}).click();
  await page.waitForURL(base+"/vehicles");
  await page.getByText("Xe kiểm thử",{exact:true}).first().waitFor();
