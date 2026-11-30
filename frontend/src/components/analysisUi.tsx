@@ -25,13 +25,13 @@ export const eligible = (run: AnalysisRun) => run.aeb_mode !== "OFF" && run.stat
 /** Remount only local analysis state when ownership changes; providers/transport stay unchanged. */
 export function AnalysisScope({ children }: { children: ReactNode }) {
   const { user, isLoading } = useAuth();
-  const { ctx, choosing, error, refresh } = useVehicSimContext();
+  const { ctx, choosing, error, noProjectInScope, refresh } = useVehicSimContext();
   if (user && ctx && !choosing && !error) return <Fragment key={`${user.id}:${ctx.project.id}`}>{children}</Fragment>;
   return <VehicSimPage title="Dữ liệu & kết quả" crumbs={[{ label: "Phân tích" }, { label: "Dữ liệu & kết quả" }]}>
     {isLoading ? <AnalysisLoading /> : <section className="analysis-panel analysis-state" role="status">
-      <h2>{!user ? "Cần đăng nhập" : choosing ? "Chưa chọn dự án" : error ? "Chưa tải được ngữ cảnh dự án" : "Đang tải ngữ cảnh dự án"}</h2>
-      <p>{!user ? "Đăng nhập lại để xem dữ liệu của bạn." : choosing ? "Chọn dự án ở khu vực dự án để xem các lượt chạy." : "Chờ ngữ cảnh dự án sẵn sàng; dữ liệu của dự án trước không được hiển thị tại đây."}</p>
-      {user && error && <button className="analysis-button" onClick={() => void refresh()}>Thử tải lại ngữ cảnh</button>}
+      <h2>{!user ? "Cần đăng nhập" : noProjectInScope ? "Chưa có project trong workspace" : choosing ? "Chưa chọn dự án" : error ? "Chưa tải được ngữ cảnh dự án" : "Đang tải ngữ cảnh dự án"}</h2>
+      <p>{!user ? "Đăng nhập lại để xem dữ liệu của bạn." : noProjectInScope ? "Khi có project trong workspace, bạn có thể xem các lượt chạy tại đây." : choosing ? "Chọn dự án ở khu vực dự án để xem các lượt chạy." : "Chờ ngữ cảnh dự án sẵn sàng; dữ liệu của dự án trước không được hiển thị tại đây."}</p>
+      {user && error && !noProjectInScope && <button className="analysis-button" onClick={() => void refresh()}>Thử tải lại ngữ cảnh</button>}
     </section>}
   </VehicSimPage>;
 }

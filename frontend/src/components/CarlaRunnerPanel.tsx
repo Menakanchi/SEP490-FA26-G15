@@ -17,7 +17,7 @@ import { formatObjective } from "./analysis/analysisMetricFormat";
 const statusLabel = { PENDING: "Đang chờ", RUNNING: "Đang chạy", COMPLETED: "Hoàn thành", FAILED: "Lỗi thực thi", STOPPED: "Đã hủy" };
 
 export function CarlaRunnerPanel({ tab, onViewRuns }: { tab: "run" | "history" | "result" | "telemetry"; onViewRuns: () => void }) {
-  const { ctx, canWrite } = useVehicSimContext();
+  const { ctx, canWrite, noProjectInScope } = useVehicSimContext();
   const { user } = useAuth();
   const archivedWorkspace = ctx !== null && ctx.project_writable === false;
   const canEditRuns = ctx !== null && canWrite;
@@ -67,7 +67,7 @@ export function CarlaRunnerPanel({ tab, onViewRuns }: { tab: "run" | "history" |
     if (activeRunsKey.current !== runsKey) return [];
     const request = ++runRequest.current;
     try {
-      const rows = await (!showAllFamilies && !familyId ? Promise.resolve([]) : vehicsimApi.carlaRuns(
+      const rows = await (noProjectInScope || (!showAllFamilies && !familyId) ? Promise.resolve([]) : vehicsimApi.carlaRuns(
         isAdmin && projectFilter ? Number(projectFilter) : null,
         showAllFamilies ? null : Number(familyId),
       ));
@@ -77,7 +77,7 @@ export function CarlaRunnerPanel({ tab, onViewRuns }: { tab: "run" | "history" |
       if (request === runRequest.current && activeRunsKey.current === runsKey) throw error;
       return [];
     }
-  }, [familyId, isAdmin, projectFilter, runsKey, showAllFamilies]);
+  }, [familyId, isAdmin, noProjectInScope, projectFilter, runsKey, showAllFamilies]);
   const checkConnection = useCallback(() => vehicsimApi.carlaStatus().then(setConnection), []);
   useEffect(() => {
     const run = Number(new URLSearchParams(window.location.search).get("run"));
@@ -234,7 +234,7 @@ export function CarlaRunnerPanel({ tab, onViewRuns }: { tab: "run" | "history" |
           Họ kịch bản
           <select aria-label="Họ kịch bản chạy CARLA" value={familyId} onChange={e => { setFamily(e.target.value); setShowAllFamilies(false); setNotice(null); }}
             className="min-h-11 w-full min-w-0 rounded-lg border border-vehicsim-line bg-vehicsim-surface px-3 text-[13px] font-normal focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vehicsim-primary">
-            {!ctx?.families.length && <option value="">{ctx === null ? "Đang tải họ kịch bản…" : "Chưa có họ kịch bản"}</option>}
+            {!ctx?.families.length && <option value="">{noProjectInScope ? "Chưa có project trong workspace" : ctx === null ? "Đang tải họ kịch bản…" : "Chưa có họ kịch bản"}</option>}
             {ctx?.families.map(f => <option key={f.id} value={f.id}>{f.code} · {f.name}</option>)}
           </select>
         </label>
@@ -289,7 +289,7 @@ export function CarlaRunnerPanel({ tab, onViewRuns }: { tab: "run" | "history" |
           Họ kịch bản để quản lý
             <select aria-label="Họ kịch bản để quản lý" value={familyId} onChange={e => { setFamily(e.target.value); setShowAllFamilies(false); setNotice(null); }}
             className="min-h-11 w-full min-w-0 rounded-lg border border-vehicsim-line bg-vehicsim-surface px-3 text-[13px] font-normal focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vehicsim-primary">
-            {!ctx?.families.length && <option value="">{ctx === null ? "Đang tải họ kịch bản…" : "Chưa có họ kịch bản"}</option>}
+            {!ctx?.families.length && <option value="">{noProjectInScope ? "Chưa có project trong workspace" : ctx === null ? "Đang tải họ kịch bản…" : "Chưa có họ kịch bản"}</option>}
             {ctx?.families.map(f => <option key={f.id} value={f.id}>{f.code} · {f.name}</option>)}
           </select>
         </label>

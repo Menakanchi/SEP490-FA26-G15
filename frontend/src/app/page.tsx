@@ -26,9 +26,10 @@ interface StepView {
 /** Trang chủ theo role: REVIEWER có hàng đợi duyệt riêng, EXPERIENCER có project cá nhân, các role khác thấy vòng MVP. */
 export default function HomePage() {
   const { user } = useAuth();
-  const { isExperiencer } = useVehicSimContext();
+  const { ctx, isExperiencer } = useVehicSimContext();
   if (user?.roleCode === "REVIEWER") return <ReviewerHome />;
-  return isExperiencer ? <ExperiencerHome /> : <MvpLoopPage />;
+  const scope = user?.roleCode === "ENGINEER" ? `${user.id}:${ctx?.project.id ?? "none"}` : undefined;
+  return isExperiencer ? <ExperiencerHome /> : <MvpLoopPage key={scope} />;
 }
 
 /**
@@ -37,22 +38,31 @@ export default function HomePage() {
  */
 function MvpLoopPage() {
   const { user } = useAuth();
-  const { ctx, error: contextError } = useVehicSimContext();
+  const { ctx, error: contextError, noProjectInScope } = useVehicSimContext();
   const [families, setFamilies] = useState<FamilyItem[] | null>(null);
   const [regressions, setRegressions] = useState<RegressionList | null>(null);
   const [recs, setRecs] = useState<RecommendationItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const engineer = user?.roleCode === "ENGINEER";
+  const noProject = engineer && noProjectInScope;
+  const engineerProjectId = engineer ? ctx?.project.id : undefined;
 
   useEffect(() => {
+    if (engineer && !engineerProjectId) return;
+    let active = true;
     Promise.all([vehicsimApi.families(), vehicsimApi.regressions(), vehicsimApi.recommendations()])
       .then(([f, r, rc]) => {
+        if (!active) return;
         setFamilies(f);
         setRegressions(r);
         setRecs(rc);
+        setError(null);
       })
-      .catch((err) => setError(err instanceof Error ? err.message : "Không tải được trạng thái vòng MVP"));
-  }, []);
+      .catch((err) => {
+        if (active) setError(err instanceof Error ? err.message : "Không tải được trạng thái vòng MVP");
+      });
+    return () => { active = false; };
+  }, [engineer, engineerProjectId]);
 
   const candidates = ctx?.versions.filter((v) => v.status === "CANDIDATE").length ?? 0;
   const loaded = families && regressions && recs && ctx;
@@ -69,7 +79,7 @@ function MvpLoopPage() {
   const baseline = ctx?.system.baseline;
   const metrics = (
     <div className={cx("grid w-full gap-3", engineer ? "grid-cols-2 sm:grid-cols-3" : "sm:grid-cols-2 xl:grid-cols-4")}>
-      <StatCard label="Biến thể kịch bản" value={families ? variants : error ? "—" : "…"} note={families ? `${families.length} họ kịch bản` : undefined} />
+      <StatCard label="Biến thể kịch bản" value={noProject ? "—" : families ? variants : error ? "—" : "…"} note={!noProject && families ? `${families.length} họ kịch bản` : undefined} />
       {!engineer && <StatCard
         label="Lỗi trên bản cơ sở"
         value={families && baseline ? failing : "—"}
@@ -79,16 +89,17 @@ function MvpLoopPage() {
       />}
       <StatCard
         label="Kiểm thử hồi quy"
-        value={regressions ? regressions.kpis.total : error ? "—" : "…"}
-        note={regressions ? `${regressions.kpis.passed} đạt · ${regressions.kpis.failed} không đạt` : undefined}
+        value={noProject ? "—" : regressions ? regressions.kpis.total : error ? "—" : "…"}
+        note={!noProject && regressions ? `${regressions.kpis.passed} đạt · ${regressions.kpis.failed} không đạt` : undefined}
       />
-      <StatCard label="Khuyến nghị chờ duyệt" value={recs ? pendingReviews : error ? "—" : "…"} />
+      <StatCard label="Khuyến nghị chờ duyệt" value={noProject ? "—" : recs ? pendingReviews : error ? "—" : "…"} />
     </div>
   );
 
   return (
     <VehicSimPage
       crumbs={[{ label: "Tổng quan" }]}
+      hideMissingProjectError
       title={engineer ? ctx?.project.name ?? "Tổng quan dự án" : firstName ? `Chào ${firstName}` : "Tổng quan"}
       actions={
         engineer ? null : next ? (
@@ -102,7 +113,7 @@ function MvpLoopPage() {
         ) : null
       }
     >
-      <ErrorNote message={error} />
+      <ErrorNote message={noProject ? null : error} />
 
       {engineer ? (
         <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
@@ -111,7 +122,8 @@ function MvpLoopPage() {
               <CardTitle aside={<Link href="/analysis/failures" className="text-right text-[13px] font-semibold text-vehicsim-primary hover:underline">Mở phân tích</Link>}>
                 Kết quả bản cơ sở
               </CardTitle>
-              {error || contextError ? <p className="text-sm text-vehicsim-muted">Không tải được kết quả bản cơ sở.</p>
+              {noProject ? <p className="text-sm text-vehicsim-muted">Chưa có project trong workspace.</p>
+                : error || contextError ? <p className="text-sm text-vehicsim-muted">Không tải được kết quả bản cơ sở.</p>
                 : !families || !ctx ? <p role="status" className="text-sm text-vehicsim-muted">Đang tải kết quả bản cơ sở…</p>
                 : !baseline ? <p className="text-sm text-vehicsim-muted">Dự án chưa có cấu hình AEB làm bản cơ sở.</p>
                 : families.length === 0 ? <p className="text-sm text-vehicsim-muted">Chưa có họ kịch bản để chạy thử.</p>
