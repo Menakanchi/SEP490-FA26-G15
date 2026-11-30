@@ -101,6 +101,27 @@ test("real report renders objective states, measured timeline, model screen and 
  conditionalPair.rows.outcome.on.status="CONDITIONAL";conditionalPair.rows.brake_command.on.status="CONDITIONAL";
  const conditionalView=renderToStaticMarkup(React.createElement(FailureAnalysisV3Report,{data:comparison,pairedComparison:conditionalPair}));
  assert.match(conditionalView,/Có va chạm \(cần xác minh\)/);assert.match(conditionalView,/Đã ghi nhận \(cần xác minh\)/);
+ // Non-collision ON/OFF pairs and detection-reference prediction states render explicit reason-coded labels without extrapolating.
+ const noContactPred=structuredClone(modern);
+ noContactPred.report.prediction_comparison={schema_version:"vehicsim.fa-prediction-comparison/v1",reference_time_s:2.05,reference_basis:"ACTUAL_CORE_DETECTION_NOT_DECISION",
+  collision:{predicted:{status:"CONDITIONAL",value:false},observed:{status:"CONDITIONAL",value:false,reason_codes:["NO_CONTACT_RECORDED_COVERAGE_UNVERIFIED"]}},
+  collision_time_s:{predicted:{status:"NOT_APPLICABLE",value:null,unit:"s",reason_codes:["NO_COLLISION_PREDICTED_IN_HORIZON"]},observed:{status:"NOT_APPLICABLE",value:null,unit:"s",reason_codes:["NO_CONTACT_RECORDED"]}},
+  impact_speed_mps:{predicted:{status:"NOT_APPLICABLE",value:null,unit:"m/s",reason_codes:["NO_COLLISION_PREDICTED_IN_HORIZON"]},observed:{status:"NOT_APPLICABLE",value:null,unit:"m/s",reason_codes:["NO_CONTACT_RECORDED"]}},
+  stopping_distance_m:{predicted:{status:"CONDITIONAL",value:14.966,unit:"m"},observed:{status:"NOT_APPLICABLE",value:null,unit:"m",reason_codes:["NO_AEB_BRAKING_COMMAND"]}}};
+ const savedPair={status:"MATCHED",on_run_id:2648,off_run_id:2656,rows:{
+  outcome:{on:{value:false,status:"CONDITIONAL",reason_codes:["NO_CONTACT_RECORDED_COVERAGE_UNVERIFIED"]},off:{value:true,status:"OBSERVED"}},
+  impact_speed:{on:{value:null,status:"NOT_APPLICABLE",unit:"m/s",reason_codes:["NO_CONTACT_RECORDED"]},off:{value:8.193,status:"OBSERVED",unit:"m/s"}},
+  brake_command:{on:{value:true,status:"OBSERVED"},off:{value:false,status:"NOT_APPLICABLE",reason_codes:["AEB_OFF_NO_BRAKING"]}},
+  stopping_distance:{on:{value:4.565,status:"DERIVED",unit:"m"},off:{value:null,status:"NOT_APPLICABLE",unit:"m",reason_codes:["AEB_OFF_NO_BRAKING"]}},
+  distance_to_contact:{on:{value:null,status:"NOT_APPLICABLE",unit:"m",reason_codes:["NO_CONTACT_RECORDED"]},off:{value:32.4,status:"DERIVED",unit:"m"}}}};
+ const savedView=renderToStaticMarkup(React.createElement(FailureAnalysisV3Report,{data:noContactPred,pairedComparison:savedPair}));
+ for(const expected of ["tại phát hiện mục tiêu","Không áp dụng (không dự đoán va chạm)","Không áp dụng (AEB không phanh)","Không ghi nhận va chạm (cần xác minh)","Không áp dụng (không có va chạm)","4,565 m","8,193 m/s","32,4 m"]) assert(savedView.includes(expected),expected);
+ const rollingPair=structuredClone(savedPair);
+ rollingPair.rows.stopping_distance.on={value:null,status:"UNKNOWN",unit:"m",reason_codes:["OBSERVED_STOP_NOT_REACHED_IN_RECORDED_FRAMES"]};
+ rollingPair.rows.brake_command.on={value:false,status:"CONDITIONAL",reason_codes:["AEB_DECISION_PENDING"]};
+ const rollingView=renderToStaticMarkup(React.createElement(FailureAnalysisV3Report,{data:noContactPred,pairedComparison:rollingPair}));
+ assert(rollingView.includes("Chưa dừng hẳn trong dữ liệu đã ghi"));
+ assert(rollingView.includes("Đã quyết định, chưa kịp ghi nhận lệnh (cần xác minh)"));
  // The simulator label comes only from usable evidence, never from a guessed run type.
  const kinematic=structuredClone(modern);
  kinematic.report.physics_comparison={...(kinematic.report.physics_comparison ?? {}),simulator:{value:"vehicsim-kinematic-1.4",status:"OBSERVED"}};

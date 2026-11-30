@@ -33,6 +33,16 @@ final class PredictionComparison {
 
     Map<String,Object> build(Run run,Map<String,Object> report,List<Issue> issues) {
         Double ref=numberEvidence(report,"/feasibility_results/0/reference_time",Set.of("OBSERVED","DERIVED","CONDITIONAL"));
+        Object refBasis=at(report,"/feasibility_results/0/reference_basis");
+        String stoppingPath="/feasibility_results/0/stopping_distance";
+        if(ref==null) {
+            Double detectionRef=numberEvidence(report,"/feasibility_results/0/pointwise_screens/0/reference_time",Set.of("OBSERVED","DERIVED","CONDITIONAL"));
+            if(detectionRef!=null&&"DETECTION".equals(at(report,"/feasibility_results/0/pointwise_screens/0/event"))) {
+                ref=detectionRef;
+                refBasis="ACTUAL_CORE_DETECTION_NOT_DECISION";
+                stoppingPath="/feasibility_results/0/pointwise_screens/0/stopping_distance";
+            }
+        }
         List<Map<String,Object>> frames=rows(run,"result","/outcome/frames");
         Map<String,Object> state=null;int index=-1;
         boolean identityValid=run.identityIssues().stream().noneMatch(i->i.status()==Status.INVALID||i.status()==Status.CONFLICTING);
@@ -56,26 +66,76 @@ final class PredictionComparison {
                 &&"VERIFIED_NO_CONTACT_AND_APPROVED_CLEARANCE".equals(at(report,"/physical_outcome_basis/basis")))recorded=false;
         Double observedTime=numberEvidence(report,"/impact_analysis/contact_time",Set.of("OBSERVED"));
         Double observedSpeed=numberEvidence(report,"/impact_analysis/recorded_relative_speed",Set.of("OBSERVED"));
-        Double stopping=ref==null?null:numberEvidence(report,"/feasibility_results/0/stopping_distance",Set.of("DERIVED","CONDITIONAL"));
+        Double stopping=ref==null?null:numberEvidence(report,stoppingPath,Set.of("DERIVED","CONDITIONAL"));
+        // B: the collision recorder ran and listed no contact, and the core also reports none. This is not a verified
+        // no-contact verdict (coverage stays unproven), so it is shown as CONDITIONAL "no contact recorded" only.
+        boolean coreNoCollision=Boolean.FALSE.equals(run.get("result","/outcome/metrics/collision"));
+        boolean noContactRecorded=recorded==null&&coreNoCollision&&at(report,"/impact_analysis/reason_codes") instanceof List<?> codes
+                &&codes.contains("NO_RECORDED_CONTACT")&&!Boolean.TRUE.equals(at(report,"/impact_analysis/admissible_recorded_contact"));
+        // A: observed stopping distance on the same reference as the prediction: distance the ego travelled in the
+        // recorded frames from the reference frame to the first frame where it is stopped. Contact, AEB OFF, and
+        // unbraked runs have no AEB stopping trajectory and are marked NOT_APPLICABLE instead of UNKNOWN.
+        Object behavior=at(report,"/observed_behavior/value");
+        boolean collided=Boolean.TRUE.equals(recorded)||Boolean.TRUE.equals(run.get("result","/outcome/metrics/collision"));
+        boolean aebOff=modeIs(run,"OFF")||"OFF_HYPOTHETICAL_ONLY".equals(behavior);
+        boolean noBrakeCommand="NO_RECORDED_AEB_COMMAND".equals(behavior)||"AEB_DECISION_PENDING".equals(behavior);
+        Double observedStop=null;Integer stopIndex=null;String stopReason="SAME_REFERENCE_OBSERVED_STOP_UNAVAILABLE";
+        String stopNaReason=null;
+        if(collided) {
+            stopReason="RUN_ENDED_BY_CONTACT";stopNaReason=stopReason;
+        } else if(aebOff) {
+            stopReason="AEB_OFF_NO_BRAKING";stopNaReason=stopReason;
+        } else if(noBrakeCommand&&coreNoCollision) {
+            stopReason="NO_AEB_BRAKING_COMMAND";stopNaReason=stopReason;
+        } else if(index>=0&&front!=null&&!Boolean.TRUE.equals(recorded)&&coreNoCollision) {
+            stopReason="OBSERVED_STOP_NOT_REACHED_IN_RECORDED_FRAMES";
+            for(int i=index;i<frames.size();i++) {
+                Double v=n(frames.get(i).get("ego_v")),xi=n(frames.get(i).get("ego_x"));
+                if(v==null||xi==null){stopReason="RECORDED_FRAME_STATE_MISSING";break;}
+                if(v<=STOPPED_MPS){if(xi>=front){observedStop=xi-front;stopIndex=i;}break;}
+            }
+        }
         List<Map<String,Object>> refs=new ArrayList<>();
         if(index>=0)refs.add(run.ref("result","/outcome/frames/"+index).json());
         if(run.artifact("bundle")!=null)refs.add(run.ref("bundle","/vehicle").json());
+        List<Map<String,Object>> stopRefs=new ArrayList<>();
+        if(stopIndex!=null){stopRefs.add(run.ref("result","/outcome/frames/"+index).json());stopRefs.add(run.ref("result","/outcome/frames/"+stopIndex).json());}
+        Map<String,Object> collisionRow=row(usable?Boolean.valueOf(overlap!=null):null,noContactRecorded?Boolean.FALSE:recorded,
+                noContactRecorded?"CONDITIONAL":Objects.toString(at(report,"/physical_outcome/status"),"UNKNOWN"),null,
+                noContactRecorded?"NO_CONTACT_RECORDED_COVERAGE_UNVERIFIED":"HORIZON_AND_CLOCK_UNVERIFIED",
+                refs,"core",sourceRefs(report,noContactRecorded?"/impact_analysis":"/physical_outcome"),at(report,"/physical_outcome/clock_id"));
+        Map<String,Object> timeRow=row(overlap==null?null:ref+overlap,observedTime,"OBSERVED","s","CLOCK_ALIGNMENT_UNVERIFIED",
+                refs,"core",sourceRefs(report,"/impact_analysis/contact_time"),at(report,"/impact_analysis/contact_time/clock_id"));
+        Map<String,Object> speedRow=row(overlap==null?null:Math.hypot(speed,vy),observedSpeed,"OBSERVED","m/s","PLANAR_AND_RECORDED_VELOCITY_SEMANTICS_UNVERIFIED",
+                refs,"core",sourceRefs(report,"/impact_analysis/recorded_relative_speed"),at(report,"/impact_analysis/recorded_relative_speed/clock_id"));
+        if(usable&&overlap==null)for(Map<String,Object> r:List.of(timeRow,speedRow))notApplicableSide(r,"predicted","NO_COLLISION_PREDICTED_IN_HORIZON");
+        if(noContactRecorded)for(Map<String,Object> r:List.of(timeRow,speedRow))notApplicable(r,"NO_CONTACT_RECORDED");
+        Map<String,Object> stoppingRow=row(stopping,observedStop,"DERIVED","m",stopReason,
+                sourceRefs(report,stoppingPath),at(report,stoppingPath+"/clock_id"),stopRefs,"core");
+        if(stopNaReason!=null)notApplicable(stoppingRow,stopNaReason);
         return obj("schema_version","vehicsim.fa-prediction-comparison/v1", "simulator",run.get("result","/simulator"),
                 "reference_time_s",ref,"reference_clock","core", "horizon_s",HORIZON,
-                "reference_basis",at(report,"/feasibility_results/0/reference_basis"),
+                "reference_basis",refBasis,
                 "precontact_order","UNVERIFIED", "source_url",PAPER,"stopping_source_url",BRAKING_PAPER,
                 "assumptions_vi","Va chạm: xe và mục tiêu giữ vận tốc tại mốc, chưa tính phanh sau mốc; hình dạng ước lượng. Quãng dừng: giả định phanh theo cấu hình, là phép tính riêng.",
                 "geometry_assumptions","Fixed-heading axis-aligned vehicle rectangle; target 0.6 m square approximation, target longitudinal velocity zero; no calibrated actor transform",
                 "source_refs",refs,
-                "collision",row(usable?Boolean.valueOf(overlap!=null):null,recorded,
-                        Objects.toString(at(report,"/physical_outcome/status"),"UNKNOWN"),null,"HORIZON_AND_CLOCK_UNVERIFIED",
-                        refs,"core",sourceRefs(report,"/physical_outcome"),at(report,"/physical_outcome/clock_id")),
-                "collision_time_s",row(overlap==null?null:ref+overlap,observedTime,"OBSERVED","s","CLOCK_ALIGNMENT_UNVERIFIED",
-                        refs,"core",sourceRefs(report,"/impact_analysis/contact_time"),at(report,"/impact_analysis/contact_time/clock_id")),
-                "impact_speed_mps",row(overlap==null?null:Math.hypot(speed,vy),observedSpeed,"OBSERVED","m/s","PLANAR_AND_RECORDED_VELOCITY_SEMANTICS_UNVERIFIED",
-                        refs,"core",sourceRefs(report,"/impact_analysis/recorded_relative_speed"),at(report,"/impact_analysis/recorded_relative_speed/clock_id")),
-                "stopping_distance_m",row(stopping,null,"OBSERVED","m","SAME_REFERENCE_OBSERVED_STOP_UNAVAILABLE",
-                        sourceRefs(report,"/feasibility_results/0/stopping_distance"),at(report,"/feasibility_results/0/stopping_distance/clock_id"),List.of(),null));
+                "collision",collisionRow,
+                "collision_time_s",timeRow,
+                "impact_speed_mps",speedRow,
+                "stopping_distance_m",stoppingRow);
+    }
+    /** Ego speed at or below this counts as stopped in the recorded frames (m/s). */
+    static final double STOPPED_MPS=0.1;
+    /** Marks the observed side of a row as not applicable and records the row reason code. */
+    private static void notApplicable(Map<String,Object> row,String reason) {
+        notApplicableSide(row,"observed",reason);
+        row.put("reason_code",reason);
+    }
+    @SuppressWarnings("unchecked")
+    private static void notApplicableSide(Map<String,Object> row,String side,String reason) {
+        Map<String,Object> entry=(Map<String,Object>)row.get(side);
+        entry.put("status","NOT_APPLICABLE");entry.put("reason_codes",List.of(reason));
     }
     private static Object validEvidence(Object report,String path,Set<String> statuses) {
         Object status=at(report,path+"/status");

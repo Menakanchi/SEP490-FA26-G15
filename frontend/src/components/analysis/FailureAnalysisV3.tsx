@@ -65,7 +65,24 @@ function ReportView({ id, execution, project, canWrite, families, onExecution }:
     api.onOffComparison(project, id, runId, mode).then(value => { if (active) setPaired({ key: pairKey, value }); }, () => { if (active) setPaired({ key: pairKey, value: { status: "UNAVAILABLE" } }); });
     return () => { active = false; };
   }, [id, project, runId, validRunId, mode, pairKey]);
-  const legacy = data && (object(data.report.human_explanation).schema_version !== "vehicsim.fa-human-explanation/v1" || !Object.keys(object(data.report.physics_comparison)).length || !Object.keys(object(data.report.data_foundation)).length || object(data.report.prediction_comparison).schema_version !== "vehicsim.fa-prediction-comparison/v1");
+  const prediction = object(data?.report.prediction_comparison);
+  const impact = object(data?.report.impact_analysis);
+  const impactReasons = Array.isArray(impact.reason_codes) ? impact.reason_codes.map(String) : [];
+  const stopObserved = object(object(prediction.stopping_distance_m).observed);
+  const stopReasons = Array.isArray(stopObserved.reason_codes) ? stopObserved.reason_codes.map(String) : [];
+  const firstScreen = Array.isArray(data?.report.feasibility_results) ? object(data.report.feasibility_results[0]) : {};
+  const hasDetectionScreen = Array.isArray(firstScreen.pointwise_screens) && firstScreen.pointwise_screens.some(item => {
+    const screen = object(item);
+    return screen.event === "DETECTION" && typeof object(screen.reference_time).value === "number";
+  });
+  const stalePrediction = (impactReasons.includes("NO_RECORDED_CONTACT") && impact.admissible_recorded_contact !== true && object(object(prediction.collision).observed).status === "UNKNOWN")
+    || (stopObserved.status === "UNKNOWN" && (stopReasons.includes("SAME_REFERENCE_OBSERVED_STOP_UNAVAILABLE") || stopReasons.includes("RUN_ENDED_BY_CONTACT")))
+    || (prediction.reference_time_s == null && hasDetectionScreen);
+  const legacy = data && (object(data.report.human_explanation).schema_version !== "vehicsim.fa-human-explanation/v1"
+    || !Object.keys(object(data.report.physics_comparison)).length
+    || !Object.keys(object(data.report.data_foundation)).length
+    || prediction.schema_version !== "vehicsim.fa-prediction-comparison/v1"
+    || stalePrediction);
   const reanalyze = async () => {
     if (runId === null || !validRunId || !canWrite || reanalysisPending.current) return;
     reanalysisPending.current = true; setReanalyzing(true); setError(null);
