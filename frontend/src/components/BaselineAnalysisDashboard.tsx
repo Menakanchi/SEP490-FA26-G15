@@ -20,6 +20,9 @@ import type { AnalysisDashboardData, AnalysisFilters, AnalysisRun } from "@/type
 import { readSavedSelection, sameSavedSelection, type SavedSelection } from "@/components/analysis/analysisSnapshotData";
 
 type Draft = { key: string; chosen: Record<number, ChosenRun>; notice?: string };
+// The dataset preparation workspace remains implemented, but is not part of
+// the Failure Analysis screen. Do not mount it via old bookmarked URLs either.
+const SHOW_LEGACY_WORKSPACE = false;
 const FILTER_KEYS = ["scenario_id", "variant_id", "aeb_version_id", "vehicle_id", "simulator", "weather", "time_of_day", "status", "failure_class"] as const;
 const numericKeys = new Set(["scenario_id", "variant_id", "aeb_version_id", "vehicle_id"]);
 const positive = (value: string | null, fallback: number) => value && /^\d+$/.test(value) && Number(value) > 0 && Number.isSafeInteger(Number(value)) ? Number(value) : fallback;
@@ -86,6 +89,7 @@ function BaselineWorkspace() {
     else window.history.replaceState(null, "", `/analysis/failures?${next}`);
   }
   useEffect(() => {
+    if (!SHOW_LEGACY_WORKSPACE) return;
     let active = true;
     vehicsimApi.analysisRuns(JSON.parse(filterKey) as AnalysisFilters, page, size)
       .then(value => {
@@ -103,7 +107,7 @@ function BaselineWorkspace() {
     return () => { active = false; };
   }, [filterKey, page, size, refresh, requestKey, router]);
   useEffect(() => {
-    if (!storageKey) return;
+    if (!SHOW_LEGACY_WORKSPACE || !storageKey) return;
     try {
       const { chosen: restored, discarded } = restoreSelection(JSON.parse(sessionStorage.getItem(storageKey) ?? "{}"));
       // eslint-disable-next-line react-hooks/set-state-in-effect -- restore the account/project scoped draft after hydration
@@ -113,7 +117,7 @@ function BaselineWorkspace() {
     }
   }, [storageKey]);
   useEffect(() => {
-    if (!storageKey || draft?.key !== storageKey) return;
+    if (!SHOW_LEGACY_WORKSPACE || !storageKey || draft?.key !== storageKey) return;
     try { sessionStorage.setItem(storageKey, JSON.stringify(draft.chosen)); }
     catch {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- storage errors must be visible before leaving the page
@@ -121,7 +125,7 @@ function BaselineWorkspace() {
     }
   }, [draft, storageKey]);
   useEffect(() => {
-    if (!savedId || !storageKey) return;
+    if (!SHOW_LEGACY_WORKSPACE || !savedId || !storageKey) return;
     let active = true;
     vehicsimApi.savedAnalysisDataset(savedId).then(value => {
       if (!active) return;
@@ -205,10 +209,9 @@ function BaselineWorkspace() {
   const closeDataset = () => { update({ view: "runs" }); requestAnimationFrame(() => document.getElementById("analysis-prepare-trigger")?.focus()); };
   const optimizationFamily = ctx?.families.find(f => f.id === filters.scenario_id);
   return <VehicSimPage step={3} crumbs={[{ label: "Phân tích" }, { label: "Dữ liệu & kết quả" }]}
-    subtitle="Chọn lượt chạy để xem kết quả đã lưu. Mở các công cụ bổ sung khi cần điều tra hoặc bàn giao."
-    actions={<PillButton disabled={loading} onClick={() => setRefresh(x => x + 1)}>Tải lại kết quả</PillButton>}>
+    subtitle="Chọn lượt chạy để xem kết quả phân tích.">
     {ctx && <FailureAnalysisV3 project={ctx.project.id} canWrite={canWrite} families={ctx.families} />}
-    <div hidden={(!openLegacyForLink && !legacyOpen) || Boolean(params.get("fa_execution") || params.get("fa_report"))}>
+    {SHOW_LEGACY_WORKSPACE && <div>
     <details className="analysis-disclosure" open={legacyOpen} onToggle={event => setLegacyOpen(event.currentTarget.open)}>
     <summary><span className="analysis-caption">Kết quả đã lưu và chuẩn bị tập bàn giao</span></summary>
     <ErrorNote message={error} />
@@ -255,6 +258,6 @@ function BaselineWorkspace() {
       </>}
     </details>
     </details>
-    </div>
+    </div>}
   </VehicSimPage>;
 }

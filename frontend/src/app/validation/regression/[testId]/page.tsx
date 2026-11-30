@@ -525,7 +525,7 @@ function DiffRow({ p, index, testId, showFamily }: { p: Pair; index: number; tes
       <span className="flex w-[110px] shrink-0 justify-end">
         <Link
           href={pairRunHref(p.candidate_run_id, p.baseline_run_id, testId, "playback")}
-          className="inline-flex min-h-8 items-center px-3 py-[6px] text-[12px] font-semibold text-vehicsim-decision underline underline-offset-2"
+          className="inline-flex min-h-8 items-center px-3 py-[6px] text-[12px] font-semibold text-vehicsim-decision underline-offset-2 hover:underline"
         >
           ▶ So sánh
         </Link>

@@ -193,7 +193,7 @@ export function WorkspaceChatButton() {
                 <span className="block truncate text-[15px] font-bold">{current?.name ?? "Trao đổi workspace"}</span>
               )}
             </span>
-            {current && <Link href={`/workspace/${current.id}`} onClick={close} className="shrink-0 text-[12px] font-semibold text-vehicsim-decision underline underline-offset-2">Mở workspace →</Link>}
+            {current && <Link href={`/workspace/${current.id}`} onClick={close} className="shrink-0 text-[12px] font-semibold text-vehicsim-decision underline-offset-2 hover:underline">Mở workspace →</Link>}
             <button type="button" onClick={close} aria-label="Đóng ô chat" className="grid size-8 shrink-0 place-items-center rounded-lg border border-vehicsim-line-strong text-vehicsim-muted hover:bg-vehicsim-soft">
               <X aria-hidden className="size-4" />
             </button>

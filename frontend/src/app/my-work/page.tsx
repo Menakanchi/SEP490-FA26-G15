@@ -434,7 +434,7 @@ function MyWorkContent() {
                     {link && (
                       <>
                         {" · "}
-                        <a href={link} target="_blank" rel="noopener noreferrer" className="font-semibold text-vehicsim-decision underline">
+                        <a href={link} target="_blank" rel="noopener noreferrer" className="font-semibold text-vehicsim-decision hover:underline">
                           đính kèm
                         </a>
                       </>

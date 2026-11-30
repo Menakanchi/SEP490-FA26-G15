@@ -437,7 +437,7 @@ export function ProjectMenu({ project, onAction }: { project: ProjectItem; onAct
       {open && (
         <div role="menu" className="absolute right-0 top-[calc(100%+6px)] z-40 flex w-[240px] flex-col gap-[2px] rounded-[14px] border border-solid border-vehicsim-line bg-vehicsim-surface p-2 shadow-vehicsim-card">
           <Link role="menuitem" href={`/projects/${project.id}/settings`} onClick={close} className={cx(itemCls, "text-vehicsim-ink hover:bg-vehicsim-soft")}>
-            <Settings className="size-4" /> <span className="underline underline-offset-2">Cài đặt project</span> <span aria-hidden="true">→</span>
+            <Settings className="size-4" /> <span>Cài đặt project</span> <span aria-hidden="true">→</span>
           </Link>
           {project.status === "ACTIVE" ? (
             <button type="button" role="menuitem" disabled={!!busy} title={busy} onClick={() => run("archive")} className={cx(itemCls, "border border-vehicsim-line-strong bg-vehicsim-surface text-vehicsim-ink hover:bg-vehicsim-soft")}>

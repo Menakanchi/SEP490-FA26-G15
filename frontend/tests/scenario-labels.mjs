@@ -77,7 +77,8 @@ try {
   const appearance = locator => locator.evaluate(element => {
     const style = getComputedStyle(element);
     return { borderWidth: parseFloat(style.borderTopWidth), borderStyle: style.borderTopStyle,
-      textDecoration: style.textDecorationLine, text: element.textContent || "" };
+      textDecoration: style.textDecorationLine, text: element.textContent || "",
+      colored: !!element.parentElement && style.color !== getComputedStyle(element.parentElement).color };
   });
   const isOutlined = async locator => { const s = await appearance(locator); return s.borderWidth > 0 && s.borderStyle !== "none"; };
   assert(await isOutlined(variantAction), "Mở danh sách biến thể phải có hình nút");
@@ -92,7 +93,7 @@ try {
   await detailModal.waitFor({ state: "hidden" });
   const navigation = familyRow.locator('a[href^="/analysis/failures?"]');
   const navStyle = await appearance(navigation);
-  assert(navStyle.textDecoration.includes("underline") || /[←→↗›]/.test(navStyle.text), "Chuyển trang phải có gạch chân hoặc mũi tên");
+  assert(navStyle.textDecoration.includes("underline") || /[←→↗›]/.test(navStyle.text) || navStyle.colored, "Chuyển trang phải nhận ra được là link");
   await variantAction.click();
   await page.getByLabel("Nhãn biến thể #4").waitFor();
   await variantAction.focus();

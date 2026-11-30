@@ -101,7 +101,7 @@ export function StatCard({
 }) {
   return (
     <div className="flex min-w-0 flex-1 flex-col gap-1.5 self-stretch rounded-xl border border-vehicsim-line bg-vehicsim-surface p-4">
-      <span className="text-[13px] font-medium text-vehicsim-muted">{label}</span>
+      <span className="text-[13px] font-bold text-vehicsim-ink">{label}</span>
       <span className={cx("text-[28px] font-bold leading-tight tabular-nums text-vehicsim-ink", valueClass)}>{value}</span>
       {note !== undefined && note !== null && (
         <span className={cx("text-xs", tone === "danger" ? "text-vehicsim-danger" : tone === "warn" ? "text-vehicsim-warn" : "text-vehicsim-muted")}>

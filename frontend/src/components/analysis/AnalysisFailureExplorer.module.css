@@ -26,7 +26,7 @@
 .table td:first-child, .table th:first-child, .table td:last-child, .table th:last-child { position: sticky; z-index: 1; }
 .table td:first-child, .table th:first-child { left: 0; border-right: 1px solid var(--color-vehicsim-line); }
 .table td:last-child, .table th:last-child { right: 0; border-left: 1px solid var(--color-vehicsim-line); }
-.table th:first-child, .table th:last-child { background: var(--color-vehicsim-soft); }
+.table th:first-child, .table th:last-child { background: var(--color-slate-800, #1e293b); }
 .table td:first-child, .table td:last-child { background: var(--color-vehicsim-surface); }
 .table tbody tr:hover td, .table tbody tr:focus-within td { background: var(--color-vehicsim-row); }
 .identity { min-width: 180px; max-width: 240px; overflow-wrap: anywhere; }

@@ -109,7 +109,7 @@ export default function VehiclesPage() {
                   {offset + idx + 1}
                 </span>
                 <span className="flex min-w-0 flex-col gap-[2px]">
-                  <Link href={`/vehicles/${v.id}`} className="truncate text-[13.5px] font-bold text-vehicsim-ink underline underline-offset-2">
+                  <Link href={`/vehicles/${v.id}`} className="truncate text-[13.5px] font-bold text-vehicsim-decision underline-offset-2 hover:underline">
                     {v.name}
                   </Link>
                   <span className="truncate font-mono text-[11.5px] text-vehicsim-faint" title={v.carla_blueprint_id}>{v.carla_blueprint_id}</span>
@@ -127,7 +127,7 @@ export default function VehiclesPage() {
                 <span className="flex justify-end">
                   <Link
                     href={`/vehicles/${v.id}`}
-                    className="inline-flex min-h-7 items-center justify-center px-2.5 text-[11.5px] font-bold text-vehicsim-decision underline underline-offset-2"
+                    className="inline-flex min-h-7 items-center justify-center px-2.5 text-[11.5px] font-bold text-vehicsim-decision underline-offset-2 hover:underline"
                   >
                     Chi tiết
                   </Link>

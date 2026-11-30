@@ -14,10 +14,10 @@ import type { VehicleDetail, VehicleSensor } from "@/types/vehicsim";
 function Spec({ label, value, hint }: { label: string; value: React.ReactNode; hint?: string }) {
   return (
     <div className="flex items-baseline justify-between gap-4 border-b border-solid border-vehicsim-line py-[10px] last:border-b-0">
-      <span className="text-[13px] text-vehicsim-muted" title={hint}>
+      <span className="text-[13px] font-bold text-vehicsim-ink" title={hint}>
         {label}
       </span>
-      <span className="text-right text-[13px] font-semibold text-vehicsim-ink">{value}</span>
+      <span className="text-right text-[13px] font-medium text-vehicsim-ink">{value}</span>
     </div>
   );
 }

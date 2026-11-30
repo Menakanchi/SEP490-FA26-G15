@@ -176,7 +176,7 @@ export default function RegressionListPage() {
                     {offset + idx + 1}
                   </span>
                   <span className="flex w-[180px] shrink-0 flex-col gap-[2px] pr-3">
-                    <Link href={`/validation/regression/${i.id}`} className="text-[13px] font-bold text-vehicsim-ink underline underline-offset-2">{i.code}</Link>
+                    <Link href={`/validation/regression/${i.id}`} className="text-[13px] font-bold text-vehicsim-decision underline-offset-2 hover:underline">{i.code}</Link>
                     <span className="truncate text-[11.5px] text-vehicsim-faint">{vi(i.name)}</span>
                   </span>
                   <span className="min-w-[140px] flex-1 truncate pr-3 text-[12.5px] font-semibold text-vehicsim-ink" title={`${i.baseline} → ${i.candidate}`}>
@@ -210,14 +210,14 @@ export default function RegressionListPage() {
                   <span className="flex w-[180px] shrink-0 items-center justify-end gap-2 pr-2">
                     <Link
                       href={`/validation/regression/${i.id}`}
-                      className="inline-flex min-h-7 items-center justify-center px-2.5 text-[11.5px] font-bold text-vehicsim-decision underline underline-offset-2 whitespace-nowrap"
+                      className="inline-flex min-h-7 items-center justify-center px-2.5 text-[11.5px] font-bold text-vehicsim-decision underline-offset-2 hover:underline whitespace-nowrap"
                     >
                       Chi tiết
                     </Link>
                     {(i.status === "PASSED" || i.status === "FAILED") && (
                       <Link
                         href={conclusion(i.id)}
-                        className="inline-flex min-h-7 items-center justify-center px-2.5 text-[11.5px] font-bold text-vehicsim-decision underline underline-offset-2 whitespace-nowrap"
+                        className="inline-flex min-h-7 items-center justify-center px-2.5 text-[11.5px] font-bold text-vehicsim-decision underline-offset-2 hover:underline whitespace-nowrap"
                       >
                         {isExperiencer ? "Kết luận" : "Khuyến nghị"}
                       </Link>

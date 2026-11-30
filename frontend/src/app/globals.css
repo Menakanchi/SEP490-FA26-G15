@@ -116,8 +116,10 @@ div[data-nextjs-data-runtime-error-collapsed-action],
 /* Tailwind v4 preflight đặt `cursor: default` cho <button>: mọi phần tử bấm được hiện con trỏ bàn tay, phần tử bị khóa hiện not-allowed.
    Nằm trong layer base nên class tiện ích (cursor-*) và CSS module của component vẫn ghi đè được. */
 @layer base {
-  /* Link trong nội dung luôn có dấu hiệu điều hướng, kể cả khi không rê chuột. */
-  main :where(a[href]) {
+  /* Chỉ link nằm giữa câu văn mới luôn gạch chân (màu thôi không đủ phân biệt với chữ xung quanh).
+     Link đứng riêng, nút dạng link, breadcrumb và logo không gạch chân: chúng có màu link, mũi tên hoặc hình nút,
+     và tự gạch chân khi rê chuột bằng class hover:underline của từng component. */
+  main :where(p, label, small, figcaption) > :where(a[href]):not(:where([class*="rounded"], [class*="bg-"], [class*="inline-flex"])) {
     text-decoration-line: underline;
     text-underline-offset: 0.2em;
     text-decoration-thickness: 1px;

@@ -60,8 +60,10 @@ async function session(role, { writable = true, reviewerCanDecide = role !== "EX
   page.setDefaultTimeout(15000);
   await page.goto(base + "/login");
   const resetLink = page.getByRole("link", { name: "Quên mật khẩu?", exact: true });
-  const resetAppearance = await resetLink.evaluate(element => ({ decoration: getComputedStyle(element).textDecorationLine, text: element.textContent || "" }));
-  assert(resetAppearance.decoration.includes("underline") || /[←→↗›]/.test(resetAppearance.text), "Liên kết khôi phục mật khẩu cần gạch chân hoặc mũi tên");
+  // "Quên mật khẩu?" nằm dưới nút Đăng nhập như Facebook: nhận ra nhờ màu link (không gạch chân thường trực).
+  const resetAppearance = await resetLink.evaluate(element => ({ decoration: getComputedStyle(element).textDecorationLine, text: element.textContent || "",
+    colored: !!element.parentElement && getComputedStyle(element).color !== getComputedStyle(element.parentElement).color }));
+  assert(resetAppearance.decoration.includes("underline") || /[←→↗›]/.test(resetAppearance.text) || resetAppearance.colored, "Liên kết khôi phục mật khẩu cần nhận ra được là link");
   await page.getByLabel("Email", { exact: true }).fill(actor(role).email);
   await page.getByLabel("Mật khẩu", { exact: true }).fill("Fixture-password-15");
   await page.getByRole("button", { name: "Đăng nhập", exact: true }).click();

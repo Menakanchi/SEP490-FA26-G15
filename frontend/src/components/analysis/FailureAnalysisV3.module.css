@@ -15,6 +15,7 @@
 .table { overflow:auto; max-width:100%; }
 .table table { width:100%; border-collapse:collapse; }
 .table th,.table td { text-align:left; padding:.65rem; border-bottom:1px solid var(--border,#d1d5db); overflow-wrap:anywhere; }
+.table thead th { background:var(--color-slate-800, #1e293b); color:#fff; font-size:12px; font-weight:900; text-transform:uppercase; letter-spacing:.05em; overflow-wrap:normal; }
 .error { border-left:4px solid #b91c1c; padding:.75rem; background:#fef2f2; color:#7f1d1d; }
 @media(max-width:700px) { .metrics { grid-template-columns:1fr; } .toolbar { align-items:stretch; } .table th,.table td { padding:.4rem; } }
 

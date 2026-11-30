@@ -113,7 +113,7 @@ export default function WorkspaceMembersPage() {
                           <span className="flex items-center gap-2.5">
                             <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-full bg-vehicsim-primary-bg text-[11px] font-bold text-vehicsim-primary">{initials(m.full_name)}</span>
                             <span className="flex min-w-0 flex-col">
-                              <Link href={href} className="truncate font-bold text-vehicsim-ink underline underline-offset-2">{m.full_name}</Link>
+                              <Link href={href} className="truncate font-bold text-vehicsim-decision underline-offset-2 hover:underline">{m.full_name}</Link>
                               <span className="truncate text-[12px] text-vehicsim-faint">{m.email}</span>
                             </span>
                           </span>
@@ -124,7 +124,7 @@ export default function WorkspaceMembersPage() {
                         <td className="px-4 py-3 tabular-nums">{m.open_task_count}</td>
                         <td className="px-4 py-3 text-vehicsim-faint">{fmt.date(m.joined_at)}</td>
                         <td className="px-4 py-3 text-right">
-                          <Link href={href} className="inline-flex min-h-10 items-center gap-1 text-[12px] font-semibold text-vehicsim-primary underline underline-offset-2">
+                          <Link href={href} className="inline-flex min-h-10 items-center gap-1 text-[12px] font-semibold text-vehicsim-primary underline-offset-2 hover:underline">
                             Xem hồ sơ <span aria-hidden="true">→</span>
                           </Link>
                         </td>

@@ -7,13 +7,15 @@
 .objectives small { font-size: 11px; line-height: 1.6; }
 .runRegion { margin-top: 16px; }
 .runTable { width: 100%; min-width: 740px; text-align: left; font-size: 12px; }
-.runTable th { padding: 10px 12px; background: var(--color-vehicsim-soft); }
+.runTable th { padding: 10px 12px; }
+.runTable thead th { background: var(--color-slate-800, #1e293b); color: #fff; font-size: 12px; font-weight: 900; text-transform: uppercase; letter-spacing: 0.05em; }
 .runTable td { padding: 12px; border-top: 1px solid var(--color-vehicsim-line); vertical-align: top; }
 .runTable td:first-child { width: 40%; max-width: 340px; overflow-wrap: anywhere; }
 .runTable td > span, .runTable td > small { display: block; margin-top: 4px; color: var(--color-vehicsim-muted); }
 .runTable td[data-impact] { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .runActions { display: flex; flex-direction: column; align-items: start; gap: 6px; }
-.runActions a { color: var(--color-vehicsim-decision); text-decoration: underline; padding-block: 4px; }
+.runActions a { color: var(--color-vehicsim-decision); text-decoration: none; padding-block: 4px; }
+.runActions a:hover { text-decoration: underline; }
 .metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
 .kpi { min-width: 0; padding: 18px 20px; border: 1px solid var(--color-vehicsim-line); border-top: 3px solid var(--color-vehicsim-line-strong); border-radius: 14px; background: var(--color-vehicsim-surface); }
 .kpi[data-tone=safe] { border-top-color: var(--color-vehicsim-ok); }

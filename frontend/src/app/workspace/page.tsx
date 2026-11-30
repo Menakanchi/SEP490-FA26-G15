@@ -66,7 +66,7 @@ export default function WorkspacesPage() {
                     <Link href={`/workspace/${w.id}`}
                       className="grid min-w-0 gap-4 px-5 py-4 no-underline hover:bg-vehicsim-row focus-visible:-outline-offset-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_auto] xl:items-start">
                       <div className="min-w-0">
-                        <p className="break-words text-sm font-bold text-vehicsim-primary underline underline-offset-2">{w.name} <span aria-hidden="true">→</span></p>
+                        <p className="break-words text-sm font-bold text-vehicsim-primary">{w.name} <span aria-hidden="true">→</span></p>
                         {w.description && <p className="mt-1 break-words text-xs leading-relaxed text-vehicsim-muted">{w.description}</p>}
                       </div>
                       <dl className="grid grid-cols-2 gap-x-3 gap-y-2 text-xs sm:grid-cols-3 2xl:grid-cols-5">

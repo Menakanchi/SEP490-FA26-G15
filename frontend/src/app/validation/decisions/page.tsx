@@ -129,7 +129,7 @@ export default function DecisionHistoryPage() {
               </span>
               <span className="w-[140px] shrink-0 truncate pr-3 text-[12.5px] text-vehicsim-muted">{d.reviewed_by ?? "—"}</span>
               <span className="w-[85px] shrink-0 text-[12px] text-vehicsim-faint">{fmt.date(d.reviewed_at)}</span>
-              <span className="w-[90px] shrink-0 text-right text-[12px] font-bold text-vehicsim-decision underline underline-offset-2">Chi tiết <span aria-hidden="true">→</span></span>
+              <span className="w-[90px] shrink-0 text-right text-[12px] font-bold text-vehicsim-decision">Chi tiết <span aria-hidden="true">→</span></span>
             </Link>
           ))}
         </TableScroll>

@@ -35,7 +35,7 @@ export function AnalysisSelectionSummary({dataset,returnTo}: {dataset: SavedSele
      <thead className="bg-slate-800 text-[12px] font-black uppercase tracking-wider text-white"><tr>{["STT","Run / biến thể","Seed","Tập","Kết quả"].map(x=><th scope="col" className={x==="STT"?"p-3.5 text-center w-12":"p-3.5"} key={x}>{x}</th>)}</tr></thead>
      <tbody>{dataset.runs.slice((page-1)*20,page*20).map((run,idx)=><tr key={run.run_id} className="border-t border-vehicsim-line">
        <td className="p-3 font-mono font-bold text-vehicsim-faint tabular-nums text-center">{(page-1)*20+idx+1}</td>
-       <td className="p-3"><Link className="text-vehicsim-decision underline" href={`/analysis/failures/${run.run_id}${returnTo?`?returnTo=${encodeURIComponent(returnTo)}`:""}`}>#{run.run_id} · {run.variant}</Link></td>
+       <td className="p-3"><Link className="text-vehicsim-decision hover:underline" href={`/analysis/failures/${run.run_id}${returnTo?`?returnTo=${encodeURIComponent(returnTo)}`:""}`}>#{run.run_id} · {run.variant}</Link></td>
        <td className="p-3 tabular-nums">{run.seed}</td><td className="p-3">{dataset.optimization_run_ids.includes(run.run_id)?"Tối ưu":"Xác minh"}</td><td className="p-3"><AnalysisBadge value={run.outcome}/></td>
      </tr>)}</tbody>
    </table></AnalysisTableRegion>

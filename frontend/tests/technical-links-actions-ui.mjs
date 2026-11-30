@@ -39,7 +39,9 @@ try {
       const link = page.getByRole("link", { name, exact: true }).filter({ visible: true });
       await link.waitFor();
       assert.equal(await link.getAttribute("href"), href);
-      assert.match(await link.evaluate(el => getComputedStyle(el).textDecorationLine), /underline/);
+      // Link đứng riêng không cần gạch chân thường trực: đủ khi có màu link khác chữ xung quanh, mũi tên hoặc gạch chân.
+      assert(await link.evaluate(el => getComputedStyle(el).textDecorationLine.includes("underline") || /[←→↗›]/.test(el.textContent || "")
+        || (!!el.parentElement && getComputedStyle(el).color !== getComputedStyle(el.parentElement).color)), `${role}: ${name} is recognizable as a link`);
       const row = link.locator("xpath=../..");
       const nonLink = row.locator("span").first();
       assert.notEqual(await nonLink.evaluate(el => getComputedStyle(el).userSelect), "none", `${role}: row text remains selectable`);

@@ -30,7 +30,7 @@
 .tableRegion { max-width: 100%; overflow: auto; }
 .tableRegion:focus-visible { outline: 3px solid var(--admin-focus); outline-offset: -3px; }
 .tableRegion table { width: 100%; min-width: 850px; border-collapse: separate; border-spacing: 0; text-align: left; }
-.tableRegion thead th { padding: 13px var(--admin-space-5); border-bottom: 1px solid var(--admin-line); background: var(--admin-soft); color: var(--admin-muted); font-size: var(--admin-font-caption); font-weight: 600; white-space: nowrap; }
+.tableRegion thead th { padding: 13px var(--admin-space-5); border-bottom: 1px solid var(--admin-line); background: var(--color-slate-800, #1e293b); color: #fff; font-size: 12px; font-weight: 900; text-transform: uppercase; letter-spacing: 0.05em; white-space: nowrap; }
 .tableRegion td, .tableRegion tbody th { padding: var(--admin-space-4) var(--admin-space-5); border-bottom: 1px solid var(--admin-line); color: var(--admin-secondary); font-size: var(--admin-font-control); font-weight: 400; vertical-align: middle; }
 .tableRegion tr:last-child :is(td, th) { border-bottom: 0; }
 .tableRegion tbody tr:hover :is(td, th) { background: var(--admin-soft); }
@@ -38,7 +38,8 @@
 .identity > span:last-child { min-width: 0; }
 .avatar { display: grid; flex-shrink: 0; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--admin-accent-bg); color: var(--admin-accent); font-size: var(--admin-font-caption); font-weight: 700; }
 .name { display: block; color: var(--admin-ink); font-size: var(--admin-font-body); font-weight: 600; line-height: 1.7; overflow-wrap: anywhere; }
-button.name { cursor: pointer; text-align: left; text-decoration: underline; text-underline-offset: 3px; }
+button.name { cursor: pointer; text-align: left; color: var(--admin-accent); text-underline-offset: 3px; }
+button.name:hover { text-decoration: underline; }
 button.name:focus-visible { outline: 2px solid var(--admin-focus); outline-offset: 2px; }
 .email { display: block; margin-top: var(--admin-space-1); color: var(--admin-muted); font-size: var(--admin-font-caption); line-height: 1.6; overflow-wrap: anywhere; }
 .you { display: inline-block; margin-left: var(--admin-space-2); padding: 1px var(--admin-space-2); border: 1px solid var(--admin-input-line); border-radius: var(--admin-radius-small); color: var(--admin-muted); font-size: var(--admin-font-caption); font-weight: 500; }

@@ -17,8 +17,8 @@ import { vehicsimApi } from "@/services/vehicsim";
 function InfoRow({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="flex items-start justify-between gap-6 border-b border-solid border-vehicsim-line py-3 text-[14px] last:border-b-0">
-      <span className="text-vehicsim-muted">{label}</span>
-      <span className="text-right font-semibold text-vehicsim-ink">{children}</span>
+      <span className="font-bold text-vehicsim-ink">{label}</span>
+      <span className="text-right font-medium text-vehicsim-ink">{children}</span>
     </div>
   );
 }
@@ -130,7 +130,7 @@ function PersonalProjectDetail() {
                     { label: "Phanh oan", value: journey.counts.false_activations },
                   ].map(({ label, value }) => (
                     <div key={label} className="flex flex-col gap-1">
-                      <dt className="text-[13px] text-vehicsim-muted">{label}</dt>
+                      <dt className="text-[13px] font-bold text-vehicsim-ink">{label}</dt>
                       <dd className="text-2xl font-bold tabular-nums">{value}</dd>
                     </div>
                   ))}
