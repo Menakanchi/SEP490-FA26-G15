@@ -23,6 +23,7 @@ try{
   requests.push({method:req.method(),path:p,query:Object.fromEntries(url.searchParams)});
   if(p==="/auth/login")return reply({access_token:"admin-consistency-fixture-only",token_type:"bearer",expires_in:3600,user:{...actor,role}});
   if(p==="/auth/me")return reply({...actor,role});
+  if(p==="/vehicsim/admin/workspace-role-requests")return reply([]);
   if(req.method()==="GET"&&p==="/auth/mfa/status")return reply({enabled:false});
   if(req.method()==="GET"&&p==="/vehicsim/my-workspaces")return reply([]);
   if(p==="/vehicsim/projects")return reply({items:[],total:0,page:1,page_size:20,active_count:0,archived_count:0});

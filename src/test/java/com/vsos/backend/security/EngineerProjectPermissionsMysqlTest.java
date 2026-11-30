@@ -90,6 +90,43 @@ class EngineerProjectPermissionsMysqlTest {
 
     @Test
     @EnabledIfEnvironmentVariable(named="VSOS_ENGINEER_UI_URL", matches="http://localhost:3000")
+    void realBrowserManagerEngineerAndAdminWorkflows() throws Exception {
+        long admin=user("live-admin@example.invalid","ADMIN"), manager=user("live-manager@example.invalid","MANAGER"),
+                other=user("live-other-manager@example.invalid","MANAGER"), sentinelMember=user("live-sentinel@example.invalid","ENGINEER");
+        bootstrap.ensureDefaultProject(admin);
+        jdbc.update("INSERT INTO workspaces(name,manager_id,created_by_user_id) VALUES ('Untouched live workspace',?,?)",other,admin);
+        long sentinelWorkspace=jdbc.queryForObject("SELECT id FROM workspaces WHERE name='Untouched live workspace'",Long.class);
+        jdbc.update("INSERT INTO workspace_members(workspace_id,user_id) VALUES (?,?)",sentinelWorkspace,sentinelMember);
+        jdbc.update("INSERT INTO projects(workspace_id,name,created_by_user_id) VALUES (?,'Untouched live project',?)",sentinelWorkspace,admin);
+        long sentinel=jdbc.queryForObject("SELECT id FROM projects WHERE name='Untouched live project'",Long.class);
+        for(int index=0;index<2;index++) {
+            jdbc.update("INSERT INTO workspaces(name,manager_id,created_by_user_id) VALUES (?,?,?)","Live workspace "+index,manager,admin);
+            long workspace=jdbc.queryForObject("SELECT id FROM workspaces WHERE name=?",Long.class,"Live workspace "+index);
+            Path log=ROOT.resolve("project-browser-"+index+".log");
+            var process=new ProcessBuilder("node","tests/workspace-project-live-ui.mjs").directory(Path.of("frontend").toFile())
+                    .redirectErrorStream(true).redirectOutput(log.toFile());
+            process.environment().put("VSOS_PROJECT_UI_BACKEND","http://127.0.0.1:"+port);
+            process.environment().put("VSOS_PROJECT_UI_WORKSPACE",Long.toString(workspace));
+            process.environment().put("VSOS_PROJECT_UI_INDEX",Integer.toString(index));
+            process.environment().put("VSOS_PROJECT_UI_WIDTH",index==0?"1440":"320");
+            Process browser=process.start();
+            if(!browser.waitFor(180,TimeUnit.SECONDS)) { browser.destroyForcibly(); throw new AssertionError("Project browser demo timed out"); }
+            assertThat(browser.exitValue()).as("project browser %s: %s",index,Files.readString(log)).isZero();
+            System.out.print(Files.readString(log));
+            long engineer=jdbc.queryForObject("SELECT id FROM users WHERE email=?",Long.class,"live-engineer-"+index+"@example.invalid");
+            assertThat(jdbc.queryForObject("SELECT r.code FROM users u JOIN roles r ON r.id=u.role_id WHERE u.email=?",
+                    String.class,"live-created-admin-"+index+"@example.invalid")).isEqualTo("ADMIN");
+            long project=jdbc.queryForObject("SELECT id FROM projects WHERE workspace_id=? AND name=?",Long.class,workspace,"UI project "+index+" sửa");
+            assertThat(jdbc.queryForObject("SELECT created_by_user_id FROM projects WHERE id=?",Long.class,project)).isEqualTo(manager);
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM workspace_members WHERE workspace_id=? AND user_id=?",Integer.class,workspace,engineer)).isEqualTo(1);
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM workspace_tasks WHERE project_id=? AND assigned_to_user_id=?",Integer.class,project,engineer)).isEqualTo(1);
+            assertThat(jdbc.queryForObject("SELECT name FROM projects WHERE id=?",String.class,sentinel)).isEqualTo("Untouched live project");
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM workspace_members WHERE workspace_id=? AND user_id=?",Integer.class,sentinelWorkspace,sentinelMember)).isEqualTo(1);
+        }
+    }
+
+    @Test
+    @EnabledIfEnvironmentVariable(named="VSOS_ENGINEER_UI_URL", matches="http://localhost:3000")
     void managerAddsExistingRolesThroughRealBrowser() throws Exception {
         long admin=user("member-admin@example.invalid","ADMIN"), manager=user("member-manager@example.invalid","MANAGER"),
                 other=user("member-other@example.invalid","ENGINEER");
@@ -238,10 +275,13 @@ class EngineerProjectPermissionsMysqlTest {
     }
 
     @Test void membershipControlsWorkspaceProjectsAndPersonalOwnerRetainsRights() throws Exception {
-        long admin=user("eng-admin@example.invalid","ADMIN"), member=user("eng-member@example.invalid","ENGINEER"),
-                creator=user("eng-creator@example.invalid","ENGINEER"), outsider=user("eng-outsider@example.invalid","ENGINEER");
+        long admin=user("eng-admin@example.invalid","ADMIN"), manager=user("eng-manager@example.invalid","MANAGER"),
+                otherManager=user("eng-other-manager@example.invalid","MANAGER"), member=user("eng-member@example.invalid","ENGINEER"),
+                creator=user("eng-creator@example.invalid","ENGINEER"), outsider=user("eng-outsider@example.invalid","ENGINEER"),
+                newcomer=user("eng-new-member@example.invalid","ENGINEER");
         long team=((Number)bootstrap.ensureDefaultProject(admin).get("project_id")).longValue();
         long workspace=jdbc.queryForObject("SELECT workspace_id FROM projects WHERE id=?",Long.class,team);
+        jdbc.update("UPDATE workspaces SET manager_id=? WHERE id=?",manager,workspace);
         jdbc.update("INSERT INTO workspace_members(workspace_id,user_id,added_by_user_id) VALUES (?,?,?),(?,?,?)",workspace,member,admin,workspace,creator,admin);
         jdbc.update("INSERT INTO workspaces(name,manager_id,created_by_user_id) VALUES ('Foreign workspace',?,?)",admin,admin);
         long otherWorkspace=jdbc.queryForObject("SELECT id FROM workspaces WHERE name='Foreign workspace'",Long.class);
@@ -249,7 +289,9 @@ class EngineerProjectPermissionsMysqlTest {
         long foreign=jdbc.queryForObject("SELECT id FROM projects WHERE name='Foreign project'",Long.class);
         jdbc.update("INSERT INTO projects(name,created_by_user_id) VALUES ('Prior personal project',?)",member);
         long personal=jdbc.queryForObject("SELECT id FROM projects WHERE name='Prior personal project'",Long.class);
-        String memberToken=login("eng-member@example.invalid"),creatorToken=login("eng-creator@example.invalid"),outsiderToken=login("eng-outsider@example.invalid");
+        String memberToken=login("eng-member@example.invalid"),creatorToken=login("eng-creator@example.invalid"),outsiderToken=login("eng-outsider@example.invalid"),
+                managerToken=login("eng-manager@example.invalid"), otherManagerToken=login("eng-other-manager@example.invalid"),
+                adminToken=login("eng-admin@example.invalid");
 
         var memberProjects=Json.asList(json("GET",BASE+"/projects",memberToken,null,null,200).get("items")).stream().map(Json::asMap).map(EngineerProjectPermissionsMysqlTest::id).toList();
         assertThat(memberProjects).contains(team,personal).doesNotContain(foreign);
@@ -261,15 +303,46 @@ class EngineerProjectPermissionsMysqlTest {
         request("GET",BASE+"/projects/"+personal,memberToken,null,null,200);
         request("GET",BASE+"/projects/"+team,memberToken,null,null,403);
         request("POST",BASE+"/projects",outsiderToken,null,Json.obj("name","Denied","workspace_id",workspace),403);
-        long created=id(json("POST",BASE+"/projects",creatorToken,null,Json.obj("name","Engineer created","workspace_id",workspace),201));
+        request("POST",BASE+"/projects",creatorToken,null,Json.obj("name","Denied engineer","workspace_id",workspace),403);
+        String managed=BASE+"/workspaces/"+workspace+"/projects";
+        request("POST",managed,creatorToken,null,Json.obj("name","Denied engineer"),403);
+        request("POST",managed,otherManagerToken,null,Json.obj("name","Denied other manager"),403);
+        long created=id(json("POST",managed,managerToken,null,Json.obj("name","Manager created"),201));
+        request("POST",BASE+"/workspaces/"+workspace+"/members",managerToken,null,Json.obj("user_id",newcomer,"role","ENGINEER"),201);
+        request("POST",BASE+"/workspaces/"+workspace+"/tasks",managerToken,null,
+                Json.obj("title","Demo task","project_id",created,"assignee_id",newcomer),201);
+        request("POST",BASE+"/workspaces/"+workspace+"/tasks",creatorToken,null,
+                Json.obj("title","Denied task","project_id",created,"assignee_id",newcomer),403);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM workspace_tasks WHERE project_id=? AND assigned_to_user_id=?",Integer.class,created,newcomer)).isEqualTo(1);
+        jdbc.update("INSERT INTO task_reports(project_id,submitted_by_user_id,report_title,report_content,status) VALUES (?,?,'Demo report','Keep report','SUBMITTED')",created,newcomer);
+        request("DELETE",managed+"/"+created,managerToken,null,Json.obj("confirm_name","Manager created"),409);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM task_reports WHERE project_id=?",Integer.class,created)).isEqualTo(1);
         request("GET",BASE+"/context",memberToken,created,null,200);
         request("PATCH",BASE+"/projects/"+created,creatorToken,null,Json.obj("name","Changed"),403);
         request("POST",BASE+"/projects/"+created+"/archive",creatorToken,null,null,403);
-        request("DELETE",BASE+"/projects/"+created,creatorToken,null,Json.obj("confirm_name","Engineer created"),403);
+        request("DELETE",BASE+"/projects/"+created,creatorToken,null,Json.obj("confirm_name","Manager created"),403);
         request("POST",BASE+"/projects/"+created+"/regressions/999/adopt",creatorToken,null,Json.obj("reason","Demo","confirmed",true),403);
         request("DELETE",BASE+"/projects/"+personal,outsiderToken,null,Json.obj("confirm_name","Prior personal project"),403);
         request("DELETE",BASE+"/projects/"+personal,memberToken,null,Json.obj("confirm_name","Prior personal project"),204); // ADR-076
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM projects WHERE id IN (?,?,?,?)",Integer.class,team,foreign,personal,created)).isEqualTo(3);
-        assertThat(jdbc.queryForObject("SELECT name FROM projects WHERE id=?",String.class,created)).isEqualTo("Engineer created");
+        request("PATCH",managed+"/"+team,managerToken,null,Json.obj("name","Legacy project renamed"),200);
+        request("PATCH",managed+"/"+created,otherManagerToken,null,Json.obj("name","Wrong manager"),403);
+        request("PATCH",managed+"/"+foreign,managerToken,null,Json.obj("name","Wrong workspace"),404);
+        request("POST",managed+"/"+created+"/archive",managerToken,null,null,200);
+        request("POST",managed+"/"+created+"/unarchive",managerToken,null,null,200);
+        long disposable=id(json("POST",managed,managerToken,null,Json.obj("name","Delete demo only"),201));
+        long detachedTask=id(json("POST",BASE+"/workspaces/"+workspace+"/tasks",managerToken,null,
+                Json.obj("title","Task retained","project_id",disposable,"assignee_id",newcomer),201));
+        request("DELETE",managed+"/"+disposable,otherManagerToken,null,Json.obj("confirm_name","Delete demo only"),403);
+        request("DELETE",managed+"/"+disposable,managerToken,null,Json.obj("confirm_name","Delete demo only"),204);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM projects WHERE id=?",Integer.class,disposable)).isZero();
+        assertThat(jdbc.queryForObject("SELECT project_id FROM workspace_tasks WHERE id=?",Long.class,detachedTask)).isNull();
+        var newAccount=Json.obj("email","admin-created@example.invalid","last_name","Demo","first_name","New",
+                "role","ENGINEER","is_active",true,"password",PASSWORD);
+        request("POST",BASE+"/admin/users",managerToken,null,newAccount,403);
+        request("POST",BASE+"/admin/users",adminToken,null,newAccount,201);
+        assertThat(login("admin-created@example.invalid")).isNotBlank();
+        assertThat(jdbc.queryForObject("SELECT name FROM projects WHERE id=?",String.class,created)).isEqualTo("Manager created");
+        assertThat(jdbc.queryForObject("SELECT name FROM projects WHERE id=?",String.class,foreign)).isEqualTo("Foreign project");
     }
 }
