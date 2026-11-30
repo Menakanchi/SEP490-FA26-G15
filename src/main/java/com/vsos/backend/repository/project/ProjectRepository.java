@@ -103,6 +103,16 @@ public class ProjectRepository {
                 """, userId, workspaceId) != null;
     }
 
+    /** Khoá workspace khi Manager tạo hoặc thay đổi project; không dựa vào người tạo project. */
+    public boolean lockActiveManagedWorkspace(long managerId, long workspaceId) {
+        return db.first("SELECT id FROM workspaces WHERE id = ? AND manager_id = ? AND status = 'ACTIVE' FOR UPDATE",
+                workspaceId, managerId) != null;
+    }
+
+    public Row lockProject(long projectId) {
+        return db.first("SELECT id, workspace_id FROM projects WHERE id = ? FOR UPDATE", projectId);
+    }
+
     /** Lock membership and workspace state while applying a project management change. */
     public boolean lockActiveWorkspaceMember(long userId, long workspaceId) {
         return db.first("""
@@ -230,12 +240,27 @@ public class ProjectRepository {
 
     @Transactional
     public List<Long> delete(long projectId, long userId, String confirmedName, String storageId) {
+        return deleteLocked(projectId, userId, null, confirmedName, storageId);
+    }
+
+    @Transactional
+    public List<Long> deleteManaged(long workspaceId, long projectId, long managerId, String confirmedName, String storageId) {
+        if (!lockActiveManagedWorkspace(managerId, workspaceId)) throw new ProjectException(WORKSPACE_NOT_MANAGER, workspaceId);
+        return deleteLocked(projectId, managerId, workspaceId, confirmedName, storageId);
+    }
+
+    private List<Long> deleteLocked(long projectId, long userId, Long workspaceId, String confirmedName, String storageId) {
         Row project = db.first("SELECT id, name, workspace_id, created_by_user_id FROM projects WHERE id = ? FOR UPDATE", projectId);
         if (project == null) throw new ProjectException(PROJECT_NOT_FOUND, projectId);
-        if (project.get("workspace_id") != null || project.lng("created_by_user_id") != userId)
-            throw new ProjectException(PROJECT_NOT_YOURS, projectId);
+        boolean authorized = workspaceId == null
+                ? project.get("workspace_id") == null && project.lng("created_by_user_id") == userId
+                : workspaceId.equals(project.getLong("workspace_id"));
+        if (!authorized)
+            throw new ProjectException(workspaceId == null ? PROJECT_NOT_YOURS : PROJECT_NOT_FOUND, projectId);
         if (confirmedName == null || !confirmedName.strip().equals(project.str("name")))
             throw new ProjectException(CONFIRM_NAME_MISMATCH, project.str("name"));
+        if (workspaceId != null && db.first("SELECT id FROM task_reports WHERE project_id = ? LIMIT 1 FOR UPDATE", projectId) != null)
+            throw new ProjectException(PROJECT_HAS_REPORTS, project.str("name"));
         List<Row> runs = db.list("SELECT id, status FROM simulation_runs WHERE project_id = ? FOR UPDATE", projectId);
         List<Row> optimizations = db.list("SELECT id, status FROM optimization_runs WHERE project_id = ? FOR UPDATE", projectId);
         List<Row> regressions = db.list("SELECT id, execution_status FROM regression_tests WHERE project_id = ? FOR UPDATE", projectId);

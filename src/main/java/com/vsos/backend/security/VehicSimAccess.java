@@ -83,12 +83,19 @@ public class VehicSimAccess {
         return userId(user);
     }
 
-    /** ADR-064: Experiencer (project cá nhân) và Kỹ sư (project của workspace) tạo được project; role khác 403. */
+    /** Project cá nhân: tài khoản Experiencer tạo qua route này; Manager dùng route workspace. */
     public static long requireProjectCreator(UserDetails user) {
         String role = roleOf(user);
-        if (!"EXPERIENCER".equals(role) && !"ENGINEER".equals(role)) {
+        if (!"EXPERIENCER".equals(role)) {
             throw new ProjectException(ProjectError.CREATE_ROLE_NOT_ALLOWED);
         }
+        return userId(user);
+    }
+
+    /** Danh mục xe khi xem/sửa project cá nhân; Kỹ sư giữ quyền đọc như trước. */
+    public static long requireProjectVehicleOptions(UserDetails user) {
+        if (!"EXPERIENCER".equals(roleOf(user)) && !"ENGINEER".equals(roleOf(user)))
+            throw new ProjectException(ProjectError.CREATE_ROLE_NOT_ALLOWED);
         return userId(user);
     }
 

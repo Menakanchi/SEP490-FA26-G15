@@ -7,9 +7,8 @@ import { VehicSimPage } from "@/components/VehicSimPage";
 import { Card, CardTitle, EmptyState, ErrorNote, Pagination, PillButton, StatCard, TableScroll, Tag, fmt, initials } from "@/components/VehicSimUi";
 import { UserAvatar } from "@/components/UserAvatar";
 import { WORKSPACE_ROLES, WORKSPACE_MANAGER_ROLES } from "@/components/workspaceAccess";
-import { useVehicSimContext } from "@/components/VehicSimContext";
 import { useAuth } from "@/context/AuthContext";
-import { selectReviewerProject } from "@/services/api";
+import { WorkspaceProjectManagement } from "@/components/workspace/WorkspaceProjectManagement";
 import { vehicsimApi } from "@/services/vehicsim";
 import type { VehicleOption, WorkspaceDetail, WorkspaceMember, WorkspaceMemberCandidate, WorkspaceMemberRole } from "@/types/vehicsim";
 
@@ -24,8 +23,8 @@ function RoleTag({ role }: { role: WorkspaceMemberRole }) {
 }
 
 /**
- * M2 — chi tiết workspace và project, Manager sửa tên / mô tả; M3 — thành viên; M4 — thêm tài khoản Experiencer và cấp vai trò
- * (ADR-045); M5 — bớt; Chat — kênh trao đổi của Manager và thành viên.
+ * M2 — chi tiết workspace và project; M3 — thành viên; M4 — thêm người đã có role hoặc đề nghị Admin duyệt;
+ * M5 — bớt; Chat — kênh trao đổi của Manager và thành viên.
  */
 export default function WorkspaceDetailPage() {
   const { workspaceId } = useParams<{ workspaceId: string }>();
@@ -46,8 +45,7 @@ export default function WorkspaceDetailPage() {
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState<number | null>(null);
 
-  // ADR-064: Kỹ sư là thành viên tạo project của workspace ngay tại đây.
-  const { refresh: refreshContext } = useVehicSimContext();
+  const [managedProject, setManagedProject] = useState<number | null>(null);
   const [creatingProject, setCreatingProject] = useState(false);
   const [projectName, setProjectName] = useState("");
   const [projectDescription, setProjectDescription] = useState("");
@@ -119,8 +117,13 @@ export default function WorkspaceDetailPage() {
     setError(null);
     setNotice(null);
     try {
-      await vehicsimApi.addWorkspaceMember(id, c.user_id, role);
-      setNotice(`Đã thêm ${c.full_name} vào workspace với vai trò ${MEMBER_ROLE[role].label}.`);
+      if (c.role === "EXPERIENCER") {
+        await vehicsimApi.requestWorkspaceMemberRole(id, c.user_id, role);
+        setNotice(`Đã gửi yêu cầu cấp vai trò ${MEMBER_ROLE[role].label} cho ${c.full_name}. Thành viên được thêm sau khi Admin duyệt.`);
+      } else {
+        await vehicsimApi.addWorkspaceMember(id, c.user_id, role);
+        setNotice(`Đã thêm ${c.full_name} vào workspace với vai trò ${MEMBER_ROLE[role].label}.`);
+      }
       // Xong một người thì trả khung tìm về trạng thái ban đầu, để khỏi còn email cũ kèm dòng "không có tài khoản nào".
       setQuery("");
       setCandidates(null);
@@ -204,7 +207,7 @@ export default function WorkspaceDetailPage() {
   const ws = detail?.workspace;
   const active = ws?.status === "ACTIVE";
   const count = (role: WorkspaceMemberRole) => (members ?? []).filter((m) => m.role === role).length;
-  const canCreateProject = user?.roleCode === "ENGINEER" && active && (members ?? []).some((m) => String(m.user_id) === String(user?.id));
+  const canCreateProject = user?.roleCode === "MANAGER" && active && String(ws?.manager.id) === user.id;
 
   const toggleCreatingProject = async () => {
     if (creatingProject) {
@@ -215,7 +218,7 @@ export default function WorkspaceDetailPage() {
     setError(null);
     if (vehicles === null) {
       try {
-        const list = await vehicsimApi.projectVehicles();
+        const list = await vehicsimApi.workspaceProjectVehicles(id);
         setVehicles(list);
         setProjectVehicle(list.find((v) => v.is_default)?.id ?? list[0]?.id ?? "");
       } catch (err) {
@@ -232,19 +235,17 @@ export default function WorkspaceDetailPage() {
     setError(null);
     setNotice(null);
     try {
-      const created = await vehicsimApi.createProject({
+      const created = await vehicsimApi.createWorkspaceProject(id, {
         name,
         description: projectDescription.trim() || undefined,
         carla_vehicle_model_id: projectVehicle === "" ? undefined : projectVehicle,
         workspace_id: id,
       });
-      // Mở ngay project vừa tạo: các màn Kỹ sư làm việc trong project đang chọn.
-      selectReviewerProject(created.id);
       setCreatingProject(false);
       setProjectName("");
       setProjectDescription("");
-      setNotice(`Đã tạo project “${created.name}” và mở project này. Bắt đầu từ bước ① Thiết kế kịch bản.`);
-      await Promise.all([load(), refreshContext()]);
+      setNotice(`Đã tạo project “${created.name}” trong workspace.`);
+      await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Không tạo được project");
     } finally {
@@ -356,8 +357,8 @@ export default function WorkspaceDetailPage() {
             {active && adding && (
               <div className="flex flex-col gap-3 rounded-[14px] border border-solid border-vehicsim-line bg-vehicsim-soft p-4">
                 <p className="text-[13px] text-vehicsim-muted">
-                  Nhập đúng email đầy đủ của người cần thêm; hệ thống không liệt kê người dùng. Với tài khoản Experiencer, chọn vai trò
-                  Kỹ sư hoặc Người duyệt. Tài khoản đã có vai trò Kỹ sư hoặc Người duyệt giữ nguyên vai trò khi được thêm.
+                  Nhập đúng email đầy đủ của người cần thêm; hệ thống không liệt kê người dùng. Với Experiencer, chọn vai trò để gửi
+                  yêu cầu Admin duyệt. Kỹ sư hoặc Người duyệt đã có sẵn được thêm trực tiếp và giữ nguyên vai trò.
                 </p>
                 <form onSubmit={search} className="flex items-center gap-2">
                   <input
@@ -403,7 +404,7 @@ export default function WorkspaceDetailPage() {
                         <select
                           value={picked[c.user_id] ?? ""}
                           onChange={(e) => setPicked((p) => ({ ...p, [c.user_id]: e.target.value as WorkspaceMemberRole }))}
-                          aria-label={`Vai trò cấp cho ${c.full_name}`}
+                          aria-label={`Vai trò đề nghị cho ${c.full_name}`}
                           className="min-w-0 flex-1 rounded-full border border-solid border-vehicsim-line bg-vehicsim-surface px-3 py-2 text-[13px] text-vehicsim-ink focus:outline-none focus:ring-2 focus:ring-vehicsim-line-strong sm:w-[150px] sm:flex-none"
                         >
                           <option value="" disabled>
@@ -423,7 +424,7 @@ export default function WorkspaceDetailPage() {
                           title={c.role === "EXPERIENCER" && !picked[c.user_id] ? "Chọn vai trò trước khi thêm" : undefined}
                           onClick={() => add(c)}
                         >
-                          {busy === c.user_id ? "Đang thêm…" : "Thêm"}
+                          {busy === c.user_id ? "Đang xử lý…" : c.role === "EXPERIENCER" ? "Gửi yêu cầu" : "Thêm"}
                         </PillButton>
                       </div>
                     ))}
@@ -444,7 +445,7 @@ export default function WorkspaceDetailPage() {
                   <span className="w-[90px] shrink-0 text-right" />
                 </div>
                 {members && members.length === 0 && (
-                  <EmptyState title="Workspace chưa có thành viên">Bấm “+ Thêm thành viên” để tìm tài khoản và cấp vai trò.</EmptyState>
+                  <EmptyState title="Workspace chưa có thành viên">Bấm “+ Thêm thành viên” để tìm tài khoản hoặc gửi yêu cầu cấp vai trò.</EmptyState>
                 )}
                 {pagedMembers.map((m, idx) => {
                   const owner = m.owned_project_count > 0;
@@ -542,7 +543,6 @@ export default function WorkspaceDetailPage() {
                     value={projectDescription}
                     onChange={(e) => setProjectDescription(e.target.value)}
                     maxLength={2000}
-                    aria-label="Nội dung trao đổi kỹ thuật"
                     rows={3}
                     placeholder="Câu hỏi project này cần trả lời…"
                     className="rounded-[14px] border border-solid border-vehicsim-line bg-vehicsim-surface px-4 py-2 text-[13px] font-normal text-vehicsim-ink placeholder:text-vehicsim-faint focus:outline-none focus:ring-2 focus:ring-vehicsim-line-strong"
@@ -576,6 +576,11 @@ export default function WorkspaceDetailPage() {
                 </div>
               </form>
             )}
+            {canCreateProject && managedProject !== null && (
+              <WorkspaceProjectManagement key={managedProject} workspaceId={id} projectId={managedProject}
+                onClose={() => setManagedProject(null)}
+                onChanged={(message) => { setNotice(message); setManagedProject(null); void load(); }} />
+            )}
             <div className="overflow-hidden rounded-[14px] border border-solid border-vehicsim-line">
               <TableScroll label="Bảng project trong workspace" minWidth={840}>
                 <div className="flex h-11 items-center border-b border-solid border-slate-700 bg-slate-800 px-4 text-[12.5px] font-black uppercase tracking-wider text-white">
@@ -587,14 +592,16 @@ export default function WorkspaceDetailPage() {
                   <span className="w-[105px] shrink-0">Ngày tạo</span>
                 </div>
                 {detail && detail.projects.length === 0 && (
-                  <EmptyState title="Chưa có project">Kỹ sư trong workspace tự tạo project; Quản lý không tạo project.</EmptyState>
+                  <EmptyState title="Chưa có project">Quản lý tạo project cho workspace.</EmptyState>
                 )}
                 {pagedProjects.map((p, idx) => (
                   <div key={p.id} className="flex min-h-[52px] items-center border-b border-solid border-vehicsim-line px-4 py-2 last:border-b-0">
                     <span className="w-[45px] shrink-0 pr-2 text-center text-[12px] font-bold text-vehicsim-faint tabular-nums">
                       {(projectPage - 1) * PROJECT_PAGE_SIZE + idx + 1}
                     </span>
-                    <span className="w-[240px] shrink-0 truncate pr-4 text-[13px] font-bold text-vehicsim-ink">{p.name}</span>
+                    <span className="w-[240px] shrink-0 truncate pr-4 text-[13px] font-bold text-vehicsim-ink">
+                      {canCreateProject ? <button className="underline underline-offset-2" onClick={() => setManagedProject(p.id)}>{p.name}</button> : p.name}
+                    </span>
                     <span className="w-[200px] shrink-0 truncate pr-3 text-[13px] text-vehicsim-muted">{p.owner.full_name}</span>
                     <span className="w-[120px] shrink-0 text-[13px] text-vehicsim-ink">{p.member_count}</span>
                     <span className="w-[120px] shrink-0">

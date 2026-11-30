@@ -1,6 +1,7 @@
 import type { AebVersion, FailureClass, VersionBrief } from "@/types/vehicsim";
 
 export const STATUS_TONE: Record<VersionBrief["status"], "dark" | "info" | "ok" | "danger" | "neutral"> = {
+  DRAFT: "neutral",
   BASELINE: "dark",
   CANDIDATE: "info",
   ACCEPTED: "ok",
@@ -9,6 +10,7 @@ export const STATUS_TONE: Record<VersionBrief["status"], "dark" | "info" | "ok" 
 };
 
 export const STATUS_LABEL: Record<VersionBrief["status"], string> = {
+  DRAFT: "bản thử",
   BASELINE: "cơ sở",
   CANDIDATE: "ứng viên",
   ACCEPTED: "đã chấp nhận",

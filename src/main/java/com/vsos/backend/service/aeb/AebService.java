@@ -86,7 +86,8 @@ public class AebService {
         long versionId = db.insert(
                 "INSERT INTO aeb_versions (project_id, version_no, label, source, status, parent_version_id, notes, created_by_user_id, created_date) "
                         + "VALUES (?,?,?,?,?,?,?,?,?)",
-                projectId, nextNumber, cleanLabel.isEmpty() ? "v" + nextNumber : cleanLabel, actualSource, "CANDIDATE", parent.lng("id"),
+                projectId, nextNumber, cleanLabel.isEmpty() ? "v" + nextNumber : cleanLabel, actualSource,
+                "OPTIMIZATION".equals(actualSource) ? "DRAFT" : "CANDIDATE", parent.lng("id"),
                 cleanNotes.isEmpty() ? null : cleanNotes, userId, Vs.now());
         List<Object[]> rows = new ArrayList<>();
         for (Map.Entry<String, Double> e : merged.entrySet()) {

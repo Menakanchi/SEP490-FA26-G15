@@ -264,15 +264,29 @@ export const vehicsimApi = {
   workspaces: () => apiRequest<WorkspaceSummary[]>("/vehicsim/workspaces"),
   workspace: (id: number) => apiRequest<WorkspaceDetail>(`/vehicsim/workspaces/${id}`),
   workspaceMembers: (id: number) => apiRequest<WorkspaceMember[]>(`/vehicsim/workspaces/${id}/members`),
+  workspaceProjectVehicles: (id: number) => apiRequest<VehicleOption[]>(`/vehicsim/workspaces/${id}/projects/vehicle-options`),
+  createWorkspaceProject: (id: number, body: ProjectRequest) =>
+    apiRequest<ProjectItem>(`/vehicsim/workspaces/${id}/projects`, { method: "POST", body: JSON.stringify(body) }),
+  workspaceProject: (id: number, projectId: number) => apiRequest<ProjectItem>(`/vehicsim/workspaces/${id}/projects/${projectId}`),
+  updateWorkspaceProject: (id: number, projectId: number, body: ProjectRequest) =>
+    apiRequest<ProjectItem>(`/vehicsim/workspaces/${id}/projects/${projectId}`, { method: "PATCH", body: JSON.stringify(body) }),
+  setWorkspaceProjectArchived: (id: number, projectId: number, archive: boolean) =>
+    apiRequest<ProjectItem>(`/vehicsim/workspaces/${id}/projects/${projectId}/${archive ? "archive" : "unarchive"}`, { method: "POST" }),
+  deleteWorkspaceProject: (id: number, projectId: number, name: string) =>
+    apiRequest<{ deleted: true; cleanup_failed_run_ids: number[] } | undefined>(`/vehicsim/workspaces/${id}/projects/${projectId}`, { method: "DELETE", body: JSON.stringify({ confirm_name: name }) }),
   /** Hồ sơ một thành viên: chỉ Manager được gán của workspace / ADMIN (ADR-074). */
   workspaceMemberProfile: (id: number, userId: number) => apiRequest<WorkspaceMemberProfile>(`/vehicsim/workspaces/${id}/members/${userId}`),
   workspaceMemberCandidates: (id: number, q: string) =>
     apiRequest<WorkspaceMemberCandidate[]>(`/vehicsim/workspaces/${id}/member-candidates${query({ q })}`),
-  /** Cấp role cho EXPERIENCER hoặc giữ role ENGINEER / REVIEWER có sẵn. */
+  /** Thêm ENGINEER / REVIEWER có sẵn; EXPERIENCER cần gửi yêu cầu Admin duyệt. */
   addWorkspaceMember: (id: number, userId: number, role: WorkspaceMemberRole) =>
     apiRequest<WorkspaceMember>(`/vehicsim/workspaces/${id}/members`, {
       method: "POST",
       body: JSON.stringify({ user_id: userId, role }),
+    }),
+  requestWorkspaceMemberRole: (id: number, userId: number, role: WorkspaceMemberRole) =>
+    apiRequest<{ id: number }>(`/vehicsim/workspaces/${id}/role-requests`, {
+      method: "POST", body: JSON.stringify({ user_id: userId, role }),
     }),
   /** Bớt thành viên; người đó tự rời mọi project của workspace, role đã cấp về EXPERIENCER nếu không còn workspace nào. */
   removeWorkspaceMember: (id: number, userId: number) =>

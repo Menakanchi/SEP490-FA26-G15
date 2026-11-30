@@ -2,12 +2,14 @@ package com.vsos.backend.security;
 
 import com.vsos.backend.config.SecurityConfig;
 import com.vsos.backend.controller.workspace.WorkspaceController;
+import com.vsos.backend.controller.workspace.WorkspaceRoleRequestController;
 import com.vsos.backend.entity.user.Role;
 import com.vsos.backend.entity.user.User;
 import com.vsos.backend.entity.enums.RoleCode;
 import com.vsos.backend.service.auth.OtpService;
 import com.vsos.backend.service.workspace.WorkspaceReportService;
 import com.vsos.backend.service.workspace.WorkspaceService;
+import com.vsos.backend.service.workspace.WorkspaceRoleRequestService;
 import com.vsos.backend.service.workspace.WorkspaceTaskService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -40,7 +42,7 @@ import com.vsos.backend.config.VehicSimProperties;
  * REVIEWER (từng bản ghi lọc ở service); danh sách workspace quản lý, quản lý thành viên, giao / sửa / xoá task, duyệt báo cáo chỉ
  * MANAGER; ADMIN / EXPERIENCER bị 403 ở mọi route; ghi chịu hạn mức. Service giả — không cần MySQL / Redis.
  */
-@WebMvcTest(WorkspaceController.class)
+@WebMvcTest({WorkspaceController.class, WorkspaceRoleRequestController.class})
 @Import({SecurityConfig.class, VehicSimAccess.class})
 class WorkspaceSecurityTest {
 
@@ -60,6 +62,8 @@ class WorkspaceSecurityTest {
 
     @MockitoBean
     private WorkspaceService workspaces;
+    @MockitoBean
+    private WorkspaceRoleRequestService roleRequests;
     @MockitoBean
     private WorkspaceTaskService tasks;
     @MockitoBean
@@ -153,6 +157,22 @@ class WorkspaceSecurityTest {
         when(otp.hitRateLimit(eq("vs_workspace_member"), any(), anyInt())).thenReturn(true);
         assertThat(statusOf(addMember(), RoleCode.MANAGER)).isEqualTo(429);
         assertThat(statusOf(request(HttpMethod.DELETE, BASE + "/1/members/2"), RoleCode.MANAGER)).isEqualTo(429);
+    }
+
+    @Test
+    void roleRequestsAreRestrictedToManagerAndDecisionsToAdmin() throws Exception {
+        for (RoleCode code : RoleCode.values()) {
+            var submit = request(HttpMethod.POST, BASE + "/1/role-requests").contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"user_id\":2,\"role\":\"ENGINEER\"}");
+            assertThat(statusOf(submit, code)).isEqualTo(code == RoleCode.MANAGER ? 200 : 403);
+            var list = request(HttpMethod.GET, "/api/v1/vehicsim/admin/workspace-role-requests");
+            assertThat(statusOf(list, code)).isEqualTo(code == RoleCode.ADMIN ? 200 : 403);
+            var decision = request(HttpMethod.POST, "/api/v1/vehicsim/admin/workspace-role-requests/1/decision")
+                    .contentType(MediaType.APPLICATION_JSON).content("{\"approve\":true}");
+            assertThat(statusOf(decision, code)).isEqualTo(code == RoleCode.ADMIN ? 200 : 403);
+        }
+        assertThat(statusOf(request(HttpMethod.POST, BASE + "/1/role-requests").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"user_id\":2,\"role\":\"ENGINEER\"}"), null)).isEqualTo(401);
     }
 
     @Test

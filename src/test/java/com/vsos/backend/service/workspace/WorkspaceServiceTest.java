@@ -243,16 +243,26 @@ class WorkspaceServiceTest {
             when(repo.findUser(ENGINEER)).thenReturn(new UserAccount(ENGINEER, "e@example.com", "EXPERIENCER", true));
             when(repo.membersOf(WS)).thenReturn(List.of(member(ENGINEER)));
 
-            assertThat(service.addMember(MANAGER, "MANAGER", WS, ENGINEER, granted).userId()).isEqualTo(ENGINEER);
+            assertThat(service.addMember(MANAGER, "ADMIN", WS, ENGINEER, granted).userId()).isEqualTo(ENGINEER);
 
             InOrder order = inOrder(repo);
             order.verify(repo).setRole(ENGINEER, granted);
-            order.verify(repo).addMember(WS, ENGINEER, MANAGER, granted);
+            order.verify(repo).addMember(WS, ENGINEER, MANAGER, null);
         }
         verify(notifications).notify(eq(ENGINEER), eq(MANAGER), eq(WS), eq("MEMBER_ADDED"), contains("AEB Pedestrian"),
                 contains("vai trò Kỹ sư"), eq("WORKSPACE"), eq(WS));
         verify(notifications).notify(eq(ENGINEER), eq(MANAGER), eq(WS), eq("MEMBER_ADDED"), contains("AEB Pedestrian"),
                 contains("vai trò Người duyệt"), eq("WORKSPACE"), eq(WS));
+    }
+
+    @Test
+    void managerCannotPromoteExperiencerDirectly() {
+        when(repo.findUser(ENGINEER)).thenReturn(new UserAccount(ENGINEER, "e@example.com", "EXPERIENCER", true));
+        assertThatThrownBy(() -> service.addMember(MANAGER, "MANAGER", WS, ENGINEER, "ENGINEER"))
+                .isInstanceOf(InvalidRequestException.class).hasMessageContaining("Admin");
+        verify(repo, never()).setRole(anyLong(), anyString());
+        verify(repo, never()).addMember(anyLong(), anyLong(), anyLong(), any());
+        verifyNoInteractions(notifications);
     }
 
     @Test

@@ -1,5 +1,7 @@
 # ADR-045 — Manager / Admin cấp role ENGINEER / REVIEWER khi thêm tài khoản tự đăng ký vào workspace
 
+> Cập nhật 30/11/2026: [ADR-078](ADR-078-admin-duyet-vai-tro-thanh-vien.md) thay việc Manager tự cấp role bằng yêu cầu Admin duyệt.
+
 **Trạng thái:** Proposed 23/10/2026
 **Phạm vi:** M4 / M5 (`WorkspaceService`, màn `/workspace/[id]`), `workspace_members` (migration 010). Thay phần "Ai cấp" của ENGINEER /
 REVIEWER trong ADR-035 và luật "chỉ thêm người mang ENGINEER / REVIEWER vào workspace" ở mục Hệ quả của ADR-035.

@@ -67,6 +67,7 @@ try{
       if(detailMode==="error")return reply({detail:"Fixture: không mở được tài khoản"},503);
       return reply(row??{},row?200:404);
     }
+    if(p==="/vehicsim/admin/workspace-role-requests")return reply([]);
     if(p==="/vehicsim/admin/workspaces"||p==="/vehicsim/admin/tech-references")return reply({items:[],total:0,page:1,page_size:20});
     if(p==="/vehicsim/my-workspaces")return reply([]); // nút chat trên thanh trên cùng
     if(req.method()==="GET"&&/^\/avatars\/\d+$/.test(p))return reply({},404);

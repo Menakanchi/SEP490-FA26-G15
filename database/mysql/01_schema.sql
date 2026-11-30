@@ -1,5 +1,5 @@
 -- =====================================================================
--- VehicSim — MySQL 8.4 schema (41 bảng) — bản chuẩn hóa Scope luận văn & Đồ án tốt nghiệp
+-- VehicSim — MySQL 8.4 schema (42 bảng) — bản chuẩn hóa Scope luận văn & Đồ án tốt nghiệp
 -- Bảng lịch sử thứ 30 thuộc ADR-047 Proposed (migration 013).
 -- Phạm vi kỹ thuật: 4 tham số AEB + 3 mục tiêu MOBO + 7 Category kịch bản Euro NCAP
 -- Từ điển dữ liệu (nghĩa từng cột, ai ghi, JSON): docs/vehicsim/database-schema.md
@@ -132,6 +132,27 @@ CREATE TABLE workspace_members (
   CONSTRAINT fk_wm_workspace FOREIGN KEY (workspace_id)     REFERENCES workspaces(id) ON DELETE CASCADE  ON UPDATE RESTRICT,
   CONSTRAINT fk_wm_user      FOREIGN KEY (user_id)          REFERENCES users(id)      ON DELETE RESTRICT ON UPDATE RESTRICT,
   CONSTRAINT fk_wm_added_by  FOREIGN KEY (added_by_user_id) REFERENCES users(id)      ON DELETE SET NULL ON UPDATE RESTRICT
+) ENGINE=InnoDB;
+
+-- Manager đề xuất cấp role; Admin duyệt trước khi đổi role và thêm thành viên.
+CREATE TABLE workspace_role_requests (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  workspace_id BIGINT UNSIGNED NOT NULL,
+  user_id BIGINT UNSIGNED NOT NULL,
+  requested_by_user_id BIGINT UNSIGNED NOT NULL,
+  requested_role ENUM('ENGINEER','REVIEWER') NOT NULL,
+  status ENUM('PENDING','APPROVED','REJECTED') NOT NULL DEFAULT 'PENDING',
+  decided_by_user_id BIGINT UNSIGNED NULL,
+  created_date DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  decided_at DATETIME NULL,
+  pending_user_id BIGINT UNSIGNED GENERATED ALWAYS AS (CASE WHEN status = 'PENDING' THEN user_id ELSE NULL END) VIRTUAL,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_workspace_role_request_pending (workspace_id, pending_user_id),
+  KEY idx_workspace_role_request_status (status, id),
+  CONSTRAINT fk_wrr_workspace FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE,
+  CONSTRAINT fk_wrr_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE RESTRICT,
+  CONSTRAINT fk_wrr_requester FOREIGN KEY (requested_by_user_id) REFERENCES users(id) ON DELETE RESTRICT,
+  CONSTRAINT fk_wrr_decider FOREIGN KEY (decided_by_user_id) REFERENCES users(id) ON DELETE RESTRICT
 ) ENGINE=InnoDB;
 
 -- FE-03-06: kênh chat của workspace.
@@ -530,7 +551,7 @@ CREATE TABLE optimization_runs (
   CONSTRAINT ck_or_acquisition CHECK (acquisition_function IS NULL OR algorithm = 'MOBO')
 ) ENGINE=InnoDB;
 
--- FE-11-03/04: mỗi trial sinh ra 1 candidate AEB version, đánh giá trên bộ 3 mục tiêu [RMS Jerk, Impact Speed, Stopping Distance].
+-- FE-11-03/04: mỗi trial sinh 1 bản thử AEB; chỉ thành candidate sau khi được chọn.
 CREATE TABLE optimization_trials (
   id                       BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   project_id               BIGINT UNSIGNED NOT NULL,

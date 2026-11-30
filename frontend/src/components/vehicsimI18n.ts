@@ -67,6 +67,10 @@ type Rule = [RegExp, (m: RegExpMatchArray) => string];
 const re = (pattern: string) => new RegExp(`^${pattern}$`);
 
 const RULES: Rule[] = [
+  [re("Chỉ Experiencer tạo project cá nhân; Manager tạo project của workspace được giao\\."), m => m[0]],
+  [re("Manager chọn workspace khi tạo project\\."), m => m[0]],
+  [re("Bạn không quản lý workspace #[0-9]+ đang hoạt động\\."), m => m[0]],
+  [re("Project “.*” đã có báo cáo công việc và chưa thể xóa\\. Hãy lưu trữ để giữ lịch sử\\."), m => m[0]],
   [re("Chưa xác định được vùng lưu trữ của project\\. Liên hệ quản trị viên để kiểm tra trước khi xóa\\."),
     () => "Chưa xác định được vùng lưu trữ của project. Liên hệ quản trị viên để kiểm tra trước khi xóa."],
   [re("This scenario family has runs or related analysis, optimization or regression data and cannot be deleted"), () => "Không thể xóa họ kịch bản vì đã có lượt chạy hoặc dữ liệu phân tích, tối ưu hay kiểm chứng liên quan."],

@@ -81,7 +81,7 @@ export interface VersionBrief {
   id: number;
   label: string;
   version_number: number;
-  status: "BASELINE" | "CANDIDATE" | "ACCEPTED" | "REJECTED" | "ARCHIVED";
+  status: "DRAFT" | "BASELINE" | "CANDIDATE" | "ACCEPTED" | "REJECTED" | "ARCHIVED";
   source: string;
   parent_version_id: number | null;
   notes: string | null;

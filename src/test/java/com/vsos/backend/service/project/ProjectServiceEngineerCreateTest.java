@@ -45,7 +45,7 @@ class ProjectServiceEngineerCreateTest {
         service = new ProjectService(projects, runs, mock(RegressionRepository.class), mock(ProjectLocalCleanup.class));
         when(runs.configuredSimulator()).thenReturn("vehicsim-kinematic-1.4");
         when(projects.supportedVehicle(isNull())).thenReturn(VEHICLE);
-        when(projects.isActiveWorkspaceMember(ENGINEER, WORKSPACE)).thenReturn(true);
+        when(projects.lockActiveManagedWorkspace(ENGINEER, WORKSPACE)).thenReturn(true);
         when(projects.insertInWorkspace(eq(WORKSPACE), anyString(), any(), eq(ENGINEER), anyLong(), any())).thenReturn(PROJECT);
         when(projects.find(PROJECT)).thenReturn(savedProject());
         when(projects.journeySummary(PROJECT)).thenReturn(emptyJourney());
@@ -53,7 +53,7 @@ class ProjectServiceEngineerCreateTest {
 
     @Test
     void anEngineerCreatesAProjectInItsOwnActiveWorkspace() {
-        ProjectItem created = service.create(ENGINEER, "ENGINEER", new ProjectRequest("  Thử AEB đêm  ", "  mô tả  ", null, WORKSPACE));
+        ProjectItem created = service.create(ENGINEER, "MANAGER", new ProjectRequest("  Thử AEB đêm  ", "  mô tả  ", null, WORKSPACE));
 
         assertThat(created.id()).isEqualTo(PROJECT);
         verify(projects).insertInWorkspace(eq(WORKSPACE), eq("Thử AEB đêm"), eq("mô tả"), eq(ENGINEER), eq(VEHICLE), any());
@@ -71,13 +71,13 @@ class ProjectServiceEngineerCreateTest {
     @Test
     void anEngineerMustNameTheWorkspace() {
         assertRejected(new ProjectRequest("Dự án", null, null, null), ProjectError.WORKSPACE_REQUIRED);
-        verify(projects, never()).isActiveWorkspaceMember(anyLong(), anyLong());
+        verify(projects, never()).lockActiveManagedWorkspace(anyLong(), anyLong());
     }
 
     @Test
     void anEngineerCannotCreateInAWorkspaceItDoesNotBelongToOrThatIsArchived() {
-        assertRejected(new ProjectRequest("Dự án", null, null, 99L), ProjectError.WORKSPACE_NOT_MEMBER);
-        verify(projects).isActiveWorkspaceMember(ENGINEER, 99L);
+        assertRejected(new ProjectRequest("Dự án", null, null, 99L), ProjectError.WORKSPACE_NOT_MANAGER);
+        verify(projects).lockActiveManagedWorkspace(ENGINEER, 99L);
     }
 
     @Test
@@ -101,7 +101,7 @@ class ProjectServiceEngineerCreateTest {
 
     @Test
     void otherRolesCannotCreateProjects() {
-        for (String role : new String[]{"ADMIN", "MANAGER", "REVIEWER"}) {
+        for (String role : new String[]{"ADMIN", "ENGINEER", "REVIEWER"}) {
             assertThatThrownBy(() -> service.create(3L, role, new ProjectRequest("Dự án", null, null, WORKSPACE)))
                     .isInstanceOfSatisfying(ProjectException.class, e -> assertThat(e.getError()).isEqualTo(ProjectError.CREATE_ROLE_NOT_ALLOWED));
         }
@@ -110,7 +110,7 @@ class ProjectServiceEngineerCreateTest {
     }
 
     private void assertRejected(ProjectRequest request, ProjectError error) {
-        assertThatThrownBy(() -> service.create(ENGINEER, "ENGINEER", request))
+        assertThatThrownBy(() -> service.create(ENGINEER, "MANAGER", request))
                 .isInstanceOfSatisfying(ProjectException.class, e -> assertThat(e.getError()).isEqualTo(error));
         verify(projects, never()).insertInWorkspace(any(), anyString(), any(), anyLong(), anyLong(), any());
     }

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Check, ChevronDown, ChevronRight, FolderOpen, Loader2, Plus } from "lucide-react";
 import { useVehicSimContext } from "@/components/VehicSimContext";
+import { useAuth } from "@/context/AuthContext";
 import { cx } from "@/components/VehicSimUi";
 import { FINISHED_TEXT, JOURNEY_STEPS, nextAction, stepHref, stepOfPath, statusOf } from "@/components/project/journey";
 import { useJourney } from "@/components/project/ProjectJourneyContext";
@@ -293,6 +294,7 @@ const itemCls = "flex items-center gap-3 rounded-[10px] px-2 py-2 text-left text
 /** Nút project đang mở trên sidebar; mở ra menu đổi project, quản lý và tạo mới. */
 export function ProjectSwitcher() {
   const { ctx, choosing, openProject } = useVehicSimContext();
+  const { user } = useAuth();
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<Option[] | null>(null);
   const root = useRef<HTMLDivElement>(null);
@@ -344,9 +346,9 @@ export function ProjectSwitcher() {
           <Link role="menuitem" href="/projects" onClick={close} className={cx(itemCls, "font-medium text-vehicsim-muted")}>
             <FolderOpen className="size-4" /> <span className="underline underline-offset-2">Quản lý project</span> <span aria-hidden="true">→</span>
           </Link>
-          <Link role="menuitem" href="/projects/new" onClick={close} className={cx(itemCls, "font-semibold text-vehicsim-decision")}>
+          {user?.roleCode === "EXPERIENCER" && <Link role="menuitem" href="/projects/new" onClick={close} className={cx(itemCls, "font-semibold text-vehicsim-decision")}>
             <Plus className="size-4" /> <span className="underline underline-offset-2">Tạo project</span> <span aria-hidden="true">→</span>
-          </Link>
+          </Link>}
         </div>
       )}
     </div>

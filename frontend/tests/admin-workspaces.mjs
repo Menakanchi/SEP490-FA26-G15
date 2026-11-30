@@ -27,6 +27,7 @@ try{
   if(req.method()==="GET"&&p==="/auth/mfa/status")return reply({enabled:false});
   if(req.method()==="GET"&&p==="/vehicsim/my-workspaces")return reply([]);
   if(p==="/vehicsim/notifications")return reply({items:[],unread_count:0});
+  if(p==="/vehicsim/admin/workspace-role-requests")return reply([]);
   if(p==="/vehicsim/projects")return reply({items:[],total:0,page:1,page_size:20,active_count:0,archived_count:0});
   if(p==="/vehicsim/context")return reply({project:{id:1,name:"Fixture"},workspace:null,vehicle:{id:1,name:"Fixture"},system:{id:1,baseline:null},versions:[],families:[],parameters:[],reviewer_projects:[],reviewer_can_decide:false,project_writable:true});
   const subroute=p.match(/^\/vehicsim\/admin\/workspaces\/(\d+)\/(members|archive|restore)$/);

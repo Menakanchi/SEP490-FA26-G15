@@ -160,6 +160,10 @@ class OptimizationServiceTest {
         assertThat(result.get("regression_test_id")).isEqualTo(777L);
         assertThat(result.get("status")).isEqualTo("VERIFICATION_CREATED");
 
+        var order = org.mockito.Mockito.inOrder(db, regressionService);
+        order.verify(db).update(contains("SET status = 'CANDIDATE'"), eq(88L), eq(projectId));
+        order.verify(regressionService).createTest(eq(projectId), eq(userId), eq(88L), eq(50L), eq(true), eq(true), any(), anyString());
+
         verify(regressionService).createTest(
                 eq(projectId), eq(userId), eq(88L), eq(50L), eq(true), eq(true), any(), anyString());
     }
@@ -288,6 +292,7 @@ class OptimizationServiceTest {
                     .isInstanceOf(InvalidRequestException.class).hasMessageContaining("trial Pareto");
         }
         verify(regressionService,never()).createTest(anyLong(),anyLong(),anyLong(),anyLong(),anyBoolean(),anyBoolean(),any(),any());
+        verify(db,never()).update(contains("SET status = 'CANDIDATE'"), anyLong(), anyLong());
     }
 
     @Test
