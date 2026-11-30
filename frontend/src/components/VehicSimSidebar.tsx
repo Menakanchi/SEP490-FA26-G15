@@ -8,10 +8,10 @@ import { useAuth } from "@/context/AuthContext";
 import { useVehicSimContext } from "@/components/VehicSimContext";
 import { cx } from "@/components/VehicSimUi";
 import { MEMBER_ROLES, WORKSPACE_ROLES } from "@/components/workspaceAccess";
-import { JOURNEY_STEPS, isVerifyEvidence, stepSummary, statusOf } from "@/components/project/journey";
+import { JOURNEY_STEPS, isVerifyEvidence, stepSummary } from "@/components/project/journey";
 import { useJourney } from "@/components/project/ProjectJourneyContext";
 import { ProjectSwitcher } from "@/components/project/ProjectShell";
-import { PROJECT_CONTEXT_CLASS, ProjectAvatar, ProjectIdentity, StepStatusIcon } from "@/components/project/ProjectUi";
+import { PROJECT_CONTEXT_CLASS, ProjectAvatar, ProjectIdentity } from "@/components/project/ProjectUi";
 import { useT } from "@/components/Preferences";
 import { useSidebarCompact } from "@/components/SidebarCollapse";
 import { teamJourneyLinks } from "@/components/vehicsimFlow";
@@ -90,6 +90,16 @@ const taskIcon = (
 );
 
 const SOON = "Chưa hỗ trợ";
+
+/** Icon của từng bước trong quy trình 5 bước (không hiện số thứ tự). */
+const STEP_ICON: Record<JourneyStepKey, string> = {
+  SCENARIO: "/vehicsim/icon-route.svg",
+  BASELINE: "/vehicsim/icon-play.svg",
+  RESULTS: "/vehicsim/icon-search.svg",
+  IMPROVE: "/vehicsim/icon-shield.svg",
+  VERIFY: "/vehicsim/icon-check.svg",
+};
+const stepIcon = (key: JourneyStepKey) => svgIcon(STEP_ICON[key]);
 
 const GROUPS: Group[] = [
   { key: "dashboard", label: "Tổng quan", icon: gridIcon, href: "/", prefix: "/", exact: true },
@@ -473,10 +483,10 @@ function TeamNav({ role }: { role: string }) {
   const reviewer = role === "REVIEWER";
   const team = reviewer || role === "ENGINEER";
   const stepLinks = teamJourneyLinks(reviewer);
-  const steps: Group[] = JOURNEY_STEPS.map(({ key, n, title }) => ({
+  const steps: Group[] = JOURNEY_STEPS.map(({ key, title }) => ({
     key,
     label: title,
-    icon: <StepStatusIcon status="TODO" n={n} size="sm" />,
+    icon: stepIcon(key),
     children: stepLinks[key],
     // Cùng luật với thanh bước (stepOfPath): bằng chứng mở từ trang kiểm chứng thuộc bước ⑤.
     active: verifyEvidence ? key === "VERIFY" : undefined,
@@ -606,7 +616,7 @@ function ExperiencerNav() {
     key,
     label,
     active,
-    icon: journey ? <StepStatusIcon status={statusOf(journey, key)} n={n} current={journey.next === key} size="sm" /> : null,
+    icon: stepIcon(key),
     hint: journey ? stepSummary(key, journey) : undefined,
     children,
   });
