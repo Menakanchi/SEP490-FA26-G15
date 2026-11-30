@@ -2,7 +2,6 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { VehicSimPage } from "@/components/VehicSimPage";
 import { useVehicSimContext } from "@/components/VehicSimContext";
 import { EmptyState, ErrorNote, FilterSelect, Pagination, PillButton, REGRESSION_STATUS, StatCard, StatusBadge, cx, fmt, TableScroll } from "@/components/VehicSimUi";
@@ -14,7 +13,6 @@ const POLL_MS = 3000;
 const PAGE_SIZE = 10;
 
 export default function RegressionListPage() {
-  const router = useRouter();
   const { canWrite, canRunRegression, ctx, isExperiencer } = useVehicSimContext();
   const createCandidateHref = isExperiencer && ctx ? `/projects/${ctx.project.id}/improve` : "/aeb";
   const conclusion = (testId: number) => (isExperiencer && ctx ? `/projects/${ctx.project.id}/rounds/${testId}` : `/validation/recommendations/${testId}`);
@@ -113,10 +111,15 @@ export default function RegressionListPage() {
             options={(Object.keys(REGRESSION_STATUS) as RegressionStatus[]).map((s) => ({ value: s, label: REGRESSION_STATUS[s].label }))}
             onChange={filtered(setStatus)}
           /></div>
-          <div className="w-full sm:w-[220px]"><FilterSelect<string> label={isExperiencer ? "Baseline" : "Bản cơ sở"} value={baseline} options={uniq((data?.items ?? []).map((i) => i.baseline))} onChange={filtered(setBaseline)} /></div>
-          {!isExperiencer && (
-            <div className="w-full sm:w-[220px]"><FilterSelect<string> label="Người tạo" value={author} options={uniq((data?.items ?? []).map((i) => i.created_by))} onChange={filtered(setAuthor)} /></div>
-          )}
+          <details className="w-full sm:w-auto">
+            <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold text-vehicsim-decision">Bộ lọc khác{baseline || author ? " · đang áp dụng" : ""}</summary>
+            <div className="flex flex-wrap gap-2 pt-2">
+              <div className="w-full sm:w-[220px]"><FilterSelect<string> label={isExperiencer ? "Baseline" : "Bản cơ sở"} value={baseline} options={uniq((data?.items ?? []).map((i) => i.baseline))} onChange={filtered(setBaseline)} /></div>
+              {!isExperiencer && (
+                <div className="w-full sm:w-[220px]"><FilterSelect<string> label="Người tạo" value={author} options={uniq((data?.items ?? []).map((i) => i.created_by))} onChange={filtered(setAuthor)} /></div>
+              )}
+            </div>
+          </details>
         </div>
 
 
@@ -139,7 +142,18 @@ export default function RegressionListPage() {
         )}
 
         {shown.length > 0 && (
-          <TableScroll label="Bảng kiểm thử hồi quy" minWidth={1060}>
+          <>
+          <div className="divide-y divide-vehicsim-line sm:hidden">
+            {shown.map(i => <article key={i.id} className="space-y-3 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2"><Link className="font-bold text-vehicsim-decision" href={`/validation/regression/${i.id}`}>{i.code}</Link><StatusBadge status={i.status} /></div>
+              <p className="break-words text-sm text-vehicsim-muted">{vi(i.name)}</p>
+              <p className="break-words text-sm font-semibold">{i.baseline} → {i.candidate}</p>
+              <p className="text-sm text-vehicsim-muted">Kịch bản: {i.status === "RUNNING" || i.status === "PENDING" ? `${i.progress.done}/${i.progress.total}` : i.scenarios ?? i.progress.total} · Sửa / xấu đi: {i.fixed ?? "—"} / {i.regressed ?? "—"}</p>
+              <details><summary className="min-h-11 cursor-pointer py-3 text-sm font-semibold text-vehicsim-decision">Xem thêm</summary><p className="text-sm text-vehicsim-muted">{!isExperiencer && <>Người tạo: {i.created_by ?? "—"} · </>}Ngày: {fmt.date(i.created_at)}</p></details>
+              <div className="flex flex-wrap gap-2"><PillButton href={`/validation/regression/${i.id}`}>Chi tiết</PillButton>{(i.status === "PASSED" || i.status === "FAILED") && <PillButton variant="dark" href={conclusion(i.id)}>{isExperiencer ? "Kết luận" : "Khuyến nghị"}</PillButton>}</div>
+            </article>)}
+          </div>
+          <div className="hidden sm:block"><TableScroll label="Bảng kiểm thử hồi quy" minWidth={1060}>
             <div className="flex h-11 items-center border-y border-solid border-slate-700 bg-slate-800 px-5 text-[12.5px] font-black uppercase tracking-wider text-white">
               <span className="w-[45px] shrink-0 pr-2 text-center font-bold">STT</span>
               <span className="w-[180px] shrink-0 pr-3">Kiểm thử</span>
@@ -156,14 +170,13 @@ export default function RegressionListPage() {
               return (
                 <div
                   key={i.id}
-                  onClick={() => router.push(`/validation/regression/${i.id}`)}
-                  className={cx("flex h-[60px] cursor-pointer items-center border-b border-solid border-vehicsim-line px-5 hover:bg-vehicsim-row transition-colors", running && "bg-vehicsim-row")}
+                  className={cx("flex h-[60px] items-center border-b border-solid border-vehicsim-line px-5", running && "bg-vehicsim-row")}
                 >
                   <span className="w-[45px] shrink-0 pr-2 text-center text-[12px] font-bold text-vehicsim-faint tabular-nums">
                     {offset + idx + 1}
                   </span>
                   <span className="flex w-[180px] shrink-0 flex-col gap-[2px] pr-3">
-                    <span className="text-[13px] font-bold text-vehicsim-ink">{i.code}</span>
+                    <Link href={`/validation/regression/${i.id}`} className="text-[13px] font-bold text-vehicsim-ink underline underline-offset-2">{i.code}</Link>
                     <span className="truncate text-[11.5px] text-vehicsim-faint">{vi(i.name)}</span>
                   </span>
                   <span className="min-w-[140px] flex-1 truncate pr-3 text-[12.5px] font-semibold text-vehicsim-ink" title={`${i.baseline} → ${i.candidate}`}>
@@ -194,17 +207,17 @@ export default function RegressionListPage() {
                   </span>
                   {!isExperiencer && <span className="w-[100px] shrink-0 truncate text-[12.5px] text-vehicsim-ink">{i.created_by ?? "—"}</span>}
                   <span className="w-[80px] shrink-0 text-[12px] text-vehicsim-faint">{fmt.date(i.created_at)}</span>
-                  <span className="flex w-[180px] shrink-0 items-center justify-end gap-2 pr-2" onClick={(e) => e.stopPropagation()}>
+                  <span className="flex w-[180px] shrink-0 items-center justify-end gap-2 pr-2">
                     <Link
                       href={`/validation/regression/${i.id}`}
-                      className="inline-flex h-7 items-center justify-center rounded-lg border border-solid border-slate-200 bg-white px-2.5 text-[11.5px] font-bold text-slate-700 hover:bg-slate-100 hover:text-slate-900 transition whitespace-nowrap shadow-xs"
+                      className="inline-flex min-h-7 items-center justify-center px-2.5 text-[11.5px] font-bold text-vehicsim-decision underline underline-offset-2 whitespace-nowrap"
                     >
                       Chi tiết
                     </Link>
                     {(i.status === "PASSED" || i.status === "FAILED") && (
                       <Link
                         href={conclusion(i.id)}
-                        className="inline-flex h-7 items-center justify-center rounded-lg bg-vehicsim-decision px-2.5 text-[11.5px] font-bold text-white hover:bg-vehicsim-decision/90 transition whitespace-nowrap shadow-xs"
+                        className="inline-flex min-h-7 items-center justify-center px-2.5 text-[11.5px] font-bold text-vehicsim-decision underline underline-offset-2 whitespace-nowrap"
                       >
                         {isExperiencer ? "Kết luận" : "Khuyến nghị"}
                       </Link>
@@ -214,7 +227,8 @@ export default function RegressionListPage() {
               );
             })}
 
-          </TableScroll>
+          </TableScroll></div>
+          </>
         )}
         {data && <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
           <p className="text-[12px] text-vehicsim-muted">

@@ -2,6 +2,7 @@ package com.vsos.backend.exception;
 
 import com.vsos.backend.common.Vs;
 import com.vsos.backend.exception.project.ProjectException;
+import com.vsos.backend.exception.auth.MfaRequiredException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.redis.RedisConnectionFailureException;
@@ -46,6 +47,11 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     public ResponseEntity<Map<String, String>> handleStatus(ResponseStatusException e) {
         HttpStatusCode status = e.getStatusCode();
         return detail(status, e.getReason() != null ? e.getReason() : status.toString());
+    }
+
+    @ExceptionHandler(MfaRequiredException.class)
+    public ResponseEntity<Map<String, String>> handleMfaRequired(MfaRequiredException e) {
+        return ResponseEntity.status(e.getStatusCode()).body(Map.of("code", "MFA_REQUIRED", "detail", e.getReason()));
     }
 
     /** Bản ghi không tồn tại (hoặc không thuộc project) — giữ câu như backend Python. */

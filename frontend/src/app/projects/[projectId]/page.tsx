@@ -156,6 +156,7 @@ function PersonalProjectDetail() {
           <div className="flex min-w-0 flex-col gap-4">
             <JourneyTimeline
               journey={journey}
+              opened={opened}
               onGo={go}
               showNextAction={workable}
               disabled={!owner ? "Chỉ xem: project của workspace" : active ? undefined : "Bỏ lưu trữ để mở các bước"}

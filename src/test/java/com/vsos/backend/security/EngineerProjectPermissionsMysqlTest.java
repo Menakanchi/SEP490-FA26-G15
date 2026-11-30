@@ -27,6 +27,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -87,7 +88,156 @@ class EngineerProjectPermissionsMysqlTest {
     private String login(String email) throws Exception { return json("POST","/api/v1/auth/login",null,null,Json.obj("email",email,"password",PASSWORD),200).get("access_token").toString(); }
     private static long id(Map<String,Object> m) { return ((Number)m.get("id")).longValue(); }
 
-    @Test void membershipControlsProjectsAndEngineerCannotManageProjectsEvenWhenCreator() throws Exception {
+    @Test
+    @EnabledIfEnvironmentVariable(named="VSOS_ENGINEER_UI_URL", matches="http://localhost:3000")
+    void managerAddsExistingRolesThroughRealBrowser() throws Exception {
+        long admin=user("member-admin@example.invalid","ADMIN"), manager=user("member-manager@example.invalid","MANAGER"),
+                other=user("member-other@example.invalid","ENGINEER");
+        jdbc.update("INSERT INTO workspaces(name,manager_id,created_by_user_id) VALUES ('Untouched demo workspace',?,?)",manager,admin);
+        long untouched=jdbc.queryForObject("SELECT id FROM workspaces WHERE name='Untouched demo workspace'",Long.class);
+        jdbc.update("INSERT INTO workspace_members(workspace_id,user_id) VALUES (?,?)",untouched,other);
+        for (int i=0;i<2;i++) {
+            long engineer=user("member-engineer-"+i+"@example.invalid","ENGINEER"),
+                    reviewer=user("member-reviewer-"+i+"@example.invalid","REVIEWER");
+            jdbc.update("INSERT INTO workspaces(name,manager_id,created_by_user_id) VALUES (?, ?, ?)","Member demo "+i,manager,admin);
+            long workspace=jdbc.queryForObject("SELECT id FROM workspaces WHERE name=?",Long.class,"Member demo "+i);
+            Path log=ROOT.resolve("member-browser-"+i+".log");
+            var process=new ProcessBuilder("node","tests/workspace-member-live-ui.mjs").directory(Path.of("frontend").toFile())
+                    .redirectErrorStream(true).redirectOutput(log.toFile());
+            process.environment().put("VSOS_MEMBER_UI_BACKEND","http://127.0.0.1:"+port);
+            process.environment().put("VSOS_MEMBER_UI_WORKSPACE",Long.toString(workspace));
+            process.environment().put("VSOS_MEMBER_UI_INDEX",Integer.toString(i));
+            process.environment().put("VSOS_MEMBER_UI_WIDTH",i==0?"1440":"320");
+            Process browser=process.start();
+            if(!browser.waitFor(180,TimeUnit.SECONDS)) { browser.destroyForcibly(); throw new AssertionError("Browser demo timed out"); }
+            assertThat(browser.exitValue()).as("member browser %s: %s",i,Files.readString(log)).isZero();
+            for(long member:List.of(engineer,reviewer)) {
+                assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM workspace_members WHERE workspace_id=? AND user_id=?",Integer.class,workspace,member)).isZero();
+                assertThat(jdbc.queryForObject("SELECT r.code FROM users u JOIN roles r ON r.id=u.role_id WHERE u.id=?",String.class,member))
+                        .isEqualTo(member==engineer?"ENGINEER":"REVIEWER");
+            }
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM workspace_members WHERE workspace_id=? AND user_id=?",Integer.class,untouched,other)).isEqualTo(1);
+        }
+    }
+
+    @Test
+    @EnabledIfEnvironmentVariable(named="VSOS_ENGINEER_UI_URL", matches="http://localhost:3000")
+    void browserDeletesCarlaBaselinesAgainstRealDemoBackend() throws Exception {
+        long admin=user("ui-run-admin@example.invalid","ADMIN"), engineer=user("ui-run-engineer@example.invalid","ENGINEER"),
+                colleague=user("ui-run-colleague@example.invalid","ENGINEER");
+        long project=((Number)bootstrap.ensureDefaultProject(admin).get("project_id")).longValue();
+        long workspace=jdbc.queryForObject("SELECT workspace_id FROM projects WHERE id=?",Long.class,project);
+        jdbc.update("INSERT INTO workspace_members(workspace_id,user_id) VALUES (?,?),(?,?)",workspace,engineer,workspace,colleague);
+        jdbc.update("INSERT INTO workspaces(name,manager_id,created_by_user_id) VALUES ('UI foreign workspace',?,?)",admin,admin);
+        long foreignWorkspace=jdbc.queryForObject("SELECT id FROM workspaces WHERE name='UI foreign workspace'",Long.class);
+        jdbc.update("INSERT INTO projects(workspace_id,name,created_by_user_id) VALUES (?,'UI foreign project',?)",foreignWorkspace,admin);
+        long foreign=jdbc.queryForObject("SELECT id FROM projects WHERE name='UI foreign project'",Long.class);
+        jdbc.update("INSERT INTO aeb_versions(id,project_id,version_no,source,status,created_by_user_id) VALUES (92000,?,1,'MANUAL','BASELINE',?)",foreign,admin);
+        long aeb=jdbc.queryForObject("SELECT id FROM aeb_versions WHERE project_id=? AND status='BASELINE' LIMIT 1",Long.class,project);
+        for(long[] scenario:new long[][]{{91000,project},{91001,project},{91002,project},{92000,foreign}}) {
+            jdbc.update("INSERT INTO scenarios(id,project_id,code,name,created_by_user_id) VALUES (?,?,?, ?,?)",scenario[0],scenario[1],"U"+scenario[0],"UI demo "+scenario[0],admin);
+            jdbc.update("INSERT INTO scenario_versions(id,scenario_id,version_no,source,scenario_ir_json,created_by_user_id) VALUES (?,?,1,'MANUAL','{}',?)",scenario[0],scenario[0],admin);
+        }
+        for(int index=0;index<2;index++) {
+            long family=91000+index, first=91100+index*10;
+            for(int n=0;n<5;n++) insertDemoRun(first+n,project,family,aeb,n==2?colleague:engineer,n==1?"STOPPED":n==3?"COMPLETED":"FAILED");
+            jdbc.update("INSERT INTO analysis_results(project_id,analysis_type,title,summary_json,worst_case_run_id,created_by_user_id) VALUES (?,'BASELINE_DATASET','UI reference','{}',?,?)",project,first+4,engineer);
+        }
+        for(long run=91200;run<91235;run++) insertDemoRun(run,project,91002,aeb,engineer,"COMPLETED");
+        insertDemoRun(91999,foreign,92000,92000,engineer,"FAILED");
+        assertThat(request("GET","/v3/api-docs",null,null,null,200).body()).contains("chủ project quản lý và làm việc, kể cả sau khi đổi role");
+        String token=login("ui-run-engineer@example.invalid");
+        var filtered=Json.parseList(request("GET",BASE+"/carla/runs?scenario_id=91000",token,project,null,200).body());
+        assertThat(filtered).hasSize(5).allSatisfy(row -> assertThat(Json.asMap(row)).containsEntry("scenario_id",91000));
+        var unfiltered=Json.parseList(request("GET",BASE+"/carla/runs",token,project,null,200).body());
+        assertThat(unfiltered).hasSize(30).allSatisfy(row -> assertThat(Json.asMap(row)).containsEntry("scenario_id",91002));
+        assertThat(Json.parseList(request("GET",BASE+"/carla/runs?scenario_id=92000&project_id="+foreign,token,project,null,200).body())).isEmpty();
+        for(int index=0;index<2;index++) {
+            long first=91100+index*10;
+            Path browserLog=ROOT.resolve("browser-"+index+".log");
+            var process=new ProcessBuilder("node","tests/carla-delete-live-ui.mjs").directory(Path.of("frontend").toFile())
+                    .redirectErrorStream(true).redirectOutput(browserLog.toFile());
+            process.environment().put("VSOS_ENGINEER_UI_BACKEND","http://127.0.0.1:"+port);
+            process.environment().put("VSOS_ENGINEER_UI_TOKEN",token);
+            process.environment().put("VSOS_ENGINEER_UI_PROJECT",Long.toString(project));
+            process.environment().put("VSOS_ENGINEER_UI_FAMILY",Long.toString(91000+index));
+            process.environment().put("VSOS_ENGINEER_UI_RUN",Long.toString(first));
+            process.environment().put("VSOS_ENGINEER_UI_WIDTH",index==0?"1440":"320");
+            Process browser=process.start();
+            if(!browser.waitFor(120,TimeUnit.SECONDS)) { browser.destroyForcibly(); throw new AssertionError("Browser demo timed out"); }
+            assertThat(browser.exitValue()).as("browser demo at width %s: %s",index==0?1440:320,Files.readString(browserLog)).isZero();
+            for(long removed:List.of(first,first+1)) {
+                assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM simulation_runs WHERE id=?",Integer.class,removed)).isZero();
+                assertThat(ROOT.resolve("runs/"+removed)).doesNotExist();
+            }
+            for(long kept:List.of(first+2,first+3,first+4,91999L)) {
+                assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM simulation_runs WHERE id=?",Integer.class,kept)).isEqualTo(1);
+                assertThat(ROOT.resolve("runs/"+kept+"/result.txt")).hasContent("ui-isolated-"+kept);
+            }
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM simulation_runs WHERE scenario_id=91002",Integer.class)).isEqualTo(35);
+        }
+    }
+
+    private void insertDemoRun(long id,long project,long family,long aeb,long owner,String status) throws Exception {
+        jdbc.update("INSERT INTO simulation_runs(id,project_id,scenario_id,scenario_version_id,carla_vehicle_model_id,aeb_version_id,simulator_type,simulator_version,purpose,status,verdict,collision_occurred,random_seed,created_by_user_id) VALUES (?,?,?,?,(SELECT MIN(id) FROM carla_vehicle_models),?,'CARLA','carla-demo-only','BASELINE',?,'PASS',FALSE,1,?)",id,project,family,family,aeb,status,owner);
+        Files.createDirectories(ROOT.resolve("runs/"+id));
+        Files.writeString(ROOT.resolve("runs/"+id+"/result.txt"),"ui-isolated-"+id);
+    }
+
+    @Test void engineerDeletesOnlyOwnUnreferencedFailedOrStoppedCarlaBaselines() throws Exception {
+        long admin=user("run-admin@example.invalid","ADMIN"), engineer=user("run-engineer@example.invalid","ENGINEER"),
+                colleague=user("run-colleague@example.invalid","ENGINEER"), reviewer=user("run-reviewer@example.invalid","REVIEWER"),
+                outsider=user("run-outsider@example.invalid","ENGINEER");
+        long project=((Number)bootstrap.ensureDefaultProject(admin).get("project_id")).longValue();
+        long workspace=jdbc.queryForObject("SELECT workspace_id FROM projects WHERE id=?",Long.class,project);
+        for(long member:List.of(engineer,colleague,reviewer)) jdbc.update("INSERT INTO workspace_members(workspace_id,user_id) VALUES (?,?)",workspace,member);
+        jdbc.update("INSERT INTO workspaces(name,manager_id,created_by_user_id) VALUES ('Run foreign workspace',?,?)",admin,admin);
+        long foreignWorkspace=jdbc.queryForObject("SELECT id FROM workspaces WHERE name='Run foreign workspace'",Long.class);
+        jdbc.update("INSERT INTO projects(workspace_id,name,created_by_user_id) VALUES (?,'Run foreign project',?)",foreignWorkspace,admin);
+        long foreignProject=jdbc.queryForObject("SELECT id FROM projects WHERE name='Run foreign project'",Long.class);
+        jdbc.update("INSERT INTO aeb_versions(id,project_id,version_no,source,status,created_by_user_id) VALUES (90002,?,1,'MANUAL','BASELINE',?)",foreignProject,admin);
+        long aeb=jdbc.queryForObject("SELECT id FROM aeb_versions WHERE project_id=? AND status='BASELINE' LIMIT 1",Long.class,project);
+        for(long[] row:new long[][]{{90001,project},{90002,foreignProject}}) {
+            jdbc.update("INSERT INTO scenarios(id,project_id,code,name,created_by_user_id) VALUES (?,?,?, ?,?)",row[0],row[1],"D"+row[0],"Run demo "+row[0],admin);
+            jdbc.update("INSERT INTO scenario_versions(id,scenario_id,version_no,source,scenario_ir_json,created_by_user_id) VALUES (?,?,1,'MANUAL','{}',?)",row[0],row[0],admin);
+        }
+        for(long[] run:new long[][]{{90001,project,90001,aeb,engineer},{90002,project,90001,aeb,engineer},
+                {90003,project,90001,aeb,colleague},{90004,project,90001,aeb,engineer},
+                {90005,project,90001,aeb,engineer},{90006,foreignProject,90002,90002,engineer}}) {
+            String status=run[0]==90002?"STOPPED":run[0]==90004?"COMPLETED":"FAILED";
+            jdbc.update("INSERT INTO simulation_runs(id,project_id,scenario_id,scenario_version_id,carla_vehicle_model_id,aeb_version_id,simulator_type,simulator_version,purpose,status,verdict,collision_occurred,random_seed,created_by_user_id) VALUES (?,?,?,?,(SELECT MIN(id) FROM carla_vehicle_models),?,'CARLA','carla-demo-only','BASELINE',?,'PASS',FALSE,1,?)",run[0],run[1],run[2],run[2],run[3],status,run[4]);
+            Files.createDirectories(ROOT.resolve("runs/"+run[0]));
+            Files.writeString(ROOT.resolve("runs/"+run[0]+"/result.txt"),"isolated-"+run[0]);
+        }
+        jdbc.update("INSERT INTO analysis_results(project_id,analysis_type,title,summary_json,worst_case_run_id,created_by_user_id) VALUES (?,'BASELINE_DATASET','Reference','{}',90005,?)",project,engineer);
+        String token=login("run-engineer@example.invalid"), reviewerToken=login("run-reviewer@example.invalid"), outsiderToken=login("run-outsider@example.invalid");
+        String family=BASE+"/families/90001/carla-baselines/deletable";
+        assertThat(json("GET",family,token,project,null,200)).containsEntry("deletable_count",2);
+        request("GET",family,reviewerToken,project,null,403);
+        request("GET",family,outsiderToken,project,null,404);
+        request("DELETE",BASE+"/runs/90003",token,project,null,403);
+        request("DELETE",BASE+"/runs/90004",token,project,null,409);
+        request("DELETE",BASE+"/runs/90005",token,project,null,409);
+        request("DELETE",BASE+"/runs/90002",reviewerToken,project,null,403);
+        request("DELETE",BASE+"/runs/90006",token,foreignProject,null,404);
+        assertThat(json("DELETE",BASE+"/runs/90001",token,project,null,200)).containsEntry("deleted",true);
+        assertThat(ROOT.resolve("runs/90001")).doesNotExist();
+        assertThat(json("GET",family,token,project,null,200)).containsEntry("deletable_count",1);
+        var deleted=json("DELETE",BASE+"/families/90001/baseline-runs?simulator_type=CARLA",token,project,null,200);
+        assertThat(deleted).containsEntry("deleted",1).containsEntry("skipped_not_owner",1).containsEntry("skipped_in_use",1);
+        assertThat(ROOT.resolve("runs/90002")).doesNotExist();
+        for(long kept:List.of(90003L,90004L,90005L,90006L)) {
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM simulation_runs WHERE id=?",Integer.class,kept)).isEqualTo(1);
+            assertThat(ROOT.resolve("runs/"+kept+"/result.txt")).hasContent("isolated-"+kept);
+        }
+        assertThat(json("GET",family,token,project,null,200)).containsEntry("deletable_count",0);
+        jdbc.update("UPDATE workspaces SET status='ARCHIVED' WHERE id=?",workspace);
+        request("DELETE",BASE+"/runs/90003",token,project,null,409);
+        assertThat(ROOT.resolve("runs/90003/result.txt")).hasContent("isolated-90003");
+        jdbc.update("UPDATE workspaces SET status='ACTIVE' WHERE id=?",workspace);
+    }
+
+    @Test void membershipControlsWorkspaceProjectsAndPersonalOwnerRetainsRights() throws Exception {
         long admin=user("eng-admin@example.invalid","ADMIN"), member=user("eng-member@example.invalid","ENGINEER"),
                 creator=user("eng-creator@example.invalid","ENGINEER"), outsider=user("eng-outsider@example.invalid","ENGINEER");
         long team=((Number)bootstrap.ensureDefaultProject(admin).get("project_id")).longValue();
@@ -117,8 +267,9 @@ class EngineerProjectPermissionsMysqlTest {
         request("POST",BASE+"/projects/"+created+"/archive",creatorToken,null,null,403);
         request("DELETE",BASE+"/projects/"+created,creatorToken,null,Json.obj("confirm_name","Engineer created"),403);
         request("POST",BASE+"/projects/"+created+"/regressions/999/adopt",creatorToken,null,Json.obj("reason","Demo","confirmed",true),403);
-        request("DELETE",BASE+"/projects/"+personal,memberToken,null,Json.obj("confirm_name","Prior personal project"),403);
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM projects WHERE id IN (?,?,?,?)",Integer.class,team,foreign,personal,created)).isEqualTo(4);
+        request("DELETE",BASE+"/projects/"+personal,outsiderToken,null,Json.obj("confirm_name","Prior personal project"),403);
+        request("DELETE",BASE+"/projects/"+personal,memberToken,null,Json.obj("confirm_name","Prior personal project"),204); // ADR-076
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM projects WHERE id IN (?,?,?,?)",Integer.class,team,foreign,personal,created)).isEqualTo(3);
         assertThat(jdbc.queryForObject("SELECT name FROM projects WHERE id=?",String.class,created)).isEqualTo("Engineer created");
     }
 }

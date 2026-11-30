@@ -78,7 +78,7 @@ export function LandingPage() {
       <header className="fixed inset-x-0 top-0 z-20 flex items-center justify-between px-5 py-4 sm:px-10">
         <Link href="/" className="flex items-center gap-2.5 font-black tracking-tight">
           <Image src="/vehicsim/logo.svg" alt="" width={26} height={26} />
-          <span className="text-[18px]">VehicSim</span>
+          <span className="text-[18px] underline underline-offset-4">VehicSim</span>
         </Link>
         <nav className="flex items-center gap-2">
           {appHome ? (
@@ -87,10 +87,10 @@ export function LandingPage() {
             </Link>
           ) : (
             <>
-              <Link href="/register" className="hidden rounded-lg px-4 py-2 text-[13.5px] font-semibold text-slate-300 hover:text-white sm:block">
+              <Link href="/register" className="hidden rounded-lg px-4 py-2 text-[13.5px] font-semibold text-slate-300 underline underline-offset-4 hover:text-white sm:block">
                 Tạo tài khoản
               </Link>
-              <Link href="/login" className="rounded-lg border border-white/30 bg-slate-950 px-4 py-2 text-[13.5px] font-semibold text-white hover:bg-slate-800">
+              <Link href="/login" className="rounded-lg border border-white/30 bg-slate-950 px-4 py-2 text-[13.5px] font-semibold text-white underline underline-offset-4 hover:bg-slate-800">
                 Đăng nhập
               </Link>
             </>

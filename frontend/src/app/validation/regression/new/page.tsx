@@ -5,7 +5,7 @@ import { ArrowRight, SlidersHorizontal } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { VehicSimPage } from "@/components/VehicSimPage";
 import { useVehicSimContext } from "@/components/VehicSimContext";
-import { Checkbox, ErrorNote, OutcomeBadge, PillButton, Tag, Toggle, cx } from "@/components/VehicSimUi";
+import { Checkbox, ErrorNote, OutcomeBadge, PillButton, Tag, Toggle, compactActionClass, cx } from "@/components/VehicSimUi";
 import { viSummary } from "@/components/vehicsimI18n";
 import { vehicsimApi } from "@/services/vehicsim";
 import type { RegressionPreview } from "@/types/vehicsim";
@@ -443,16 +443,16 @@ function VariantPicker({
   return (
     <div className="flex flex-col gap-2 rounded-[14px] border border-solid border-vehicsim-line p-3">
       <div className="flex flex-wrap items-center gap-2 text-[12px] font-semibold">
-        <button type="button" onClick={() => pickWhere(() => true)} className="rounded-full bg-vehicsim-soft px-3 py-[6px] text-vehicsim-ink">
+        <button type="button" onClick={() => pickWhere(() => true)} className={compactActionClass}>
           Chọn tất cả
         </button>
-        <button type="button" onClick={() => pickWhere((v) => v.old_critical)} className="rounded-full bg-vehicsim-soft px-3 py-[6px] text-vehicsim-ink">
+        <button type="button" onClick={() => pickWhere((v) => v.old_critical)} className={compactActionClass}>
           Ca lỗi cũ
         </button>
-        <button type="button" onClick={() => pickWhere((v) => v.old_critical || v.safe)} className="rounded-full bg-vehicsim-soft px-3 py-[6px] text-vehicsim-ink">
+        <button type="button" onClick={() => pickWhere((v) => v.old_critical || v.safe)} className={compactActionClass}>
           Ca lỗi cũ + ca an toàn
         </button>
-        <button type="button" onClick={() => onChange(new Set())} className="rounded-full px-3 py-[6px] text-vehicsim-muted">
+        <button type="button" onClick={() => onChange(new Set())} className={compactActionClass}>
           Bỏ chọn
         </button>
       </div>

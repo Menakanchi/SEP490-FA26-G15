@@ -26,9 +26,11 @@ try{
   if(req.method()==="OPTIONS")return route.fulfill({status:204,headers:{"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"authorization,content-type","Access-Control-Allow-Methods":"GET,POST,PUT,OPTIONS"}});
   if(p==="/auth/login")return reply({access_token:"user-form-fixture-only",token_type:"bearer",expires_in:3600,user:{...actor,role}});
   if(p==="/auth/me")return reply({...actor,role});
+  if(req.method()==="GET"&&p==="/auth/mfa/status")return reply({enabled:false});
+  if(req.method()==="GET"&&p==="/vehicsim/my-workspaces")return reply([]);
   if(p==="/vehicsim/notifications")return reply({items:[],unread_count:0});
   if(p==="/vehicsim/projects")return reply({items:[],total:0,page:1,page_size:20,active_count:0,archived_count:0});
-  if(p==="/vehicsim/context")return reply({project:{id:1,name:"Fixture"},workspace:null,vehicle:{id:1,name:"Fixture"},system:{id:1,baseline:null},versions:[],families:[],parameters:[],reviewer_projects:[],reviewer_can_decide:false});
+  if(p==="/vehicsim/context")return reply({project:{id:1,name:"Fixture"},workspace:null,vehicle:{id:1,name:"Fixture"},system:{id:1,baseline:null},versions:[],families:[],parameters:[],reviewer_projects:[],reviewer_can_decide:false,project_writable:true});
   const target=p.match(/^\/vehicsim\/admin\/users(?:\/(\d+))?$/);
   if(target){
    if(req.method()==="GET"){
@@ -64,6 +66,7 @@ try{
    return reply(row,target[1]?200:201);
   }
   if(p==="/vehicsim/my-workspaces")return reply([]); // nút chat trên thanh trên cùng
+  if(req.method()==="GET"&&/^\/avatars\/\d+$/.test(p))return reply({},404);
   unexpected.push(p);return reply({detail:"Unhandled fixture "+p},404);
  });
  const page=await context.newPage();page.setDefaultTimeout(15000);page.on("pageerror",error=>errors.push(error.message));
@@ -71,7 +74,7 @@ try{
  const dialog=()=>page.getByRole("dialog",{name:/^(Chỉnh sửa|Thêm mới) · Tài khoản$/});
  const roleHelp=()=>dialog().locator("#admin-user-role-help");
  const ready=()=>frame.getByRole("region",{name:"Bảng tài khoản, cuộn ngang",exact:true}).waitFor();
- const open=async email=>{await frame.getByRole("row",{name:"Xem chi tiết tài khoản "+email,exact:true}).click();await page.locator("dialog[open]").getByRole("button",{name:"Chỉnh sửa",exact:true}).click();await dialog().waitFor();};
+ const open=async email=>{await frame.getByRole("button",{name:"Xem chi tiết tài khoản "+email,exact:true}).click();await page.locator("dialog[open]").getByRole("button",{name:"Chỉnh sửa",exact:true}).click();await dialog().waitFor();};
  const add=async()=>{await frame.getByRole("button",{name:"Thêm mới",exact:true}).click();await dialog().waitFor();};
  const shot=async name=>{await captureScreenshot(page,{path:path.join(output,name+".png"),fullPage:false},screenshots);};
  const release=kind=>{const item=pending.find(item=>item.kind===kind);assert.ok(item);pending.splice(pending.indexOf(item),1);item.resolve();};
@@ -188,7 +191,7 @@ try{
  await confirmEdit();assert.equal(await dialog().getByLabel("Ảnh hưởng của thay đổi",{exact:true}).count(),0);
  await dialog().getByText("Chỉ cập nhật thông tin họ tên; email, vai trò và trạng thái giữ nguyên.",{exact:true}).waitFor();await shot("name-review-1366");
  await dialog().getByRole("button",{name:"Quay lại",exact:true}).click();await discard();assert.equal(users[1].first_name,oldName);
- assert.equal(await frame.getByRole("row",{name:"Xem chi tiết tài khoản "+users[1].email,exact:true}).evaluate(el=>el===document.activeElement),true);
+ assert.equal(await frame.getByRole("button",{name:"Xem chi tiết tài khoản "+users[1].email,exact:true}).evaluate(el=>el===document.activeElement),true);
 
  await open(users[1].email);await dialog().getByLabel("Vai trò *",{exact:true}).selectOption("REVIEWER");await dialog().getByLabel("Tài khoản đang hoạt động",{exact:true}).uncheck();
  await confirmEdit();await dialog().getByText("Tài khoản sẽ không thể đăng nhập sau khi bị khóa.",{exact:true}).waitFor();
@@ -228,8 +231,8 @@ try{
  await open(users[1].email);await dialog().getByLabel("Tài khoản đang hoạt động",{exact:true}).check();await confirmEdit();await dialog().getByText("Tài khoản có thể đăng nhập lại. Các phiên đã thu hồi không được khôi phục.",{exact:true}).waitFor();await dialog().getByRole("button",{name:"Quay lại",exact:true}).click();await discard();
 
  // Wrong target and late detail responses cannot open another user's form or replace an Add draft.
- detailMode="mismatch";await frame.getByRole("row",{name:"Xem chi tiết tài khoản "+users[2].email,exact:true}).click();await frame.getByRole("alert").filter({hasText:"không khớp"}).waitFor();assert.equal(await dialog().count(),0);
- detailMode="slow";await frame.getByRole("row",{name:"Xem chi tiết tài khoản "+users[2].email,exact:true}).click();assert.equal(await frame.getByRole("button",{name:"Thêm mới",exact:true}).isDisabled(),true);
+ detailMode="mismatch";await frame.getByRole("button",{name:"Xem chi tiết tài khoản "+users[2].email,exact:true}).click();await frame.getByRole("alert").filter({hasText:"không khớp"}).waitFor();assert.equal(await dialog().count(),0);
+ detailMode="slow";await frame.getByRole("button",{name:"Xem chi tiết tài khoản "+users[2].email,exact:true}).click();assert.equal(await frame.getByRole("button",{name:"Thêm mới",exact:true}).isDisabled(),true);
  await frame.getByLabel("Vai trò",{exact:true}).selectOption("REVIEWER");await frame.getByRole("button",{name:"Bỏ lọc vai trò: Người duyệt",exact:true}).waitFor();await ready();
  const late=page.waitForResponse(response=>new URL(response.url()).pathname.endsWith("/users/102"));release("detail");await late;assert.equal(await dialog().count(),0);assert.equal(await page.locator("dialog[open]").count(),0);detailMode="normal";
  await page.goto(base+"/admin/users");await ready();await page.setViewportSize({width:1366,height:768});await open(actor.email);

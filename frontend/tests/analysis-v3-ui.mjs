@@ -123,7 +123,7 @@ try {
  checks.push("one click analyzes the selected database run and opens its own report");
  for(const [analyzed,variants,visible] of [[0,2,true],[null,2,false],[1,2,false],[0,0,false]]) {
   explorerSummary={scenario_count:1,variant_count:variants,analyzed_count:analyzed,confirmed_count:null,suspected_count:0,unknown_count:0};
-  await page.goto(base+"/analysis/failures");await page.getByRole("button",{name:"Họ kiểm thử · CP",exact:true}).waitFor();
+  await page.goto(base+"/analysis/failures");await page.getByRole("link",{name:/Họ kiểm thử · CP/}).waitFor();
   assert.equal(await page.locator("[data-fa-empty-note]").count(),visible?1:0,`empty note for analyzed=${analyzed}, variants=${variants}`);
   if(visible)assert.match(await page.locator("[data-fa-empty-note]").innerText(),/AEB bật khớp nguồn/);
  }
@@ -131,10 +131,10 @@ try {
  await page.goto(base+"/analysis/failures?scenario_id=42");
  await page.getByRole("heading",{name:"Biến thể và lượt chạy",exact:true}).waitFor();
  assert(requests.some(r=>r.path==="/vehicsim/analysis/v3/explorer/scenarios/42/runs"),"scenario_id entry point must load the selected family's runs");
- await page.getByRole("button",{name:"← Các họ kịch bản",exact:true}).click();
+ await page.getByRole("link",{name:"← Các họ kịch bản",exact:true}).click();
  await page.getByRole("heading",{name:"Họ kịch bản",exact:true}).waitFor();
  assert.equal(new URL(page.url()).searchParams.has("scenario_id"),false,"back must clear the entry-point family");
- await page.goto(base+"/analysis/failures");await page.getByRole("button",{name:"Họ kiểm thử · CP",exact:true}).click();
+ await page.goto(base+"/analysis/failures");await page.getByRole("link",{name:/Họ kiểm thử · CP/}).click();
  await page.getByRole("button",{name:/Biến thể 3 · ID 1033/}).click();
  assert.equal(await page.getByRole("button",{name:"Phân tích",exact:true}).count(),0);
  await page.getByText("Nguồn này chưa hỗ trợ phân tích tại đây",{exact:true}).waitFor();
@@ -146,10 +146,10 @@ try {
  checks.push("empty-summary distinguishes zero from null; kinematic runs do not expose CARLA analysis and AEB filter reaches server");
  await page.goto(base+"/analysis/failures");
  await page.getByRole("heading",{name:"Họ kịch bản",exact:true}).waitFor();
- await page.getByRole("button",{name:"Họ kiểm thử · CP",exact:true}).waitFor();await shot("scenario-overview");
+ await page.getByRole("link",{name:/Họ kiểm thử · CP/}).waitFor();await shot("scenario-overview");
  await page.getByRole("searchbox",{name:"Tìm kiếm",exact:true}).fill("2499");
  await page.waitForURL(url=>url.searchParams.get("fa_q")==="2499");
- await page.getByRole("button",{name:"Họ kiểm thử · CP",exact:true}).click();
+ await page.getByRole("link",{name:/Họ kiểm thử · CP/}).click();
  await page.getByRole("button",{name:/Biến thể 3 · ID 1033/}).click();
  assert.match(await page.getByRole("region",{name:"Bảng biến thể và lượt chạy"}).innerText(),/Phanh nhưng không đủ hiệu quả/);
  await shot("scenario-runs");
@@ -165,6 +165,16 @@ try {
  const filteredUrl=page.url();
  const row2499=page.getByRole("row").filter({hasText:"Lượt 2499"});
  const replay2499=row2499.getByRole("link",{name:"Xem phát lại lượt 2499",exact:true});
+ const primaryColor=await page.evaluate(()=>{
+  const probe=document.createElement("span");probe.style.color="var(--color-vehicsim-primary)";document.body.append(probe);
+  const color=getComputedStyle(probe).color;probe.remove();return color;
+ });
+ const style=locator=>locator.evaluate(element=>{const s=getComputedStyle(element);return {background:s.backgroundColor,color:s.color,border:s.borderTopWidth,borderStyle:s.borderTopStyle}});
+ const playbackStyle=await style(replay2499), secondaryStyle=await style(row2499.getByRole("button",{name:"Xem phân tích",exact:true}));
+ assert.equal(playbackStyle.background,primaryColor,"Playback navigation is the dark-green primary action");
+ assert.equal(playbackStyle.color,"rgb(255, 255, 255)");
+ assert.notEqual(secondaryStyle.background,primaryColor,"Reviewing an existing analysis is secondary");
+ assert.equal(secondaryStyle.borderStyle,"solid");assert(parseFloat(secondaryStyle.border)>0);
  const table=page.getByRole("region",{name:"Bảng biến thể và lượt chạy"});
  for(const width of [1440,769,375]) {
   await page.setViewportSize({width,height:900});
@@ -205,6 +215,10 @@ try {
  await page.waitForURL(url=>!url.searchParams.has("fa_class"));
  const row2500=page.getByRole("row").filter({hasText:"Lượt 2500"});
  const replay2500=row2500.getByRole("link",{name:"Xem phát lại lượt 2500",exact:true});
+ const analyze2500=row2500.getByRole("button",{name:"Phân tích",exact:true});
+ assert.equal(await analyze2500.isEnabled(),true);
+ for(const action of [analyze2500,replay2500]) {const appearance=await style(action);assert.equal(appearance.background,primaryColor);assert.equal(appearance.color,"rgb(255, 255, 255)");}
+ checks.push("primary analysis and replay use dark green, secondary review is outlined, and navigation remains a link");
  assert.equal(new URL(await replay2500.getAttribute("href"),base).pathname,"/analysis/failures/2500/playback");
  await replay2500.click();
  await page.getByRole("region",{name:"Điều khiển playback",exact:true}).waitFor();

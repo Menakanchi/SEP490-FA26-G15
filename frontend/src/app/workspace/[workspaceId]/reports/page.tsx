@@ -238,7 +238,7 @@ export default function WorkspaceReportsPage() {
                         {r.task ? ` · task: ${r.task.title}` : ""} · gửi {fmt.date(r.created_date)}
                       </span>
                     </span>
-                    <span className="pt-1 text-[12px] font-semibold text-vehicsim-decision">{expanded ? "Thu gọn ▴" : "Xem ▾"}</span>
+                    <span className="shrink-0 rounded-lg border border-vehicsim-line-strong bg-vehicsim-surface px-3 py-1.5 text-[12px] font-semibold text-vehicsim-ink">{expanded ? "Thu gọn ▴" : "Xem ▾"}</span>
                   </button>
 
                   {expanded && (

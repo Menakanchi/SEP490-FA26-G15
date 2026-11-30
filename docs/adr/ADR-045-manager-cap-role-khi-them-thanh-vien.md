@@ -4,6 +4,13 @@
 **Phạm vi:** M4 / M5 (`WorkspaceService`, màn `/workspace/[id]`), `workspace_members` (migration 010). Thay phần "Ai cấp" của ENGINEER /
 REVIEWER trong ADR-035 và luật "chỉ thêm người mang ENGINEER / REVIEWER vào workspace" ở mục Hệ quả của ADR-035.
 
+## Cập nhật 30/11/2026
+
+Manager / Admin cũng có thể thêm tài khoản ENGINEER hoặc REVIEWER đang hoạt động theo email chính xác; tài khoản giữ role hệ thống,
+không thể đổi role khi thêm. Tài khoản do Admin cấp role có `granted_role` NULL nên không bị hạ role khi bị bớt. Nếu role được cấp
+từ EXPERIENCER ở workspace khác, nguồn gốc role được sao chép sang membership mới và role trở về EXPERIENCER khi rời workspace cuối.
+Luồng cấp role cho EXPERIENCER, giới hạn tìm email, kiểm quyền workspace và chặn tài khoản bị khóa vẫn giữ nguyên.
+
 ## Bối cảnh
 
 ADR-035: mỗi người một role hệ thống (`users.role_id`); ENGINEER / REVIEWER do Admin cấp; Manager chỉ thêm người **đã** mang hai role

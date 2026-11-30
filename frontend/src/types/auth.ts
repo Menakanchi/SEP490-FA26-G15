@@ -30,6 +30,8 @@ export interface ApiUser {
   email: string;
   full_name: string;
   role: string;
+  /** Đường dẫn tương đối tới ảnh đại diện trên máy chủ; null nếu chưa có. */
+  avatar_url?: string | null;
 }
 
 export interface SessionResponse {

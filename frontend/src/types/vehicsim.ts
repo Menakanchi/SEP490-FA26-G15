@@ -43,6 +43,8 @@ export interface CarlaRun {
   aeb_mode?: "ON" | "OFF";
   regression_test_id?: number | null;
   created_by_user_id?: number | null;
+  /** Có run, hồi quy hoặc phân tích tham chiếu; backend vẫn kiểm tra lại lúc xóa. */
+  has_references?: boolean;
 }
 
 /** Run đang chờ / đang chạy của một họ (GET /families/{id}/runs/active); run của regression/tối ưu chỉ dừng theo cả test / đợt. */
@@ -989,8 +991,8 @@ export interface WorkspaceMemberProfile {
   recent_tasks: { id: number; title: string; status: TaskStatus; priority: TaskPriority; progress_pct: number; due_date: string | null; overdue: boolean }[];
   report_counts: Record<"SUBMITTED" | "APPROVED" | "REJECTED", number>;
 }
-/** Người thêm được: tài khoản tự đăng ký (EXPERIENCER); role ENGINEER / REVIEWER chọn lúc thêm (ADR-045). */
-export interface WorkspaceMemberCandidate { user_id: number; full_name: string; email: string; role: "EXPERIENCER" }
+/** Tài khoản tự đăng ký hoặc Kỹ sư / Người duyệt có sẵn. */
+export interface WorkspaceMemberCandidate { user_id: number; full_name: string; email: string; role: "EXPERIENCER" | WorkspaceMemberRole }
 export type TaskPriority = "LOW" | "MEDIUM" | "HIGH" | "URGENT";
 export type TaskStatus = "TODO" | "IN_PROGRESS" | "REVIEW" | "DONE";
 export interface WorkspaceTask {

@@ -23,7 +23,7 @@ export function AnalysisDatasetPanel({ dataset }: { dataset: AnalysisDataset }) 
       </p>
       <p className="text-[12px] text-vehicsim-muted">
         {dataset.counts.completed}/{dataset.counts.total} đã chạy · {dataset.counts.safe} an toàn · {dataset.counts.failures} lỗi
-        {" · "}{dataset.counts.unclassified} chưa phân loại · {dataset.counts.not_run} chưa chạy
+        {" · "}{dataset.counts.unclassified} chưa phân loại · {dataset.counts.not_run} chưa có run phù hợp
       </p>
       {dataset.baseline_current === false && (
         <p role="status" className="text-[12px] font-semibold text-vehicsim-warn">
@@ -31,7 +31,7 @@ export function AnalysisDatasetPanel({ dataset }: { dataset: AnalysisDataset }) 
         </p>
       )}
       {(dataset.counts.not_run > 0 || dataset.counts.unclassified > 0) && (
-        <p className="text-[12px] text-vehicsim-warn">Tập chưa đủ kết quả hợp lệ để đánh giá toàn bộ. Ca thiếu dữ liệu được giữ để theo dõi.</p>
+        <p className="text-[12px] text-vehicsim-warn">Tập chưa đủ kết quả hợp lệ trong nhóm xe và bộ mô phỏng này. Các lượt thuộc nhóm khác không được gộp vào đây; ca thiếu dữ liệu vẫn được giữ để theo dõi.</p>
       )}
       <div className="max-h-72 overflow-auto rounded-[12px] border border-solid border-vehicsim-line">
         <table className="w-full min-w-[820px] text-left text-[12px]">
@@ -42,7 +42,7 @@ export function AnalysisDatasetPanel({ dataset }: { dataset: AnalysisDataset }) 
           <tbody>
             {pagedVariants.map((variant, idx) => {
               const m = variant.metrics;
-              const outcome = !m ? "Chưa chạy" : m.classification_status !== "CLASSIFIED" ? "Chưa phân loại"
+              const outcome = !m ? "Chưa có run phù hợp" : m.classification_status !== "CLASSIFIED" ? "Chưa phân loại"
                 : m.outcome === "COLLISION" ? "Va chạm" : m.outcome === "FALSE_BRAKING" ? "Phanh oan"
                 : m.missed_activation ? "Bỏ sót" : m.outcome === "NEAR_MISS" ? "Suýt va chạm"
                 : m.verdict === "FAIL" ? "Có lỗi" : "An toàn";

@@ -110,7 +110,7 @@ public class OtpService {
             if redis.call('HDEL', KEYS[1], 'attempt:' .. ARGV[1]) == 0 then return 0 end
             redis.call('HINCRBY', KEYS[1], 'pending', -1)
             if ARGV[2] == '1' then redis.call('HSET', KEYS[1], 'failures', '0')
-            else redis.call('HINCRBY', KEYS[1], 'failures', 1) end
+            elseif ARGV[2] == '0' then redis.call('HINCRBY', KEYS[1], 'failures', 1) end
             return 1
             """, Long.class);
 
@@ -130,6 +130,12 @@ public class OtpService {
     /** A success clears failures but preserves other in-flight reservations. */
     public void finishLogin(String email, String attempt, boolean success) {
         Long result = redis.execute(FINISH_LOGIN, List.of("ratelimit:login_acct:" + email), attempt, success ? "1" : "0");
+        if (result == null) throw new IllegalStateException("Login limiter unavailable");
+    }
+
+    /** Password verified; release the reservation without clearing or adding failures. */
+    public void finishLoginAwaitingMfa(String email, String attempt) {
+        Long result = redis.execute(FINISH_LOGIN, List.of("ratelimit:login_acct:" + email), attempt, "2");
         if (result == null) throw new IllegalStateException("Login limiter unavailable");
     }
 

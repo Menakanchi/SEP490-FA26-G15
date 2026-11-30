@@ -1,5 +1,5 @@
 -- =====================================================================
--- VehicSim — MySQL 8.4 schema (39 bảng) — bản chuẩn hóa Scope luận văn & Đồ án tốt nghiệp
+-- VehicSim — MySQL 8.4 schema (41 bảng) — bản chuẩn hóa Scope luận văn & Đồ án tốt nghiệp
 -- Bảng lịch sử thứ 30 thuộc ADR-047 Proposed (migration 013).
 -- Phạm vi kỹ thuật: 4 tham số AEB + 3 mục tiêu MOBO + 7 Category kịch bản Euro NCAP
 -- Từ điển dữ liệu (nghĩa từng cột, ai ghi, JSON): docs/vehicsim/database-schema.md
@@ -60,6 +60,14 @@ CREATE TABLE users (
   UNIQUE KEY uq_users_phone (phone_number),
   KEY idx_users_role (role_id),
   CONSTRAINT fk_users_role FOREIGN KEY (role_id) REFERENCES roles(id) ON DELETE RESTRICT ON UPDATE RESTRICT
+) ENGINE=InnoDB;
+
+-- Ảnh mới và users.avatar_url cập nhật trong cùng transaction; ảnh cũ trên đĩa vẫn đọc được.
+CREATE TABLE user_avatars (
+  user_id BIGINT UNSIGNED NOT NULL,
+  image_bytes MEDIUMBLOB NOT NULL,
+  PRIMARY KEY (user_id),
+  CONSTRAINT fk_user_avatars_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
 -- Chỉ lưu SHA-256 của JWT đã thu hồi, không lưu token gốc.

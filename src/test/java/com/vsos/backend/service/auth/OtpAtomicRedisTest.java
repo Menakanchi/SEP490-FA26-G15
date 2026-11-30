@@ -194,4 +194,17 @@ class OtpAtomicRedisTest {
         otp.finishLogin(email, attempt, false);
         assertThat(otp.reserveLogin(email, 3)).isNull();
     }
+
+    @Test void awaitingMfaReleasesReservationWithoutClearingFailures() {
+        OtpService otp = new OtpService(base, PROPS, jwt);
+        String first = otp.reserveLogin(email, 3);
+        otp.finishLogin(email, first, false);
+        String challenge = otp.reserveLogin(email, 3);
+        otp.finishLoginAwaitingMfa(email, challenge);
+        otp.finishLoginAwaitingMfa(email, challenge);
+        String key = "ratelimit:login_acct:" + email;
+        assertThat(base.opsForHash().get(key, "failures")).isEqualTo("1");
+        assertThat(base.opsForHash().get(key, "pending")).isEqualTo("0");
+        assertThat(otp.reserveLogin(email, 3)).isNotNull();
+    }
 }

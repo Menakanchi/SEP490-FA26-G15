@@ -32,12 +32,14 @@ try{
   if(req.method()==="OPTIONS")return route.fulfill({status:204,headers:{"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"authorization,content-type","Access-Control-Allow-Methods":"GET,POST,OPTIONS"}});
   if(p==="/auth/login")return reply({access_token:"admin-entry-fixture-only",token_type:"bearer",expires_in:3600,user:{...actor,role}});
   if(p==="/auth/me")return reply({...actor,role});
+  if(req.method()==="GET"&&p==="/auth/mfa/status")return reply({enabled:false});
+  if(req.method()==="GET"&&p==="/vehicsim/my-workspaces")return reply([]);
   if(p==="/vehicsim/notifications")return reply({items:[],unread_count:0});
   if(p==="/vehicsim/workspaces")return reply([]);
   if(p==="/vehicsim/projects")return reply({items:[],total:0,page:1,page_size:20,active_count:0,archived_count:0});
   if(p==="/vehicsim/vehicles")return reply([vehicle]);
   if(p==="/vehicsim/vehicles/8")return reply({...vehicle,physics:{drag_coefficient:null,center_of_mass_m:null,tire_friction:null,max_brake_torque_nm:null,wheelbase_m:null,max_speed_mps:null},sensors:[],usage:[]});
-  if(p==="/vehicsim/context")return reply({project:{id:1,name:"Fixture"},workspace:role==="ENGINEER"||role==="REVIEWER"?{id:1,name:"Fixture workspace"}:null,vehicle:{id:1,name:"Fixture"},simulator:currentSimulator,system:{id:1,baseline:dashboardVersions[0]},versions:dashboardVersions,families:[],parameters:[],reviewer_projects:[],reviewer_can_decide:false});
+  if(p==="/vehicsim/context")return reply({project:{id:1,name:"Fixture"},workspace:role==="ENGINEER"||role==="REVIEWER"?{id:1,name:"Fixture workspace"}:null,vehicle:{id:1,name:"Fixture"},simulator:currentSimulator,system:{id:1,baseline:dashboardVersions[0]},versions:dashboardVersions,families:[],parameters:[],reviewer_projects:[],reviewer_can_decide:false,project_writable:true});
   if(p==="/vehicsim/families")return reply([dashboardFamily()]);
   if(p==="/vehicsim/regression")return reply({items:[],kpis:{total:0,passed:0,failed:0,running:0}});
   if(p==="/vehicsim/recommendations")return reply([]);
@@ -60,6 +62,7 @@ try{
    return reply({items,total:items.length,page:1,page_size:Number(url.searchParams.get("page_size")||20)});
   }
   if(p==="/vehicsim/my-workspaces")return reply([]); // nút chat trên thanh trên cùng
+  if(req.method()==="GET"&&/^\/avatars\/\d+$/.test(p))return reply({},404);
   unexpected.push(p);return reply({detail:"Unhandled fixture "+p},404);
  });
  const page=await context.newPage();page.setDefaultTimeout(15000);
@@ -94,7 +97,7 @@ try{
   await page.setViewportSize({width,height});
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   if(width<1024){await page.getByRole("button",{name:"Menu",exact:true}).focus();await page.keyboard.press("Enter");}
-  assert.equal(await nav().getByText("Hệ thống & Quản trị",{exact:true}).count(),1);
+  assert.equal(await nav().getByText("Cài đặt",{exact:true}).count(),1);
   assert.equal(await nav().getByText("Quản trị hệ thống",{exact:true}).count(),1);
   assert.deepEqual(await nav().locator("a[href]").evaluateAll(nodes=>nodes.map(n=>n.getAttribute("href"))),[...resources.map(r=>"/admin/"+r),"/admin/vehicles"],"Admin navigation contains only the administration pages (gồm Model xe, ADR-077)");
   for(const technicalSection of ["Tổng quan & Thiết bị","Quy trình kiểm thử (5 bước)","Không gian làm việc"]){
@@ -130,7 +133,7 @@ try{
  mode="empty";await entry();await frame.getByText("Chưa có tài khoản",{exact:true}).waitFor();await shot("entry-empty");
  for(const state of ["error","forbidden","network","malformed"]){
   mode=state;await entry();await frame.getByRole("alert").first().waitFor();await shot("entry-"+state);
-  assert(await page.getByRole("button",{name:"Tài khoản",exact:true}).isVisible());
+  assert(await page.getByRole("button",{name:"Tài khoản của tôi",exact:true}).isVisible());
   mode="normal";await frame.getByRole("button",{name:"Thử lại",exact:true}).click();await ready("Tài khoản");
  }
  // A delayed users response cannot replace a different resource after navigation.
@@ -145,7 +148,7 @@ try{
   await page.getByRole("heading",{name:"Trang này yêu cầu quyền truy cập",exact:true}).waitFor();
   assert.equal(await frame.count(),0);assert.equal(reads.length,count);
   if(otherRole==="ENGINEER"||otherRole==="REVIEWER"){
-   assert(await nav().getByText("Quy trình kiểm thử (5 bước)",{exact:true}).isVisible(),`${otherRole} retains technical navigation`);
+   assert(await nav().getByText("Quy trình 5 bước",{exact:true}).isVisible(),`${otherRole} retains technical navigation`);
    assert.equal(await nav().getByRole("link",{name:"Nhiệm vụ & Báo cáo",exact:true}).getAttribute("href"),"/my-work");
   }
  }
@@ -158,7 +161,7 @@ try{
  await page.waitForURL(base+"/workspace");
  await page.getByText("Bạn chưa được giao workspace nào",{exact:true}).waitFor();
  assert.deepEqual(await nav().locator("a[href]").evaluateAll(nodes=>nodes.map(n=>n.getAttribute("href"))),["/vehicles","/workspace"]);
- assert(await nav().getByText("Hệ thống & Quản trị",{exact:true}).isVisible());
+ assert(await nav().getByText("Quản lý",{exact:true}).isVisible());
  await nav().getByRole("link",{name:"Phương tiện & Cấu hình",exact:true}).click();
  await page.waitForURL(base+"/vehicles");
  await page.getByText("Xe kiểm thử",{exact:true}).first().waitFor();

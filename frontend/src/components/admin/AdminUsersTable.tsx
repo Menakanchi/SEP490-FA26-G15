@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { Plus, RefreshCw, Search, Users, X } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { initials } from "@/components/VehicSimUi";
+import { UserAvatar } from "@/components/UserAvatar";
 import { adminApi, type AdminPageData, type AdminRow } from "@/services/admin";
 import { readUserQuery, userListUrl, userQueryParams, USER_PAGE_SIZES, USER_ROLES, USER_SORTS, USER_STATUSES, type UserListQuery } from "./adminUsersQuery";
 import styles from "./AdminTable.module.css";
@@ -128,18 +129,16 @@ export function AdminUsersTable({ renderEditor }: { renderEditor: (props: Editor
               const name = (typeof row.full_name === "string" ? row.full_name.trim() : "") || email || `Tài khoản #${row.id}`;
               const enabled = row.is_active === true || row.is_active === 1, disabled = row.is_active === false || row.is_active === 0;
               const isSelf = String(row.id) === user?.id;
-              const rowAvatar = isSelf ? user?.avatar_url : (typeof window !== "undefined" ? localStorage.getItem(`vehicsim_avatar_${row.id}`) || undefined : undefined);
-              const openRow = (target: HTMLElement) => { if (openingId !== null) return; setReturnFocusTo(target); void edit(row.id); };
-              return <tr key={row.id} className={styles.clickable} tabIndex={0} aria-label={`Xem chi tiết tài khoản ${email || `#${row.id}`}`} aria-busy={openingId === row.id} onClick={event => openRow(event.currentTarget)} onKeyDown={event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); openRow(event.currentTarget); } }}>
+              return <tr key={row.id}>
                 <th scope="row">
                   <div className={styles.identity}>
-                    {rowAvatar ? (
-                      // eslint-disable-next-line @next/next/no-img-element -- ảnh đại diện tài khoản
-                      <img src={rowAvatar} alt="" className={styles.avatar} style={{ objectFit: "cover" }} />
-                    ) : (
-                      <span className={styles.avatar} aria-hidden="true">{initials(name)}</span>
-                    )}
-                    <span><span className={styles.name}>{name}{isSelf && <small className={styles.you}>Bạn</small>}</span><span className={styles.email}>{email || "—"}</span></span>
+                    <UserAvatar
+                      userId={Number(row.id)}
+                      src={isSelf ? user?.avatar_url : undefined}
+                      className={styles.avatar}
+                      fallback={<span className={styles.avatar} aria-hidden="true">{initials(name)}</span>}
+                    />
+                    <span><button type="button" className={styles.name} aria-label={`Xem chi tiết tài khoản ${email || `#${row.id}`}`} aria-busy={openingId === row.id} disabled={openingId !== null} onClick={event => { setReturnFocusTo(event.currentTarget); void edit(row.id); }}>{name}{isSelf && <small className={styles.you}>Bạn</small>}</button><span className={styles.email}>{email || "—"}</span></span>
                   </div>
                 </th>
                 <td><span className={styles.role}>{USER_ROLES[String(row.role)] ?? String(row.role ?? "Chưa rõ")}</span></td>

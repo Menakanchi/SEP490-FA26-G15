@@ -6,7 +6,11 @@ export const EN: Record<string, string> = {
   // Thanh trên cùng và menu tài khoản
   "Hướng dẫn sử dụng": "User guide",
   "Tài khoản": "Account",
+  "Tài khoản của tôi": "My account",
   "Hồ sơ cá nhân": "Profile",
+  "Đổi ảnh đại diện": "Change profile picture",
+  "Đổi mật khẩu": "Change password",
+  "Xác thực hai bước": "Two-step verification",
   "Đăng xuất": "Sign out",
   "Đang đăng xuất…": "Signing out…",
   "Không thể đăng xuất. Hãy kiểm tra kết nối và thử lại.": "Could not sign out. Check your connection and try again.",

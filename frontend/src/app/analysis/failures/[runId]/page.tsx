@@ -76,10 +76,10 @@ function Content() {
   const contact = d?.outcome === "COLLISION" ? d.events.find(event => event.kind === "collision" && typeof event.t === "number" && Number.isFinite(event.t) && event.t >= 0) : undefined;
   // Phát lại là thao tác chính của trang: đặt ở thanh tiêu đề thay vì cuối trang để người dùng không bỏ sót.
   const replay = d && run?.status === "COMPLETED" && run.trace_available
-    ? <PillButton variant="dark" href={`/analysis/failures/${runId}/playback?${playbackQuery}`}><Play aria-hidden className="size-4 fill-current" />Phát lại mô phỏng</PillButton>
+    ? <PillButton variant="dark" href={`/analysis/failures/${runId}/playback?${playbackQuery}`}><Play aria-hidden className="size-4 fill-current" />Phát lại mô phỏng <span aria-hidden="true">→</span></PillButton>
     : null;
   return <VehicSimPage step={origin.testId !== null ? 5 : 3} title={id === null ? "Lượt chạy không hợp lệ" : `Kết quả ${runCode(id)}`} crumbs={[...origin.crumbs, { label: id === null ? "Mã không hợp lệ" : `Lượt chạy ${runCode(id)}` }]} actions={replay}>
-    <div><Link className="text-[13px] font-semibold text-vehicsim-decision" href={returnTo}>{origin.back}</Link></div>
+    <div><Link className="analysis-link text-[13px]" href={returnTo}>{origin.back}</Link></div>
     <ErrorNote message={error} />{error && id !== null && <div><button className="analysis-button" onClick={() => setRefresh(n => n + 1)}>Thử lại</button></div>}
     {loading && <AnalysisLoading />}
     {run && !d && <section className="analysis-panel" aria-label="Run chưa có kết quả phân tích"><h2>Chưa có kết quả phân tích</h2><p>{run.end_reason || "Lượt chạy chưa có dữ liệu để kết luận."}</p>{run.error && <p role="alert">{run.error}</p>}<button className="analysis-button" onClick={() => setRefresh(n => n + 1)}>Kiểm tra lại trạng thái</button></section>}

@@ -3,7 +3,7 @@
 import React, { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { VehicSimPage } from "@/components/VehicSimPage";
-import { Card, CardTitle, EmptyState, ErrorNote, Pagination, PillButton, StatCard, Tag, cx, fmt, TableScroll } from "@/components/VehicSimUi";
+import { Card, CardTitle, EmptyState, ErrorNote, Pagination, PillButton, StatCard, Tag, compactActionClass, cx, fmt, TableScroll } from "@/components/VehicSimUi";
 import { MEMBER_ROLES } from "@/components/workspaceAccess";
 import { useAuth } from "@/context/AuthContext";
 import { vehicsimApi } from "@/services/vehicsim";
@@ -201,7 +201,7 @@ function MyWorkContent() {
           {notice && (
             <div role="status" className="flex items-center justify-between gap-3 rounded-[14px] bg-vehicsim-ok-bg px-4 py-3 text-[13px] text-vehicsim-ok">
               <span>{notice}</span>
-              <button type="button" className="font-semibold" onClick={() => setNotice(null)}>
+              <button type="button" className={compactActionClass} onClick={() => setNotice(null)}>
                 Ẩn
               </button>
             </div>
@@ -364,7 +364,7 @@ function MyWorkContent() {
                             ))}
                           </select>
                         ) : (
-                          <Tag withIcon tone={STATUS[t.task.status].tone}>{STATUS[t.task.status].label}</Tag>
+                          <Tag tone={STATUS[t.task.status].tone}>{STATUS[t.task.status].label}</Tag>
                         )}
                       </span>
                       <span className="flex w-[140px] shrink-0 items-center gap-2 pr-3">

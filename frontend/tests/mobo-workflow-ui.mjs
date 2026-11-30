@@ -94,6 +94,7 @@ try {
    return reply({candidate_aeb_version_id:p.includes('/optimizations/2/')?21:20,regression_test_id:30});
   }
   if(p==="/vehicsim/my-workspaces")return reply([]); // nút chat trên thanh trên cùng
+  if(p.startsWith("/avatars/"))return reply({detail:"Chưa có ảnh đại diện"},404); // ảnh đại diện lưu trên máy chủ: chưa có ảnh thì hiện chữ cái đầu
   unexpected.push(p);return reply({detail:"Unhandled fixture"},404);
  });
  const page=await context.newPage();page.setDefaultTimeout(Number(process.env.MOBO_UI_TIMEOUT)||15000);page.on("pageerror",error=>errors.push(error.message));
@@ -185,7 +186,7 @@ try {
  assert.equal(await page.locator('input[type="file"]').count(),0);
  for(const width of [1366,390,320]){await page.setViewportSize({width,height:844});await noOverflow();await page.screenshot({path:path.join(output,"frozen-dataset-"+width+".png")});}
  campaignStatus=409;await page.getByRole("button",{name:"Bắt đầu tối ưu trên CARLA 3D",exact:true}).click();await page.getByText("Fixture dataset digest changed",{exact:true}).waitFor();
- assert.equal(new URL(page.url()).pathname,"/aeb/mobo/new");assert.deepEqual(campaignWrites[0],{scenario_id:5,max_trials:10,n_initial_points:3,simulator_type:"CARLA",dataset_id:91,dataset_digest:digest,base_aeb_version_id:10});
+ assert.equal(new URL(page.url()).pathname,"/aeb/mobo/new");assert.deepEqual(campaignWrites[0],{scenario_id:5,max_trials:10,n_initial_points:5,simulator_type:"CARLA",dataset_id:91,dataset_digest:digest,base_aeb_version_id:10});
  campaignStatus=200;await page.getByRole("button",{name:"Bắt đầu tối ưu trên CARLA 3D",exact:true}).click();await page.waitForURL(url=>url.pathname==="/aeb/mobo"&&url.searchParams.get("run_id")==="1");
  assert.deepEqual(campaignWrites[1],campaignWrites[0]);
  for(const mode of ["stale","missing-digest","failure"]){datasetMode=mode;await page.goto(base+"/aeb/mobo/new?dataset_id=91");await page.getByRole("button",{name:"Kiểm tra lại dataset",exact:true}).waitFor();assert(await page.getByRole("button",{name:/Bắt đầu tối ưu/}).isDisabled());}
@@ -201,7 +202,7 @@ try {
  assert.equal(await page.locator('input[type="file"]').count(),0);await page.getByText("Nguồn và miền tham số đã xác nhận",{exact:true}).click();await page.getByText("BRAKE_BUILDUP_RATE",{exact:true}).waitFor();
  await page.screenshot({path:path.join(output,"v3-campaign-320.png"),fullPage:true});
  v3Campaign=true;await page.getByRole("button",{name:"Bắt đầu tối ưu trên CARLA 3D",exact:true}).click();await page.waitForURL(url=>url.pathname==="/aeb/mobo"&&url.searchParams.get("run_id")==="1");
- assert.deepEqual(campaignWrites[2],{scenario_id:5,max_trials:10,n_initial_points:3,simulator_type:"CARLA",handoff_id:handoffId,handoff_digest:handoffDigest,base_aeb_version_id:10,search_space:v3Projection.search_space});
+ assert.deepEqual(campaignWrites[2],{scenario_id:5,max_trials:10,n_initial_points:5,simulator_type:"CARLA",handoff_id:handoffId,handoff_digest:handoffDigest,base_aeb_version_id:10,search_space:v3Projection.search_space});
  assert.equal(await page.getByRole("link",{name:"Xem phân tích nguồn V3",exact:true}).getAttribute("href"),`/analysis/failures?fa_execution=${executionId}`);
  const v3Url=`/aeb/mobo/new?handoff_id=${handoffId}&handoff_digest=${handoffDigest}`;
  for(const mode of ["failure","wrong-checksum","wrong-project","holdout-overlap","domain-missing","stale"]){handoffMode=mode;await page.goto(base+v3Url);await page.getByRole("button",{name:"Kiểm tra lại tập bàn giao",exact:true}).waitFor();assert(await page.getByRole("button",{name:/Bắt đầu tối ưu/}).isDisabled());}

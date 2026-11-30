@@ -61,17 +61,18 @@ public class SimulationController {
     private final RunCollectionService collections;
 
     /** {@code with_aeb_off}: thêm một lượt AEB tắt cho mỗi biến thể (mốc tham chiếu của baseline, chốt 13/11/2026); mặc định không. */
-    public record RunFamilyRequest(@JsonProperty("aeb_version_id") Long aebVersionId, @JsonProperty("with_aeb_off") Boolean withAebOff) {
+    public record RunFamilyRequest(@JsonProperty("aeb_version_id") Long aebVersionId, @JsonProperty("with_aeb_off") Boolean withAebOff,
+                                   @JsonProperty("variant_ids") List<Long> variantIds) {
     }
 
-    @Operation(summary = "Chạy mọi biến thể của họ bằng một AEB version (mặc định: baseline)")
+    @Operation(summary = "Chạy mọi biến thể của họ (hoặc chỉ `variant_ids`) bằng một AEB version (mặc định: baseline)")
     @PostMapping("/families/{scenarioId}/run")
     public ResponseEntity<Map<String, Object>> runFamily(@PathVariable long scenarioId, @RequestBody(required = false) RunFamilyRequest body,
                                                          @AuthenticationPrincipal UserDetails user) {
         long uid = VehicSimAccess.requireEngineer(user);
         access.limitWrites(uid, "run");
         List<Long> ids = runs.runFamilyFromUi(access.projectId(), scenarioId, uid, body == null ? null : body.aebVersionId(),
-                body != null && Boolean.TRUE.equals(body.withAebOff()));
+                body != null && Boolean.TRUE.equals(body.withAebOff()), body == null ? null : body.variantIds());
         return ResponseEntity.status(HttpStatus.ACCEPTED).body(Json.obj("queued_runs", ids.size()));
     }
 
@@ -135,6 +136,13 @@ public class SimulationController {
         return runs.deleteBaselineRun(access.projectId(), runId, uid, "ADMIN".equals(VehicSimAccess.roleOf(user)));
     }
 
+    @Operation(summary = "Số lượt baseline CARLA có thể xóa của họ, theo quyền của người dùng")
+    @GetMapping("/families/{scenarioId}/carla-baselines/deletable")
+    public Map<String, Object> deletableCarlaBaselines(@PathVariable long scenarioId, @AuthenticationPrincipal UserDetails user) {
+        long uid = VehicSimAccess.requireEngineer(user);
+        return runs.deletableCarlaBaselines(access.projectId(), scenarioId, uid, "ADMIN".equals(VehicSimAccess.roleOf(user)));
+    }
+
     @Operation(summary = "Xoá mọi kết quả baseline lỗi hoặc đã hủy của một họ kịch bản theo cùng luật xoá từng run; trả số run giữ lại theo từng lý do")
     @DeleteMapping("/families/{scenarioId}/baseline-runs")
     public Map<String, Object> deleteFamilyBaselineRuns(
@@ -167,15 +175,16 @@ public class SimulationController {
         return runs.carlaStatus();
     }
 
-    @Operation(summary = "Các lượt chạy CARLA gần nhất mà người dùng được xem: EXPERIENCER chỉ lượt của mình, cả workspace xem chung, ADMIN xem hết hoặc lọc theo project_id")
+    @Operation(summary = "Tối đa 30 lượt CARLA gần nhất theo quyền xem; có thể lọc theo scenario_id, ADMIN có thể lọc project_id")
     @GetMapping("/carla/runs")
     public List<Map<String, Object>> carlaRuns(@RequestParam(name = "project_id", required = false) Long projectId,
+                                               @RequestParam(name = "scenario_id", required = false) Long scenarioId,
                                                @AuthenticationPrincipal UserDetails user) {
         // Chỉ ADMIN được chọn project; role khác bỏ qua tham số và giữ phạm vi của mình.
         if (projectId != null && "ADMIN".equals(VehicSimAccess.roleOf(user))) {
-            return runs.carlaRuns(RunViewScope.project(projectId));
+            return runs.carlaRuns(RunViewScope.project(projectId), scenarioId);
         }
-        return runs.carlaRuns(access.runViewScope(user));
+        return runs.carlaRuns(access.runViewScope(user), scenarioId);
     }
 
     @Operation(summary = "ADMIN: các project có lượt CARLA, để chọn xem từng project")

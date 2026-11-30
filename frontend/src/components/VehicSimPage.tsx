@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ChevronRight } from "lucide-react";
 import { useVehicSimContext } from "@/components/VehicSimContext";
+import { compactActionClass } from "@/components/VehicSimUi";
 
 export type Crumb = { label: string; href?: string };
 
@@ -63,7 +64,7 @@ export function VehicSimPage({ crumbs, title, badges, subtitle, actions, showCon
       {error && !(hideMissingProjectError && noProjectInScope) && (
         <div role="alert" className="rounded-[16px] border border-solid border-vehicsim-danger/30 bg-vehicsim-danger-bg px-4 py-3 text-[13px] text-vehicsim-danger">
           {error}
-          {canResetProject && <button type="button" onClick={() => selectProject(null)} className="ml-3 font-semibold underline">Chọn lại project</button>}
+          {canResetProject && <button type="button" onClick={() => selectProject(null)} className={`ml-3 ${compactActionClass}`}>Chọn lại project</button>}
         </div>
       )}
 

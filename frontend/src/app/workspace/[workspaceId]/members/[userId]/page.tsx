@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { CalendarClock, Mail, Phone, UserRound } from "lucide-react";
 import { VehicSimPage } from "@/components/VehicSimPage";
+import { UserAvatar } from "@/components/UserAvatar";
 import { Card, CardTitle, EmptyState, ErrorNote, PillButton, StatCard, Tag, fmt, initials } from "@/components/VehicSimUi";
 import { GENDER_LABEL, MEMBER_ROLE_LABEL, REPORT_STATUS_LABEL, TASK_PRIORITY_LABEL, TASK_STATUS_LABEL, dueDateLabel } from "@/components/workspace/memberLabels";
 import { vehicsimApi } from "@/services/vehicsim";
@@ -39,12 +40,11 @@ export default function WorkspaceMemberProfilePage() {
       {p && role && (
         <>
           <Card className="flex flex-col gap-5 p-5 md:flex-row md:items-start">
-            {p.avatar_url ? (
-              // eslint-disable-next-line @next/next/no-img-element -- ảnh đại diện người dùng
-              <img src={p.avatar_url} alt="" className="size-20 shrink-0 rounded-full object-cover ring-1 ring-vehicsim-line" />
-            ) : (
-              <span aria-hidden className="grid size-20 shrink-0 place-items-center rounded-full bg-vehicsim-primary-bg text-[24px] font-black text-vehicsim-primary">{initials(p.full_name)}</span>
-            )}
+            <UserAvatar
+              userId={Number(userId)}
+              className="size-20 shrink-0 rounded-full object-cover ring-1 ring-vehicsim-line"
+              fallback={<span aria-hidden className="grid size-20 shrink-0 place-items-center rounded-full bg-vehicsim-primary-bg text-[24px] font-black text-vehicsim-primary">{initials(p.full_name)}</span>}
+            />
             <div className="flex min-w-0 flex-1 flex-col gap-3">
               <div className="flex flex-wrap items-center gap-2">
                 <h1 className="text-[22px] font-black text-vehicsim-ink">{p.full_name}</h1>
@@ -52,7 +52,7 @@ export default function WorkspaceMemberProfilePage() {
                 <Tag withIcon tone={p.is_active ? "ok" : "danger"}>{p.is_active ? "Đang hoạt động" : "Đã khoá"}</Tag>
               </div>
               <dl className="grid gap-x-8 gap-y-2 text-[13px] sm:grid-cols-2">
-                <div className="flex items-center gap-2"><Mail aria-hidden className="size-4 text-vehicsim-faint" /><dt className="sr-only">Email</dt><dd><a className="text-vehicsim-decision hover:underline" href={`mailto:${p.email}`}>{p.email}</a></dd></div>
+                <div className="flex items-center gap-2"><Mail aria-hidden className="size-4 text-vehicsim-faint" /><dt className="sr-only">Email</dt><dd><a className="text-vehicsim-decision underline underline-offset-2" href={`mailto:${p.email}`}>{p.email}</a></dd></div>
                 <div className="flex items-center gap-2"><Phone aria-hidden className="size-4 text-vehicsim-faint" /><dt className="sr-only">Số điện thoại</dt><dd>{p.phone_number ?? <span className="text-vehicsim-faint">Chưa có số điện thoại</span>}</dd></div>
                 <div className="flex items-center gap-2"><UserRound aria-hidden className="size-4 text-vehicsim-faint" /><dt className="sr-only">Giới tính</dt><dd>{p.gender ? GENDER_LABEL[p.gender] : <span className="text-vehicsim-faint">Chưa khai báo giới tính</span>}</dd></div>
                 <div className="flex items-center gap-2"><CalendarClock aria-hidden className="size-4 text-vehicsim-faint" /><dt className="sr-only">Đăng nhập lần cuối</dt><dd>Đăng nhập lần cuối: {p.last_login_at ? fmt.date(p.last_login_at) : "chưa ghi nhận"}</dd></div>
@@ -99,7 +99,7 @@ export default function WorkspaceMemberProfilePage() {
                     <li key={t.id} className="flex flex-col gap-1.5 py-2.5 text-[13px]">
                       <span className="font-semibold text-vehicsim-ink">{t.title}</span>
                       <span className="flex flex-wrap items-center gap-2">
-                        <Tag withIcon tone={TASK_STATUS_LABEL[t.status].tone}>{TASK_STATUS_LABEL[t.status].label}</Tag>
+                        <Tag tone={TASK_STATUS_LABEL[t.status].tone}>{TASK_STATUS_LABEL[t.status].label}</Tag>
                         <Tag tone={TASK_PRIORITY_LABEL[t.priority].tone}>{TASK_PRIORITY_LABEL[t.priority].label}</Tag>
                         <span className="text-[12px] text-vehicsim-muted">{t.progress_pct}%</span>
                         {t.due_date && <span className={t.overdue ? "text-[12px] font-semibold text-vehicsim-danger" : "text-[12px] text-vehicsim-faint"}>Hạn {dueDateLabel(t.due_date)}{t.overdue ? " · quá hạn" : ""}</span>}

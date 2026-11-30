@@ -2,7 +2,6 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { VehicSimPage } from "@/components/VehicSimPage";
 import { EmptyState, ErrorNote, Pagination, StatCard, Tag, cx, TableScroll } from "@/components/VehicSimUi";
 import { decel, dimensions, withUnit } from "@/components/vehicleFormat";
@@ -39,7 +38,6 @@ function VehicleTags({ v, className, catalogOnly = false }: { v: VehicleSummary;
 }
 
 export default function VehiclesPage() {
-  const router = useRouter();
   const { user } = useAuth();
   const catalogOnly = user?.roleCode === "MANAGER";
   const grid = catalogOnly ? CATALOG_GRID : GRID;
@@ -105,14 +103,13 @@ export default function VehiclesPage() {
             {shown.map((v, idx) => (
               <div
                 key={v.id}
-                onClick={() => router.push(`/vehicles/${v.id}`)}
-                className={cx(grid, "min-h-[60px] cursor-pointer items-center border-b border-solid border-vehicsim-line py-2 hover:bg-vehicsim-row transition-colors", !catalogOnly && v.in_use && "bg-vehicsim-row")}
+                className={cx(grid, "min-h-[60px] items-center border-b border-solid border-vehicsim-line py-2", !catalogOnly && v.in_use && "bg-vehicsim-row")}
               >
                 <span className="text-center text-[12px] font-bold text-vehicsim-faint tabular-nums">
                   {offset + idx + 1}
                 </span>
                 <span className="flex min-w-0 flex-col gap-[2px]">
-                  <Link href={`/vehicles/${v.id}`} className="truncate text-[13.5px] font-bold text-vehicsim-ink hover:underline" onClick={(e) => e.stopPropagation()}>
+                  <Link href={`/vehicles/${v.id}`} className="truncate text-[13.5px] font-bold text-vehicsim-ink underline underline-offset-2">
                     {v.name}
                   </Link>
                   <span className="truncate font-mono text-[11.5px] text-vehicsim-faint" title={v.carla_blueprint_id}>{v.carla_blueprint_id}</span>
@@ -127,10 +124,10 @@ export default function VehiclesPage() {
                 <span className={WIDE}>
                   <VehicleTags v={v} catalogOnly={catalogOnly} />
                 </span>
-                <span className="flex justify-end" onClick={(e) => e.stopPropagation()}>
+                <span className="flex justify-end">
                   <Link
                     href={`/vehicles/${v.id}`}
-                    className="inline-flex h-7 items-center justify-center rounded-md border border-solid border-vehicsim-line-strong bg-vehicsim-surface px-2.5 text-[11.5px] font-bold text-vehicsim-decision hover:border-vehicsim-decision hover:bg-vehicsim-decision hover:text-white transition shadow-xs"
+                    className="inline-flex min-h-7 items-center justify-center px-2.5 text-[11.5px] font-bold text-vehicsim-decision underline underline-offset-2"
                   >
                     Chi tiết
                   </Link>

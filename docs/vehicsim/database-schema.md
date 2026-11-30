@@ -1,4 +1,14 @@
-# Từ điển dữ liệu VehicSim (MySQL, 40 bảng)
+# Từ điển dữ liệu VehicSim (MySQL, 41 bảng)
+
+`user_avatars` (migration 031) lưu ảnh mới cùng transaction với `users.avatar_url`; ảnh cũ trên đĩa vẫn được đọc nếu chưa có bản trong bảng.
+`user_id` BIGINT UNSIGNED là khóa chính và FK đến `users.id` (ON DELETE CASCADE); `image_bytes` MEDIUMBLOB NOT NULL giữ nội dung ảnh.
+
+#### `user_avatars`
+
+| Cột | Kiểu | Ý nghĩa |
+|---|---|---|
+| `user_id` | BIGINT UNSIGNED | Khóa chính và FK đến người dùng. |
+| `image_bytes` | MEDIUMBLOB | Nội dung ảnh, tối đa 300 KB qua API. |
 
 Tài liệu giải thích **từng bảng, từng cột** của database VehicSim: nghĩa nghiệp vụ, ràng buộc, ai
 ghi/đọc, và bảng nào phục vụ chức năng nào (13 FE theo tài liệu nhóm 06/10/2026).

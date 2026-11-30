@@ -67,18 +67,26 @@ export default function AebCandidatesPage() {
             </EmptyState>
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[960px] text-left text-[13px]">
+          <>
+          <div className="divide-y divide-vehicsim-line sm:hidden">
+            {pagedCandidates.map(cand => <article key={cand.id} className="space-y-3 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-bold">AEB {cand.label}</h3><Tag tone={cand.source === "OPTIMIZATION" ? "ok" : "neutral"}>{cand.source === "OPTIMIZATION" ? "Sinh từ MOBO" : "Chỉnh tay thủ công"}</Tag></div>
+              {cand.notes && <p className="break-words text-sm text-vehicsim-muted">{cand.notes}</p>}
+              <p className="text-xs text-vehicsim-muted">Ngày tạo: {fmt.date(cand.created_at)}</p>
+              <details><summary className="min-h-11 cursor-pointer py-3 text-sm font-semibold text-vehicsim-decision">Xem 4 tham số</summary>
+                <dl className="grid grid-cols-2 gap-3">{KEY_PARAMS.map(code => { const def = catalog.get(code); const differs = baseline && cand.parameters[code] !== baseline.parameters[code]; return <div key={code} className="min-w-0"><dt className="text-xs text-vehicsim-muted">{PARAM_NAMES[code] ?? def?.name ?? code}</dt><dd className={differs ? "font-bold text-vehicsim-decision" : "text-vehicsim-ink"}>{paramValue(cand.parameters[code], def?.unit ?? "")}</dd></div>; })}</dl>
+              </details>
+              <div className="flex flex-wrap gap-2">{baseline && <PillButton href={`/aeb/compare?a=${baseline.id}&b=${cand.id}`}>So với Baseline</PillButton>}{canWrite && <PillButton variant="dark" href={`/validation/regression/new?candidate=${cand.id}`}>Kiểm thử hồi quy</PillButton>}</div>
+            </article>)}
+          </div>
+          <div className="hidden overflow-x-auto sm:block">
+            <table className="w-full min-w-[680px] text-left text-[13px]">
               <thead className="border-b border-solid border-slate-700 bg-slate-800 text-[12.5px] font-black uppercase tracking-wider text-white">
                 <tr className="h-12">
                   <th className="w-12 px-3 py-3.5 text-center">STT</th>
                   <th className="px-5 py-3.5">Ứng viên</th>
                   <th className="px-5 py-3.5">Nguồn gốc</th>
-                  {KEY_PARAMS.map((code) => (
-                    <th key={code} className="px-4 py-3.5">
-                      {PARAM_NAMES[code] ?? catalog.get(code)?.name ?? code}
-                    </th>
-                  ))}
+                  <th className="px-5 py-3.5">Tham số</th>
                   <th className="px-5 py-3.5">Ngày tạo</th>
                   <th className="px-5 py-3.5 text-right">Thao tác</th>
                 </tr>
@@ -102,20 +110,21 @@ export default function AebCandidatesPage() {
                         {cand.source === "OPTIMIZATION" ? "Sinh từ MOBO" : "Chỉnh tay thủ công"}
                       </Tag>
                     </td>
-                    {KEY_PARAMS.map((code) => {
-                      const def = catalog.get(code);
-                      const differs = baseline && cand.parameters[code] !== baseline.parameters[code];
-                      return (
-                        <td
-                          key={code}
-                          className={`px-4 py-4 font-mono ${
-                            differs ? "font-bold text-vehicsim-decision" : "text-vehicsim-ink"
-                          }`}
-                        >
-                          {paramValue(cand.parameters[code], def?.unit ?? "")}
-                        </td>
-                      );
-                    })}
+                    <td className="px-5 py-4">
+                      <details>
+                        <summary className="cursor-pointer font-semibold text-vehicsim-decision">Xem 4 tham số</summary>
+                        <dl className="mt-2 grid gap-2">
+                          {KEY_PARAMS.map((code) => {
+                            const def = catalog.get(code);
+                            const differs = baseline && cand.parameters[code] !== baseline.parameters[code];
+                            return <div key={code}>
+                              <dt className="text-xs text-vehicsim-muted">{PARAM_NAMES[code] ?? def?.name ?? code}</dt>
+                              <dd className={differs ? "font-bold text-vehicsim-decision" : "text-vehicsim-ink"}>{paramValue(cand.parameters[code], def?.unit ?? "")}</dd>
+                            </div>;
+                          })}
+                        </dl>
+                      </details>
+                    </td>
                     <td className="px-5 py-4 text-[12px] text-vehicsim-muted">
                       {fmt.date(cand.created_at)}
                     </td>
@@ -144,6 +153,7 @@ export default function AebCandidatesPage() {
               </tbody>
             </table>
           </div>
+          </>
         )}
         {pages > 1 && (
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-solid border-vehicsim-line px-5 py-3.5">

@@ -21,9 +21,10 @@ try {
     if (req.method() !== "GET") { problems.push(`Unexpected write: ${req.method()} ${path}`); return reply({}, 405); }
     if (path === "/auth/me") return reply({ id: 99, email: "demo@example.invalid", full_name: "Fixture", role, is_active: true });
     if (path === "/vehicsim/notifications") return reply({ items: [], unread_count: 0 });
+    if (path === "/vehicsim/my-workspaces") return reply([]);
     if (path === "/vehicsim/projects/1/journey") return reply({ detail: "Journey unavailable in fixture" }, 404);
     if (path === "/vehicsim/projects") return reply({ items: [], total: 0, page: 1, page_size: 9, active_count: 0, archived_count: 0 });
-    if (path === "/vehicsim/context") return reply({ project: { id: 1, name: "Fixture" }, workspace: null, vehicle: { id: 1, name: "Fixture" }, system: { id: 1, name: "AEB", baseline: { id: 1, label: "v1" } }, simulator: "vehicsim-kinematic-1.4", versions: [], families: [{ id: 12, code: "PX", name: "Họ kiểm thử" }], parameters: [], reviewer_projects: [], reviewer_can_decide: false });
+    if (path === "/vehicsim/context") return reply({ project: { id: 1, name: "Fixture" }, workspace: null, vehicle: { id: 1, name: "Fixture" }, system: { id: 1, name: "AEB", baseline: { id: 1, label: "v1" } }, simulator: "vehicsim-kinematic-1.4", versions: [], families: [{ id: 12, code: "PX", name: "Họ kiểm thử" }], parameters: [], reviewer_projects: [], reviewer_can_decide: false, project_writable: true });
     if (path === "/vehicsim/families") {
       if (fail) return reply({ detail: "Fixture: không tải được họ" }, 503);
       return reply([{ id: 12, code: "PX", name: "Họ kiểm thử", version: 1, variants: 2, description: "", risk_counts: { DANGEROUS: 1, SAFE: 1 }, parameter_space: {}, baseline_progress: {}, runs: {}, failures: 0, baseline: "v1" }]);

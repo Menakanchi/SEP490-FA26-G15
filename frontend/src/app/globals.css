@@ -5,9 +5,9 @@
   --color-vehicsim-bg: #f5f3ed;
   --color-vehicsim-surface: #fffdfa;
   --color-vehicsim-ink: #25332b;
-  --color-vehicsim-primary: #315744;
-  --color-vehicsim-primary-hover: #244234;
-  --color-vehicsim-primary-bg: #e7ece3;
+  --color-vehicsim-primary: #047857;
+  --color-vehicsim-primary-hover: #065f46;
+  --color-vehicsim-primary-bg: #d1fae5;
   --color-vehicsim-muted: #505b53;
   --color-vehicsim-faint: #626b62;
   --color-vehicsim-line: #dddcd3;
@@ -15,7 +15,7 @@
   --color-vehicsim-check: #c9cdd5;
   --color-vehicsim-soft: #efeee7;
   --color-vehicsim-row: #f8f7f2;
-  --color-vehicsim-avatar: #e7ece3;
+  --color-vehicsim-avatar: #d1fae5;
   --color-vehicsim-perception: #7c3aed;
   --color-vehicsim-perception-bg: #f1eafe;
   --color-vehicsim-decision: #355a85;
@@ -116,6 +116,13 @@ div[data-nextjs-data-runtime-error-collapsed-action],
 /* Tailwind v4 preflight đặt `cursor: default` cho <button>: mọi phần tử bấm được hiện con trỏ bàn tay, phần tử bị khóa hiện not-allowed.
    Nằm trong layer base nên class tiện ích (cursor-*) và CSS module của component vẫn ghi đè được. */
 @layer base {
+  /* Link trong nội dung luôn có dấu hiệu điều hướng, kể cả khi không rê chuột. */
+  main :where(a[href]) {
+    text-decoration-line: underline;
+    text-underline-offset: 0.2em;
+    text-decoration-thickness: 1px;
+  }
+
   button:not(:disabled),
   [role="button"]:not([aria-disabled="true"]),
   [role="menuitem"],

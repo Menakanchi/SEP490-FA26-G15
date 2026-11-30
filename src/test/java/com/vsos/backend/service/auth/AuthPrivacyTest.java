@@ -5,6 +5,8 @@ import com.vsos.backend.dto.auth.LoginRequest;
 import com.vsos.backend.entity.user.Role;
 import com.vsos.backend.entity.user.User;
 import com.vsos.backend.entity.enums.RoleCode;
+import com.vsos.backend.exception.ApiExceptionHandler;
+import com.vsos.backend.exception.auth.MfaRequiredException;
 import com.vsos.backend.repository.user.RoleRepository;
 import com.vsos.backend.repository.user.UserRepository;
 import com.vsos.backend.security.JwtService;
@@ -47,6 +49,7 @@ class AuthPrivacyTest {
     private OtpService otpService;
     private MailService mail;
     private LegacyAwarePasswordEncoder encoder;
+    private MfaService mfa;
     private AuthService auth;
 
     @BeforeEach
@@ -55,10 +58,11 @@ class AuthPrivacyTest {
         otpService = mock(OtpService.class);
         mail = mock(MailService.class);
         encoder = mock(LegacyAwarePasswordEncoder.class);
+        mfa = mock(MfaService.class);
         when(encoder.dummyHash()).thenReturn("dummy");
         when(otpService.issue(any(), anyString())).thenReturn(Optional.of("123456"));
         when(otpService.reserveLogin(anyString(), org.mockito.ArgumentMatchers.anyInt())).thenReturn("attempt");
-        auth = new AuthService(users, mock(RoleRepository.class), encoder, mock(JwtService.class), otpService, mail, PROPS, mock(MfaService.class), mock(jakarta.persistence.EntityManager.class), mock(org.springframework.context.ApplicationEventPublisher.class));
+        auth = new AuthService(users, mock(RoleRepository.class), encoder, mock(JwtService.class), otpService, mail, PROPS, mfa, mock(jakarta.persistence.EntityManager.class), mock(org.springframework.context.ApplicationEventPublisher.class));
         ReflectionTestUtils.setField(auth, "appEnv", "development");
     }
 
@@ -113,6 +117,28 @@ class AuthPrivacyTest {
         assertThat(unknownEmail.getReason()).isEqualTo(wrongPassword.getReason());
         // Email lạ vẫn tốn đủ một lần băm, để độ trễ không tiết lộ tài khoản có tồn tại.
         verify(encoder).matches(any(), eq("dummy"));
+    }
+
+    @Test
+    void mfaChallengeOnlyFollowsCorrectPasswordAndDoesNotCountAsFailedCode() {
+        User account = account("real@example.com");
+        when(users.findLockedByEmail("real@example.com")).thenReturn(Optional.of(account));
+        when(encoder.matches("correct-password", "stored")).thenReturn(true);
+        LoginRequest request = new LoginRequest();
+        request.setEmail("real@example.com");
+        request.setPassword("correct-password");
+
+        MfaRequiredException challenge = org.junit.jupiter.api.Assertions.assertThrows(MfaRequiredException.class,
+                () -> auth.login(request, "1.1.1.1"));
+        assertThat(new ApiExceptionHandler().handleMfaRequired(challenge).getBody())
+                .containsEntry("code", "MFA_REQUIRED");
+        verify(otpService).finishLoginAwaitingMfa("real@example.com", "attempt");
+        verify(users, never()).saveAndFlush(any());
+
+        request.setMfaCode("123456");
+        org.junit.jupiter.api.Assertions.assertThrows(MfaRequiredException.class,
+                () -> auth.login(request, "1.1.1.1"));
+        verify(otpService).finishLogin("real@example.com", "attempt", false);
     }
 
     @Test

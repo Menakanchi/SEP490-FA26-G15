@@ -91,6 +91,12 @@ Không sửa migration 009 đã có; JSON v2 không cần cột/bảng mới.
 
 ## API
 
+Preview dataset v1 chọn một nhóm xe/bộ mô phỏng tham chiếu và một run baseline ON hoàn tất mới nhất cho mỗi biến thể trong nhóm đó.
+`NOT_RUN` ở preview chỉ nghĩa là không có run phù hợp trong nhóm này; các run thuộc xe/bộ mô phỏng khác vẫn xem được trong danh sách lượt chạy.
+`risk_label` của preview là nhãn tập thử hiện tại của biến thể, không phải kết quả chấm hay bằng chứng rằng nhãn đó đã có lúc run chạy;
+cấu hình lúc tạo run được giữ trong `run_config_json`, và snapshot v2 giữ cấu hình run nguồn. Đổi nhãn không tự sửa chỉ số lịch sử.
+Lưới gộp các biến thể cùng tốc độ/khoảng cách phải báo phần thiếu: không được trình bày cả ô là an toàn khi còn biến thể chưa có run phù hợp.
+
 - GET /analysis/runs: scenario_id, variant_id, aeb_version_id, vehicle_id, simulator,
   weather, time_of_day, status, failure_class, page, page_size. KPI và items dùng đúng cùng scope.
   Khi lọc `variant_id`, danh sách gồm cả lượt AEB tắt để đối chứng; lượt này được đánh dấu

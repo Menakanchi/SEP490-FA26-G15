@@ -56,6 +56,7 @@ export function getStoredToken(): string | null {
 export function storeToken(token: string | null, preserveProject = false): void {
   if (typeof window === "undefined") return;
   try {
+    if (token !== getStoredToken()) avatarCache.clear(); // ảnh đã tải thuộc quyền xem của phiên cũ
     if (!token || (!preserveProject && token !== getStoredToken())) selectReviewerProject(null);
     if (token) localStorage.setItem(ACCESS_TOKEN_KEY, token);
     else localStorage.removeItem(ACCESS_TOKEN_KEY);
@@ -439,3 +440,50 @@ export async function changeMyPassword(oldPassword: string, newPassword: string)
     body: JSON.stringify({ old_password: oldPassword, new_password: newPassword }),
   });
 }
+
+// ---------------------------------------------------------------------------
+// Ảnh đại diện (lưu trên máy chủ)
+// ---------------------------------------------------------------------------
+
+/** `avatar_url` từ API là đường dẫn tương đối (`/api/v1/avatars/<id>?v=…`): ghép với địa chỉ backend để thẻ img đọc được. */
+export function resolveAvatarUrl(url: string | null | undefined): string | undefined {
+  if (!url) return undefined;
+  return url.startsWith("/api/") ? `${BASE_URL.replace(/\/api\/v1$/, "")}${url}` : url;
+}
+
+/** Địa chỉ ảnh đại diện của một tài khoản bất kỳ; backend chỉ trả cho chính chủ, ADMIN và người cùng workspace (404 nếu không). */
+export function userAvatarUrl(userId: number | string): string {
+  return `${BASE_URL}/avatars/${userId}`;
+}
+
+const avatarCache = new Map<string, Promise<string | null>>();
+
+/**
+ * Tải ảnh đại diện kèm token (thẻ img không gửi được Bearer) và trả blob URL dùng chung theo địa chỉ; null nếu không có ảnh
+ * hoặc không đủ quyền xem. Địa chỉ của chính mình có `?v=` đổi theo nội dung nên ảnh mới được tải lại.
+ */
+export function loadAvatar(url: string): Promise<string | null> {
+  let hit = avatarCache.get(url);
+  if (!hit) {
+    hit = fetch(url, { headers: authHeaders("/avatars") })
+      .then(async (res) => (res.ok ? URL.createObjectURL(await res.blob()) : null))
+      .catch(() => null);
+    avatarCache.set(url, hit);
+  }
+  return hit;
+}
+
+async function avatarRequest(method: "PUT" | "DELETE", body?: Blob): Promise<ApiUser> {
+  const headers = new Headers(authHeaders("/auth/me/avatar"));
+  if (body) headers.set("Content-Type", "application/octet-stream");
+  const res = await fetch(`${BASE_URL}/auth/me/avatar`, { method, headers, body });
+  if (!res.ok) {
+    let message = `Không lưu được ảnh đại diện (${res.status}).`;
+    try { message = (await res.json())?.message ?? message; } catch { /* giữ thông báo mặc định */ }
+    throw new ApiError(message, res.status);
+  }
+  return res.json() as Promise<ApiUser>;
+}
+
+export const uploadMyAvatar = (image: Blob) => avatarRequest("PUT", image);
+export const deleteMyAvatar = () => avatarRequest("DELETE");

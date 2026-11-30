@@ -1,6 +1,8 @@
 "use client";
 
-import React from "react";
+import React, { useRef } from "react";
+import { CinematicCarScene } from "@/components/landing/CinematicCarScene";
+import { VEHICLE_MODELS } from "@/components/vehicleModels";
 import Link from "next/link";
 import { jakarta } from "@/components/vehicsimFonts";
 import { JOURNEY_STEPS } from "@/components/project/journey";
@@ -26,40 +28,42 @@ interface AuthCardProps {
  * VehicSim (token `vehicsim-*`, Plus Jakarta Sans).
  */
 export function AuthCard({ title, subtitle, backHref, backLabel, onBack, stepLabel, error, notice, children, footer }: AuthCardProps) {
+  const progress = useRef(0);
   const backClass = "inline-flex w-fit items-center gap-1.5 text-[12px] font-semibold text-vehicsim-faint transition hover:text-vehicsim-ink";
   return (
-    <div className={`${jakarta.className} flex min-h-dvh w-full bg-vehicsim-bg text-vehicsim-ink`}>
-      <aside className="hidden w-[400px] shrink-0 flex-col justify-between gap-8 border-r border-vehicsim-line bg-vehicsim-surface px-10 py-9 lg:flex">
+    <div className={`${jakarta.className} relative isolate flex min-h-dvh w-full bg-[#07090d] text-vehicsim-ink`}>
+      <CinematicCarScene progress={progress} modelSrc={VEHICLE_MODELS["vehicle.tesla.model3"].src} carLengthM={4.79} />
+      <aside className="hidden w-[400px] shrink-0 flex-col justify-between gap-8 border-r border-white/10 bg-slate-950/75 px-10 py-9 text-white backdrop-blur-sm lg:flex">
         <Link href="/" className="flex items-center gap-[10px]">
           <span className="flex size-8 items-center justify-center">
             {/* eslint-disable-next-line @next/next/no-img-element -- logo SVG từ Figma */}
             <img alt="" src="/vehicsim/logo.svg" width={28} height={28} className="size-7" />
           </span>
-          <span className="text-[20px] font-extrabold tracking-[-0.4px]">VehicSim</span>
+          <span className="text-[20px] font-extrabold tracking-[-0.4px] underline underline-offset-4">VehicSim</span>
         </Link>
 
         <div className="flex flex-col gap-4">
           <p className="text-[26px] font-bold leading-tight tracking-[-0.025em]">Kiểm thử phanh tự động</p>
-          <p className="text-sm text-vehicsim-muted">Quy trình mô phỏng và kiểm chứng cấu hình AEB/FCW.</p>
-          <ol className="divide-y divide-vehicsim-line border-t border-vehicsim-line">
+          <p className="text-sm text-slate-300">Quy trình mô phỏng và kiểm chứng cấu hình AEB/FCW.</p>
+          <ol className="divide-y divide-white/15 border-t border-white/15">
             {JOURNEY_STEPS.map((s) => (
               <li key={s.key} className="flex items-center gap-3 py-3 text-sm font-semibold">
-                <span className="text-xs tabular-nums text-vehicsim-primary">{s.n}</span>
+                <span className="text-xs tabular-nums text-emerald-400">{s.n}</span>
                 {s.title}
               </li>
             ))}
           </ol>
         </div>
 
-        <p className="text-xs leading-relaxed text-vehicsim-muted">
+        <p className="text-xs leading-relaxed text-slate-300">
           Kết quả mô phỏng dùng để phân tích và kiểm chứng cấu hình AEB.
         </p>
       </aside>
 
       <main className="flex flex-1 items-center justify-center px-4 py-10">
-        <div className="flex w-full max-w-[440px] flex-col gap-6 rounded-xl border border-vehicsim-line bg-vehicsim-surface p-5 sm:p-8">
+        <div className="flex w-full max-w-[440px] flex-col gap-6 rounded-xl border border-vehicsim-line bg-vehicsim-surface p-5 shadow-2xl sm:p-8">
           {onBack ? (
-            <button type="button" onClick={onBack} className={backClass}>
+            <button type="button" onClick={onBack} className={`${backClass} min-h-10 rounded-lg border border-vehicsim-line-strong bg-vehicsim-surface px-3 hover:bg-vehicsim-soft`}>
               ← {backLabel}
             </button>
           ) : backHref ? (
@@ -107,4 +111,6 @@ export const labelClass = "mb-[6px] flex items-center gap-1.5 text-[13px] font-m
 export const primaryButtonClass =
   "flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-vehicsim-primary py-3 text-sm font-semibold text-white transition-colors hover:bg-vehicsim-primary-hover disabled:cursor-not-allowed disabled:opacity-50";
 
-export const linkClass = "font-semibold text-vehicsim-ink underline-offset-2 hover:underline";
+export const linkClass = "font-semibold text-vehicsim-ink underline underline-offset-2";
+
+export const secondaryButtonClass = "inline-flex min-h-11 w-fit items-center justify-center rounded-lg border border-vehicsim-line-strong bg-vehicsim-surface px-3 text-sm font-semibold text-vehicsim-ink hover:bg-vehicsim-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vehicsim-primary disabled:cursor-not-allowed disabled:opacity-50";

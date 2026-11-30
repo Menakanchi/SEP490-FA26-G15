@@ -170,6 +170,12 @@ class MfaHttpMysqlTest {
         assertThat(recovery).hasSize(10).doesNotHaveDuplicates();
         assertThat(jdbc.queryForObject("SELECT encrypted_secret FROM auth_mfa WHERE user_id=?", String.class, firstId)).doesNotContain(secret);
         assertThat(request("GET", "/api/v1/auth/me", token, null).statusCode()).isEqualTo(401);
+        var challenge = request("POST", "/api/v1/auth/login", null, Map.of("email", email, "password", password));
+        assertThat(challenge.statusCode()).isEqualTo(401);
+        assertThat(Json.parseMap(challenge.body())).containsEntry("code", "MFA_REQUIRED").doesNotContainKey("access_token");
+        var wrongPassword = request("POST", "/api/v1/auth/login", null, Map.of("email", email, "password", "wrong"));
+        assertThat(wrongPassword.statusCode()).isEqualTo(401);
+        assertThat(Json.parseMap(wrongPassword.body())).doesNotContainKey("code");
         assertThat(request("POST", "/api/v1/auth/login", null, Map.of("email", email, "password", password, "mfa_code", currentCode)).statusCode()).isEqualTo(401);
         ReflectionTestUtils.setField(mfaService, "encryptionKey", "");
         assertThat(request("POST", "/api/v1/auth/login", null, Map.of("email", email, "password", password, "mfa_code", currentCode)).statusCode()).isEqualTo(503);

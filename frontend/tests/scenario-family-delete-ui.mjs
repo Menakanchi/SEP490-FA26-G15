@@ -14,7 +14,7 @@ const requests = [];
 let unblockDelete;
 let deleteStarted;
 
-async function session(role, { writable = true, contextFailure = false, selectedProject = true } = {}) {
+async function session(role, { writable = true, reviewerCanDecide = role !== "EXPERIENCER" && writable === true, contextFailure = false, selectedProject = true } = {}) {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   await context.route("**/api/v1/**", async route => {
     const p = new URL(route.request().url()).pathname.replace("/api/v1", "");
@@ -30,7 +30,7 @@ async function session(role, { writable = true, contextFailure = false, selected
       if (contextFailure) return reply({ detail: "Context unavailable" }, 503);
       return reply({ project: { id: Number(route.request().headers()["x-vehicsim-project"]) || 1, name: "Fixture" }, workspace: role === "EXPERIENCER" ? null : { id: 1, name: "Fixture" }, vehicle: { id: 1, name: "Fixture" },
         system: { id: 1, baseline: null }, versions: [], families: families.map(({ id, code, name }) => ({ id, code, name })), parameters: [], reviewer_projects: [],
-        reviewer_can_decide: role !== "EXPERIENCER" && writable === true, project_writable: writable });
+        reviewer_can_decide: reviewerCanDecide, project_writable: writable });
     }
     if (p === "/vehicsim/families" && method === "GET") return reply(families);
     if (p === "/vehicsim/regression") return reply({ items: [], kpis: { total: 0, passed: 0, failed: 0, running: 0 } });
@@ -59,6 +59,9 @@ async function session(role, { writable = true, contextFailure = false, selected
   page.on("pageerror", error => errors.push(error.message));
   page.setDefaultTimeout(15000);
   await page.goto(base + "/login");
+  const resetLink = page.getByRole("link", { name: "Quên mật khẩu?", exact: true });
+  const resetAppearance = await resetLink.evaluate(element => ({ decoration: getComputedStyle(element).textDecorationLine, text: element.textContent || "" }));
+  assert(resetAppearance.decoration.includes("underline") || /[←→↗›]/.test(resetAppearance.text), "Liên kết khôi phục mật khẩu cần gạch chân hoặc mũi tên");
   await page.getByLabel("Email", { exact: true }).fill(actor(role).email);
   await page.getByLabel("Mật khẩu", { exact: true }).fill("Fixture-password-15");
   await page.getByRole("button", { name: "Đăng nhập", exact: true }).click();
@@ -105,10 +108,12 @@ try {
   await selectedContext;
   assert(requests.some(r => r.path === "/vehicsim/context" && r.project === "77"), "Workspace project phải được chọn đúng context");
   assert(!requests.some(r => r.path === "/vehicsim/projects/77"), "Không gọi API project cá nhân cho project workspace");
+  const familyRuns = page.waitForResponse(response => new URL(response.url()).pathname.endsWith("/vehicsim/analysis/v3/explorer/scenarios/42/runs"));
   await page.goto(base + "/analysis/failures?scenario_id=42");
   await page.getByRole("heading", { name: "Biến thể và lượt chạy", exact: true }).waitFor();
+  await familyRuns;
   assert(requests.some(r => r.path === "/vehicsim/analysis/v3/explorer/scenarios/42/runs"), "Mở đúng họ từ scenario_id");
-  await page.getByRole("button", { name: "← Các họ kịch bản", exact: true }).click();
+  await page.getByRole("link", { name: "← Các họ kịch bản", exact: true }).click();
   await page.getByRole("heading", { name: "Họ kịch bản", exact: true }).waitFor();
   assert.equal(new URL(page.url()).searchParams.has("scenario_id"), false);
   await context.close();
@@ -150,6 +155,8 @@ try {
     const archived = await session(role, { writable: false });
     await archived.page.getByText("Project hoặc workspace đã lưu trữ. Bạn có thể xem lịch sử.").waitFor();
     assert.equal(await archived.page.locator("#family-41").getByRole("button", { name: /Xóa họ kịch bản/ }).count(), 0, `${role}: archived không được ghi`);
+    assert.equal(await archived.page.locator("#family-41").getByRole("button", { name: "Sửa v2" }).count(), 0, `${role}: archived không được sửa`);
+    assert.equal(await archived.page.locator("#family-41").getByRole("link", { name: "Chạy", exact: true }).count(), 0, `${role}: archived không được chạy`);
     await archived.context.close();
   }
   for (const role of ["ADMIN", "EXPERIENCER"]) {
@@ -162,10 +169,12 @@ try {
   await failedContext.page.getByText("Context unavailable").waitFor();
   assert.equal(await failedContext.page.locator("#family-41").getByRole("button", { name: /Xóa họ kịch bản/ }).count(), 0, "Lỗi context không được bật ghi");
   await failedContext.context.close();
-  const missingState = await session("ADMIN", { writable: null });
-  await missingState.page.getByText("Dự án:").waitFor();
-  assert.equal(await missingState.page.locator("#family-41").getByRole("button", { name: /Xóa họ kịch bản/ }).count(), 0, "Thiếu project_writable không được bật ghi");
-  await missingState.context.close();
+  for (const role of ["ADMIN", "ENGINEER", "EXPERIENCER"]) {
+    const missingState = await session(role, { writable: null, reviewerCanDecide: true });
+    await missingState.page.getByText("Dự án:").waitFor();
+    assert.equal(await missingState.page.locator("#family-41").getByRole("button", { name: /Xóa họ kịch bản/ }).count(), 0, `${role}: thiếu project_writable không được bật ghi dù reviewer_can_decide là true`);
+    await missingState.context.close();
+  }
   const noProject = await session("EXPERIENCER", { selectedProject: false });
   assert.equal(await noProject.page.locator("#family-41").getByRole("button", { name: /Xóa họ kịch bản/ }).count(), 0, "Chưa chọn project không được bật ghi");
   await noProject.context.close();

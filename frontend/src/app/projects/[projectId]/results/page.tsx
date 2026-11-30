@@ -10,21 +10,18 @@ import { Card, ClassBadge, EmptyState, ErrorNote, PillButton, StatCard, cx, fmt,
 import { vi, viSummary } from "@/components/vehicsimI18n";
 import { useProjectItem } from "@/components/project/ProjectJourneyContext";
 import { OpenProjectCard, TERMS, Term } from "@/components/project/ProjectUi";
+import { BASELINE_OUTCOME_SEVERITY as SEVERITY, summarizeBaselineOutcomes, type BaselineCellOutcome as CellOutcome } from "@/components/project/baselineGridData";
 import { vehicsimApi } from "@/services/vehicsim";
 import type { AnalysisDataset, FailureItem } from "@/types/vehicsim";
 
 type Variant = AnalysisDataset["variants"][number];
-type CellOutcome = "COLLISION" | "NEAR_MISS" | "FALSE_BRAKING" | "SAFE" | "UNCLASSIFIED" | "NOT_RUN";
-
-const SEVERITY: Record<CellOutcome, number> = { COLLISION: 5, NEAR_MISS: 4, FALSE_BRAKING: 3, UNCLASSIFIED: 2, SAFE: 1, NOT_RUN: 0 };
-
 const CELL: Record<CellOutcome, { label: string; cls: string }> = {
   COLLISION: { label: "Va chạm", cls: "bg-vehicsim-danger text-white" },
   NEAR_MISS: { label: "Suýt va chạm", cls: "bg-vehicsim-warn-bg text-vehicsim-warn" },
   FALSE_BRAKING: { label: "Phanh oan", cls: "bg-vehicsim-decision-bg text-vehicsim-decision" },
   SAFE: { label: "An toàn", cls: "bg-vehicsim-ok-bg text-vehicsim-ok" },
   UNCLASSIFIED: { label: "Chưa phân loại", cls: "bg-vehicsim-soft text-vehicsim-muted" },
-  NOT_RUN: { label: "Chưa chạy", cls: "border border-dashed border-vehicsim-line-strong text-vehicsim-muted" },
+  NOT_RUN: { label: "Chưa có run phù hợp", cls: "border border-dashed border-vehicsim-line-strong text-vehicsim-muted" },
 };
 
 function outcomeOf(v: Variant): CellOutcome {
@@ -53,12 +50,6 @@ function OutcomeGrid({ variants }: { variants: Variant[] }) {
   if (speeds.length * distances.length < 2 || variants.some((v) => v.ego_speed_kmh === null || v.trigger_distance_m === null)) {
     return <p className="text-[14px] text-vehicsim-muted">Họ này không có đủ hai trục tốc độ xe và khoảng cách để vẽ lưới.</p>;
   }
-  const worst = (speed: number, distance: number) =>
-    variants
-      .filter((v) => v.ego_speed_kmh === speed && v.trigger_distance_m === distance)
-      .map(outcomeOf)
-      .reduce<CellOutcome | null>((a, b) => (a === null || SEVERITY[b] > SEVERITY[a] ? b : a), null);
-
   return (
     <div className="overflow-x-auto">
       <table className="border-separate border-spacing-1 text-[13px]">
@@ -81,10 +72,13 @@ function OutcomeGrid({ variants }: { variants: Variant[] }) {
                 {fmt.num(d)} m
               </th>
               {speeds.map((s) => {
-                const outcome = worst(s, d);
+                const outcomes = variants.filter((v) => v.ego_speed_kmh === s && v.trigger_distance_m === d).map(outcomeOf);
+                const { worst, missing, incompleteSafe } = summarizeBaselineOutcomes(outcomes);
+                const outcome = incompleteSafe || (!worst && missing > 0) ? "NOT_RUN" : worst;
                 return (
                   <td key={s} className={cx("h-11 min-w-[104px] rounded-[10px] px-3 text-center font-semibold", outcome ? CELL[outcome].cls : "text-vehicsim-muted")}>
-                    {outcome ? CELL[outcome].label : "—"}
+                    <span className="block">{incompleteSafe ? "Chưa đủ dữ liệu" : outcome ? CELL[outcome].label : "—"}</span>
+                    {missing > 0 && worst !== null && <span className="block text-[11px] font-normal">{missing} ca chưa có run phù hợp</span>}
                   </td>
                 );
               })}
@@ -187,7 +181,7 @@ export default function ProjectResultsPage() {
       title="③ Kết quả baseline"
       subtitle={
         dataset
-          ? `AEB ${dataset.baseline.label} · ${dataset.counts.completed}/${dataset.counts.total} tình huống đã chạy${dataset.reference ? ` · ${simulatorLabel(dataset.reference.simulator)}` : ""}`
+          ? `AEB ${dataset.baseline.label} · ${dataset.counts.completed}/${dataset.counts.total} tình huống có kết quả trong nhóm này${dataset.reference ? ` · ${simulatorLabel(dataset.reference.simulator)} · xe #${dataset.reference.vehicle_id}` : ""}`
           : "AEB hiện tại phanh kịp ở đâu và hỏng ở đâu."
       }
       actions={
@@ -219,7 +213,11 @@ export default function ProjectResultsPage() {
       )}
 
       {dataset && dataset.counts.completed === 0 && (
-        <EmptyState title="Họ này chưa chạy baseline">
+        <EmptyState title="Chưa có baseline hoàn tất phù hợp">
+          Không có lượt hoàn tất phù hợp với bản cơ sở và phiên bản họ đang xem. Các lượt ở nhóm khác không được gộp vào đây.{" "}
+          <Link href={`/analysis/failures?view=runs&scenario_id=${dataset.scenario.id}`} className="font-semibold text-vehicsim-ink hover:underline">
+            Xem các lượt chạy
+          </Link>{" · "}
           <Link href="/scenarios" className="font-semibold text-vehicsim-ink hover:underline">
             Chạy CARLA ở danh sách họ kịch bản
           </Link>
@@ -236,9 +234,10 @@ export default function ProjectResultsPage() {
           </div>
           {dataset.counts.not_run > 0 && (
             <p className="text-[14px] text-vehicsim-muted">
-              {dataset.counts.not_run} tình huống chưa có kết quả baseline nên không được tính.{" "}
-              <Link href="/scenarios" className="font-semibold text-vehicsim-ink hover:underline">
-                Chạy nốt
+              {dataset.counts.not_run} tình huống chưa có kết quả baseline hoàn tất phù hợp với nhóm xe và bộ mô phỏng này.
+              Các lượt thuộc nhóm khác không được gộp vào đây.{" "}
+              <Link href={`/analysis/failures?view=runs&scenario_id=${dataset.scenario.id}`} className="font-semibold text-vehicsim-ink hover:underline">
+                Xem các lượt chạy
               </Link>
             </p>
           )}
@@ -252,7 +251,7 @@ export default function ProjectResultsPage() {
           </Card>
 
           <section className="flex flex-col gap-3">
-            <h2 className="text-[17px] font-bold text-vehicsim-ink">{worst.length > 0 ? `${worst.length} ca tệ nhất` : "Không có ca hỏng"}</h2>
+            <h2 className="text-[17px] font-bold text-vehicsim-ink">{worst.length > 0 ? `${worst.length} ca tệ nhất` : dataset.counts.not_run > 0 || dataset.counts.unclassified > 0 ? "Chưa đủ dữ liệu để kết luận" : "Không có ca hỏng"}</h2>
             {worst.length > 0 ? (
               <div className="flex w-full items-stretch gap-4">
                 {worst.map((v) => (
@@ -260,7 +259,7 @@ export default function ProjectResultsPage() {
                 ))}
               </div>
             ) : (
-              <p className="text-[14px] text-vehicsim-muted">Không có ca va chạm, suýt va chạm hoặc phanh oan trong các lượt đã chạy.</p>
+              <p className="text-[14px] text-vehicsim-muted">Không có ca va chạm, suýt va chạm hoặc phanh oan trong các lượt đã phân loại.</p>
             )}
           </section>
 

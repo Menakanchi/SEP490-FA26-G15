@@ -30,9 +30,11 @@ try{
     requests.push({path:p,method:req.method(),query:Object.fromEntries(url.searchParams)});
     if(p==="/auth/login")return reply({access_token:"users-table-fixture-only",token_type:"bearer",expires_in:3600,user:{...actor,role}});
     if(p==="/auth/me")return reply({...actor,role});
+    if(req.method()==="GET"&&p==="/auth/mfa/status")return reply({enabled:false});
+    if(req.method()==="GET"&&p==="/vehicsim/my-workspaces")return reply([]);
     if(p==="/vehicsim/notifications")return reply({items:[],unread_count:0});
     if(p==="/vehicsim/projects")return reply({items:[],total:0,page:1,page_size:20,active_count:0,archived_count:0});
-  if(p==="/vehicsim/context")return reply({project:{id:1,name:"Fixture"},workspace:null,vehicle:{id:1,name:"Fixture"},system:{id:1,baseline:null},versions:[],families:[],parameters:[],reviewer_projects:[],reviewer_can_decide:false});
+  if(p==="/vehicsim/context")return reply({project:{id:1,name:"Fixture"},workspace:null,vehicle:{id:1,name:"Fixture"},system:{id:1,baseline:null},versions:[],families:[],parameters:[],reviewer_projects:[],reviewer_can_decide:false,project_writable:true});
     if(p==="/vehicsim/admin/users"&&req.method()==="GET"){
       const size=Number(url.searchParams.get("page_size")||20),number=Number(url.searchParams.get("page")||1),q=url.searchParams.get("q")||"";
       let rows=users.filter(user=>!q||`${user.full_name} ${user.email}`.toLowerCase().includes(q.toLowerCase()));
@@ -67,12 +69,13 @@ try{
     }
     if(p==="/vehicsim/admin/workspaces"||p==="/vehicsim/admin/tech-references")return reply({items:[],total:0,page:1,page_size:20});
     if(p==="/vehicsim/my-workspaces")return reply([]); // nút chat trên thanh trên cùng
-    unexpected.push(p);return reply({detail:`Unhandled fixture ${p}`},404);
+    if(req.method()==="GET"&&/^\/avatars\/\d+$/.test(p))return reply({},404);
+  unexpected.push(p);return reply({detail:`Unhandled fixture ${p}`},404);
   });
   const page=await context.newPage();page.setDefaultTimeout(15000);page.on("pageerror",error=>errors.push(error.message));
   const frame=page.locator("[data-admin-frame]");
   const region=()=>frame.getByRole("region",{name:"Bảng tài khoản, cuộn ngang",exact:true});
-  const rowButtons=()=>frame.getByRole("row",{name:/^Xem chi tiết tài khoản /});
+  const rowButtons=()=>frame.getByRole("button",{name:/^Xem chi tiết tài khoản /});
   const readCount=()=>requests.filter(r=>r.path==="/vehicsim/admin/users"&&r.method==="GET").length;
   const lastRead=()=>requests.filter(r=>r.path==="/vehicsim/admin/users"&&r.method==="GET").at(-1);
   const ready=async()=>{
@@ -134,7 +137,7 @@ try{
     assert.equal(await rows.nth(0).getByText("Chưa rõ",{exact:true}).count(),2,"Missing role/status are not invented");
     assert.deepEqual(await rowButtons().evaluateAll(buttons=>buttons.map(button=>button.getAttribute("aria-label"))),["Xem chi tiết tài khoản #901","Xem chi tiết tài khoản #902","Xem chi tiết tài khoản fallback@example.invalid"],"Missing emails keep distinct action names");
   }
-  await frame.getByRole("row",{name:"Xem chi tiết tài khoản #901",exact:true}).click();
+  await frame.getByRole("button",{name:"Xem chi tiết tài khoản #901",exact:true}).click();
   await frame.getByRole("alert").filter({hasText:"không khớp hoặc không đầy đủ"}).waitFor();
   assert.equal(requests.at(-1).path,"/vehicsim/admin/users/901");
   assert.equal(await page.getByRole("dialog").count(),0,"Incomplete detail still cannot open an unsafe editor");
@@ -165,7 +168,10 @@ try{
   await page.goBack();await ready();assert.equal(query().role,"ENGINEER");await page.goForward();await ready();assert.equal(query().role,undefined);
   await frame.getByRole("button",{name:"Bỏ lọc trạng thái: Đang hoạt động",exact:true}).focus();
   await page.keyboard.press("Enter");await ready();assert.equal(query().status,undefined);assert.equal(query().q,"Fixture");
-  await frame.getByRole("button",{name:"Xóa bộ lọc",exact:true}).first().click();await ready();assert.deepEqual(query(),{sort:"name",page_size:"10"});
+  const resetButton=frame.getByRole("button",{name:"Xóa bộ lọc",exact:true}).first();
+  const resetStyle=await resetButton.evaluate(element=>{const style=getComputedStyle(element);return {width:parseFloat(style.borderTopWidth),style:style.borderTopStyle,color:style.borderTopColor};});
+  assert(resetStyle.width>0&&resetStyle.style==="solid"&&resetStyle.color!=="rgba(0, 0, 0, 0)","Reset filters is visibly outlined");
+  await resetButton.click();await ready();assert.deepEqual(query(),{sort:"name",page_size:"10"});
   await frame.getByLabel("Số dòng mỗi trang",{exact:true}).selectOption("50");await ready();assert.equal(await rowButtons().count(),50);
   await frame.getByLabel("Số dòng mỗi trang",{exact:true}).selectOption("100");await ready();assert.equal(await rowButtons().count(),61);
 
@@ -202,7 +208,7 @@ try{
   // Existing Editor is reused; detail failure leaves the table intact and confirmed writes remain authoritative.
   const target=users.find(row=>row.role==="ENGINEER"&&row.is_active);
   await goto("?role=ENGINEER&status=ACTIVE&sort=name");const beforeEdit=page.url();
-  const editButton=()=>frame.getByRole("row",{name:`Xem chi tiết tài khoản ${target.email}`,exact:true});
+  const editButton=()=>frame.getByRole("button",{name:`Xem chi tiết tài khoản ${target.email}`,exact:true});
   detailMode="error";await editButton().click();await frame.getByRole("alert").filter({hasText:"không mở được"}).waitFor();assert.equal(await rowButtons().count(),8);
   detailMode="slow";await editButton().click();
   assert.equal(await frame.getByRole("button",{name:"Thêm mới",exact:true}).isDisabled(),true);
@@ -228,7 +234,7 @@ try{
   await feedback.getByText("Bộ lọc được giữ nguyên; tài khoản không còn khớp sẽ không xuất hiện trong kết quả.",{exact:true}).waitFor();
   await shot("saved-filtered-1366");
   await frame.getByRole("button",{name:"Thêm mới",exact:true}).click();await page.getByRole("dialog",{name:"Thêm mới · Tài khoản",exact:true}).waitFor();await page.keyboard.press("Escape");assert.equal(writes.length,2);
-  await goto("?role=ADMIN");await frame.getByRole("row",{name:`Xem chi tiết tài khoản ${actor.email}`,exact:true}).click();await page.locator("dialog[open]").getByRole("button",{name:"Chỉnh sửa",exact:true}).click();await dialog.waitFor();
+  await goto("?role=ADMIN");await frame.getByRole("button",{name:`Xem chi tiết tài khoản ${actor.email}`,exact:true}).click();await page.locator("dialog[open]").getByRole("button",{name:"Chỉnh sửa",exact:true}).click();await dialog.waitFor();
   assert.equal(await dialog.getByRole("combobox",{name:/^Vai trò/}).isDisabled(),true);assert.equal(await dialog.getByLabel("Tài khoản đang hoạt động",{exact:true}).isDisabled(),true);await page.keyboard.press("Escape");
 
   for(const nextRole of roles.filter(value=>value!=="ADMIN")){

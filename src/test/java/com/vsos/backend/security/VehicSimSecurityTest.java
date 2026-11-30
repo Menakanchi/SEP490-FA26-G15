@@ -315,6 +315,22 @@ class VehicSimSecurityTest {
     }
 
     @Test
+    void carlaDeletePreviewRespectsWriterRoleAndCurrentProject() throws Exception {
+        stubServices();
+        when(runs.deletableCarlaBaselines(anyLong(), anyLong(), anyLong(), anyBoolean()))
+                .thenReturn(Map.of("scenario_id", 12L, "deletable_count", 0L));
+        String path = BASE + "/families/12/carla-baselines/deletable";
+        assertThat(statusOf(request(HttpMethod.GET, path), RoleCode.ENGINEER)).isEqualTo(200);
+        assertThat(statusOf(request(HttpMethod.GET, path), RoleCode.ADMIN)).isEqualTo(200);
+        assertThat(statusOf(request(HttpMethod.GET, path), RoleCode.EXPERIENCER)).isEqualTo(200);
+        assertThat(statusOf(request(HttpMethod.GET, path), RoleCode.REVIEWER)).isEqualTo(403);
+        assertThat(statusOf(request(HttpMethod.GET, path), RoleCode.MANAGER)).isEqualTo(403);
+        assertThat(mvc.perform(request(HttpMethod.GET, path)).andReturn().getResponse().getStatus()).isEqualTo(401);
+        verify(runs).deletableCarlaBaselines(1L, 12L, 7L, true);
+        verify(runs, times(2)).deletableCarlaBaselines(1L, 12L, 7L, false);
+    }
+
+    @Test
     void allRolesCanBrowseTheVehicleCatalog() throws Exception {
         stubServices();
         when(vehicles.detail(1L, 1L)).thenReturn(Map.of("id", 1L));

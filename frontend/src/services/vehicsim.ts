@@ -144,10 +144,10 @@ export const vehicsimApi = {
   cancelFamily: (scenarioId: number, simulatorType?: "CARLA" | "KINEMATIC") =>
     apiRequest<{ scenario_id: number; stopped: number; stopping: number }>(`/vehicsim/families/${scenarioId}/cancel${simulatorType ? `?simulator_type=${simulatorType}` : ""}`, { method: "POST" }),
   /** ``withAebOff``: thêm một lượt AEB tắt cho mỗi biến thể — mốc tham chiếu "không có AEB" của baseline, không bao giờ làm baseline regression/tối ưu. */
-  runFamily: (scenarioId: number, aebVersionId?: number, withAebOff = false) =>
+  runFamily: (scenarioId: number, aebVersionId?: number, withAebOff = false, variantIds?: number[] | null) =>
     apiRequest<{ queued_runs: number }>(`/vehicsim/families/${scenarioId}/run`, {
       method: "POST",
-      body: JSON.stringify({ aeb_version_id: aebVersionId ?? null, with_aeb_off: withAebOff }),
+      body: JSON.stringify({ aeb_version_id: aebVersionId ?? null, with_aeb_off: withAebOff, variant_ids: variantIds ?? null }),
     }),
 
   aebVersions: () => apiRequest<AebVersion[]>("/vehicsim/aeb/versions"),
@@ -182,6 +182,8 @@ export const vehicsimApi = {
     apiRequest<{ run_id: number; status: "STOPPED" | "STOPPING" }>(`/vehicsim/runs/${runId}/cancel`, { method: "POST" }),
   /** Xoá kết quả một run baseline đã kết thúc (DB + file). Run đang chạy, run của regression/tối ưu hoặc mốc của regression bị từ chối. */
   deleteRun: (runId: number) => apiRequest<{ run_id: number; deleted: boolean }>(`/vehicsim/runs/${runId}`, { method: "DELETE" }),
+  deletableCarlaBaselines: (scenarioId: number) =>
+    apiRequest<{ scenario_id: number; deletable_count: number }>(`/vehicsim/families/${scenarioId}/carla-baselines/deletable`),
   /** Xoá mọi kết quả baseline đã kết thúc của họ; giữ lại run đang chờ/chạy và run đang là mốc của regression. */
   deleteFamilyBaseline: (scenarioId: number, simulatorType?: "CARLA" | "KINEMATIC") =>
     apiRequest<{ scenario_id: number; deleted: number; skipped_in_use: number; skipped_active: number; skipped_completed: number; skipped_not_owner: number; skipped_optimization?: number; skipped_regression?: number }>(
@@ -189,7 +191,8 @@ export const vehicsimApi = {
       { method: "DELETE" }),
   carlaStatus: () => apiRequest<CarlaStatus>("/vehicsim/carla/status"),
   /** `projectId` chỉ có tác dụng với ADMIN (xem lượt của một project); role khác bị backend bỏ qua. */
-  carlaRuns: (projectId?: number | null) => apiRequest<CarlaRun[]>(projectId ? `/vehicsim/carla/runs?project_id=${projectId}` : "/vehicsim/carla/runs"),
+  carlaRuns: (projectId?: number | null, scenarioId?: number | null) =>
+    apiRequest<CarlaRun[]>(`/vehicsim/carla/runs${query({ project_id: projectId, scenario_id: scenarioId })}`),
   carlaRunProjects: () => apiRequest<CarlaRunProject[]>("/vehicsim/carla/run-projects"),
   carlaData: (runId: number) => apiRequest<CarlaData>(`/vehicsim/runs/${runId}/carla-data`),
   carlaImage: (runId: number, frame: string) => apiBlob(`/vehicsim/runs/${runId}/carla-files/${frame}`),
@@ -265,7 +268,7 @@ export const vehicsimApi = {
   workspaceMemberProfile: (id: number, userId: number) => apiRequest<WorkspaceMemberProfile>(`/vehicsim/workspaces/${id}/members/${userId}`),
   workspaceMemberCandidates: (id: number, q: string) =>
     apiRequest<WorkspaceMemberCandidate[]>(`/vehicsim/workspaces/${id}/member-candidates${query({ q })}`),
-  /** Thêm một tài khoản EXPERIENCER và cấp role cho người đó (ADR-045). */
+  /** Cấp role cho EXPERIENCER hoặc giữ role ENGINEER / REVIEWER có sẵn. */
   addWorkspaceMember: (id: number, userId: number, role: WorkspaceMemberRole) =>
     apiRequest<WorkspaceMember>(`/vehicsim/workspaces/${id}/members`, {
       method: "POST",

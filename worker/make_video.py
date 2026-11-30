@@ -21,7 +21,10 @@ from pathlib import Path
 VIDEO_NAME = "video.mp4"
 FRAME_NAME = re.compile(r"^[0-9]{8}\.png$")
 FFMPEG_TIMEOUT_S = 120.0
-VIDEO_CRF = 17  # libx264: càng nhỏ càng nét (18 ≈ gần như không mất chi tiết nhìn thấy được; trước đây 23 làm video mờ)
+VIDEO_CRF = 24  # libx264: càng nhỏ càng nét. Trước đây 17 (≈10-14 Mbps, 8-9 MB cho clip 5 s) làm xem trên mạng bị giật/lag.
+VIDEO_MAXRATE = "2500k"  # trần bitrate: CRF một mình vẫn cho phép đỉnh rất cao ở cảnh nhiều chi tiết (ảnh nhiễu CARLA)
+VIDEO_BUFSIZE = "5000k"  # = 2 × maxrate, đủ cho người xem có mạng ~3 Mbps phát liền không dừng
+# Khung chính mỗi giây (gop = số ảnh/giây): tua và tải từng phần (HTTP Range) bắt đầu phát nhanh
 OVERLAY_DIR = "video_frames"  # thư mục tạm chứa ảnh đã vẽ số liệu; xoá sau khi ghép
 
 
@@ -140,7 +143,8 @@ def make_video(camera_dir: Path, out_path: Path, interval_s: float, *, ffmpeg: s
     listing.write_text(concat_list(frames, interval_s, frame_step_s=frame_step_s), encoding="utf-8")
     command = [exe, "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", str(listing),
                "-vf", f"fps={fps},scale=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p",
-               "-c:v", "libx264", "-preset", "medium", "-crf", str(VIDEO_CRF), "-movflags", "+faststart", str(partial)]
+               "-c:v", "libx264", "-preset", "medium", "-crf", str(VIDEO_CRF), "-maxrate", VIDEO_MAXRATE, "-bufsize", VIDEO_BUFSIZE,
+               "-g", str(fps), "-an", "-movflags", "+faststart", str(partial)]  # faststart: moov ở đầu file để phát được khi mới tải một phần
     try:
         done = runner(command, capture_output=True, text=True, timeout=FFMPEG_TIMEOUT_S, check=False)
         if done.returncode != 0 or not partial.is_file() or partial.stat().st_size == 0:

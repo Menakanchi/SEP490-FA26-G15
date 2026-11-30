@@ -58,7 +58,7 @@ export function AnalysisRunExplorer({ data, loading, hasError, page, size, searc
   return <section className={`analysis-panel ${styles.explorer}`} aria-label="Khám phá lượt chạy baseline">
     <div className="analysis-toolbar">
       <div><h2 id="analysis-runs-title" tabIndex={-1}>Lượt chạy baseline</h2></div>
-      <button id="analysis-prepare-trigger" className="analysis-button" onClick={onOpenDataset}>{selecting ? `Rà soát lựa chọn (${selectionCount}) →` : "Chuẩn bị bàn giao"}</button>
+      <button id="analysis-prepare-trigger" className="analysis-button analysis-button--primary" onClick={onOpenDataset}>{selecting ? `Rà soát lựa chọn (${selectionCount}) →` : "Chuẩn bị bàn giao"}</button>
     </div>
     {activeFilters.length > 0 && <div className={styles.filters} aria-label="Bộ lọc đang áp dụng">
       <span>Đang lọc toàn danh sách</span>
@@ -71,8 +71,10 @@ export function AnalysisRunExplorer({ data, loading, hasError, page, size, searc
         <input type="search" aria-label="Tìm trong trang hiện tại" aria-describedby="run-search-scope" placeholder="Mã run, họ, biến thể, seed…" value={search} onChange={e => onSearch(e.target.value)} />
       </label>
       {search && <button className="analysis-button" onClick={() => onSearch("")}>Xóa tìm kiếm</button>}
+      <details className={styles.moreFilters}><summary>Bộ lọc trong trang{collisionFilter || outcomeFilter ? " · đang áp dụng" : ""}</summary><div className={styles.moreFilterFields}>
       <label>Kết quả va chạm<select value={collisionFilter} onChange={e => setCollisionFilter(e.target.value)}><option value="">Tất cả</option><option value="collision">Có va chạm</option><option value="no_collision">Không ghi nhận va chạm</option></select></label>
       <label>Loại kết quả<select value={outcomeFilter} onChange={e => setOutcomeFilter(e.target.value)}><option value="">Tất cả</option><option value="FALSE_BRAKING">Phanh không cần thiết</option><option value="MISSED_BRAKING">Bỏ sót phanh</option><option value="OTHER_FAILURE">Lỗi khác</option></select></label>
+      </div></details>
     </div>
     <p id="run-search-scope" className="analysis-caption">Tìm và lọc áp dụng cho tối đa {size} lượt ở trang này. Một số kết quả chưa xác định được tình trạng va chạm.</p>
     {loading ? <AnalysisLoading /> : hasError ? <div className="analysis-state">Chưa tải được danh sách. Dùng nút “Thử tải lại” phía trên.</div> : data && <>
@@ -102,7 +104,7 @@ export function AnalysisRunExplorer({ data, loading, hasError, page, size, searc
         <strong>{data.total === 0 ? activeFilters.length ? "Không có run khớp bộ lọc." : "Chưa có run baseline để hiển thị." : "Không có kết quả tìm trong trang này."}</strong>
         <p>{data.total === 0 ? activeFilters.length ? "Bớt hoặc xóa bộ lọc để xem các run khác." : "Phạm vi này chỉ gồm baseline AEB bật của dự án đang mở. Có thể xem hoặc chạy baseline ở màn Kịch bản." : "Thử từ khóa khác hoặc chuyển trang. Bộ lọc toàn danh sách nằm phía trên."}</p>
         {data.total === 0 && activeFilters.length > 0 && <button className="analysis-button" onClick={onResetFilters}>Xóa bộ lọc danh sách</button>}
-        {data.total === 0 && <Link href="/scenarios" className="analysis-button">Mở kịch bản</Link>}
+        {data.total === 0 && <Link href="/scenarios" className="analysis-link">Mở kịch bản →</Link>}
         {search && <button className="analysis-button" onClick={() => onSearch("")}>Hiện toàn bộ trang này</button>}
       </div>}
       <AnalysisPager page={page} size={size} total={data.total} onPage={onPage} onSize={onSize} />

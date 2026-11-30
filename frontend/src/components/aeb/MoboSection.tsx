@@ -36,7 +36,7 @@ export function MoboSection({
 
   const [name, setName] = useState("");
   const [maxTrials, setMaxTrials] = useState(10);
-  const [nInitialPoints, setNInitialPoints] = useState(3);
+  const [nInitialPoints, setNInitialPoints] = useState(5);
   const [submitting, setSubmitting] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const [selectingTrialId, setSelectingTrialId] = useState<number | null>(null);
@@ -218,8 +218,8 @@ export function MoboSection({
               <span className="text-[13px] font-medium text-vehicsim-muted">Số lượt thử nghiệm tối đa</span>
               <input
                 type="number"
-                min={3}
-                max={50}
+                min={2}
+                max={10}
                 value={maxTrials}
                 onChange={(e) => setMaxTrials(Number(e.target.value))}
                 className="h-[42px] rounded-[12px] border border-solid border-vehicsim-line-strong px-[14px] text-[14px] text-vehicsim-ink focus:outline-none focus:ring-2 focus:ring-vehicsim-line-strong"
@@ -231,7 +231,7 @@ export function MoboSection({
               <input
                 type="number"
                 min={2}
-                max={15}
+                max={Math.min(5, maxTrials)}
                 value={nInitialPoints}
                 onChange={(e) => setNInitialPoints(Number(e.target.value))}
                 className="h-[42px] rounded-[12px] border border-solid border-vehicsim-line-strong px-[14px] text-[14px] text-vehicsim-ink focus:outline-none focus:ring-2 focus:ring-vehicsim-line-strong"

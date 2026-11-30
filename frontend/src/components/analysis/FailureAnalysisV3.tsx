@@ -79,8 +79,8 @@ function ReportView({ id, execution, project, canWrite, families, onExecution }:
   };
   return <><ErrorState error={error} />{!data && !error && <p role="status">Đang tải kết quả…</p>}{data && <>
     <div className={styles.toolbar}>
-      {validRunId && <Link className="analysis-button" href={`/analysis/failures/${runId}/playback?fa_report=${encodeURIComponent(id)}&fa_execution=${encodeURIComponent(execution.id)}`}>Xem phát lại lượt {runId}</Link>}
-      {legacy && <button className="analysis-button" disabled={!canWrite || !validRunId || reanalyzing} onClick={() => void reanalyze()}>{reanalyzing ? "Đang phân tích lại…" : "Phân tích lại từ kết quả đã lưu"}</button>}
+      {validRunId && <Link className="analysis-button analysis-button--primary" href={`/analysis/failures/${runId}/playback?fa_report=${encodeURIComponent(id)}&fa_execution=${encodeURIComponent(execution.id)}`}>Xem phát lại lượt {runId} <span aria-hidden="true">→</span></Link>}
+      {legacy && <button className="analysis-button analysis-button--primary" disabled={!canWrite || !validRunId || reanalyzing} onClick={() => void reanalyze()}>{reanalyzing ? "Đang phân tích lại…" : "Phân tích lại từ kết quả đã lưu"}</button>}
     </div>
     <FailureAnalysisV3Report data={data} declaredIdentity={metadata?.run_identity} project={project} families={families} pairedComparison={paired?.key === pairKey ? paired.value : { status: "UNAVAILABLE" }} />
   </>}</>;

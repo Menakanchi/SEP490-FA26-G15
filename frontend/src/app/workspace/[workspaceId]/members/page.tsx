@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { useParams, useRouter } from "next/navigation";
+import { useParams } from "next/navigation";
 import { Search } from "lucide-react";
 import { VehicSimPage } from "@/components/VehicSimPage";
 import { Card, EmptyState, ErrorNote, PillButton, StatCard, TableScroll, Tag, fmt, initials } from "@/components/VehicSimUi";
@@ -15,7 +15,6 @@ import type { WorkspaceDetail, WorkspaceMember } from "@/types/vehicsim";
 export default function WorkspaceMembersPage() {
   const { workspaceId } = useParams<{ workspaceId: string }>();
   const id = Number(workspaceId);
-  const router = useRouter();
   const { user } = useAuth();
   const manager = user?.roleCode === "MANAGER" || user?.roleCode === "ADMIN";
   const [detail, setDetail] = useState<WorkspaceDetail | null>(null);
@@ -109,12 +108,12 @@ export default function WorkspaceMembersPage() {
                     const href = `/workspace/${workspaceId}/members/${m.user_id}`;
                     const r = MEMBER_ROLE_LABEL[m.role] ?? { label: m.role, tone: "neutral" as const };
                     return (
-                      <tr key={m.user_id} onClick={() => router.push(href)} className="cursor-pointer transition-colors hover:bg-vehicsim-row">
+                      <tr key={m.user_id} className="transition-colors hover:bg-vehicsim-row">
                         <td className="px-4 py-3">
                           <span className="flex items-center gap-2.5">
                             <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-full bg-vehicsim-primary-bg text-[11px] font-bold text-vehicsim-primary">{initials(m.full_name)}</span>
                             <span className="flex min-w-0 flex-col">
-                              <span className="truncate font-bold text-vehicsim-ink">{m.full_name}</span>
+                              <Link href={href} className="truncate font-bold text-vehicsim-ink underline underline-offset-2">{m.full_name}</Link>
                               <span className="truncate text-[12px] text-vehicsim-faint">{m.email}</span>
                             </span>
                           </span>
@@ -125,8 +124,8 @@ export default function WorkspaceMembersPage() {
                         <td className="px-4 py-3 tabular-nums">{m.open_task_count}</td>
                         <td className="px-4 py-3 text-vehicsim-faint">{fmt.date(m.joined_at)}</td>
                         <td className="px-4 py-3 text-right">
-                          <Link href={href} onClick={(e) => e.stopPropagation()} className="rounded-lg bg-vehicsim-primary px-3 py-1.5 text-[12px] font-semibold text-white hover:bg-vehicsim-primary-hover">
-                            Xem hồ sơ
+                          <Link href={href} className="inline-flex min-h-10 items-center gap-1 text-[12px] font-semibold text-vehicsim-primary underline underline-offset-2">
+                            Xem hồ sơ <span aria-hidden="true">→</span>
                           </Link>
                         </td>
                       </tr>

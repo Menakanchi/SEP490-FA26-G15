@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { VehicSimPage } from "@/components/VehicSimPage";
 import { Card, CardTitle, EmptyState, ErrorNote, Pagination, PillButton, StatCard, TableScroll, Tag, fmt, initials } from "@/components/VehicSimUi";
+import { UserAvatar } from "@/components/UserAvatar";
 import { WORKSPACE_ROLES, WORKSPACE_MANAGER_ROLES } from "@/components/workspaceAccess";
 import { useVehicSimContext } from "@/components/VehicSimContext";
 import { useAuth } from "@/context/AuthContext";
@@ -112,7 +113,7 @@ export default function WorkspaceDetailPage() {
   };
 
   const add = async (c: WorkspaceMemberCandidate) => {
-    const role = picked[c.user_id];
+    const role = c.role === "EXPERIENCER" ? picked[c.user_id] : c.role;
     if (!role) return;
     setBusy(c.user_id);
     setError(null);
@@ -333,9 +334,9 @@ export default function WorkspaceDetailPage() {
           </div>
 
           <Card className="flex flex-col gap-4 p-5">
-            <CardTitle
-              aside={
-                <span className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <CardTitle>Thành viên</CardTitle>
+                <span className="flex flex-wrap items-center gap-2">
                   <span className="text-[12px] text-vehicsim-faint">{members ? `${members.length} người` : "…"}</span>
                   {isManagerOrAdmin && <PillButton href={`/workspace/${workspaceId}/members`} className="px-4 py-2">Quản lý thành viên</PillButton>}
                   {isManagerOrAdmin && (
@@ -351,16 +352,12 @@ export default function WorkspaceDetailPage() {
                     </PillButton>
                   )}
                 </span>
-              }
-            >
-              Thành viên
-            </CardTitle>
+            </div>
             {active && adding && (
               <div className="flex flex-col gap-3 rounded-[14px] border border-solid border-vehicsim-line bg-vehicsim-soft p-4">
                 <p className="text-[13px] text-vehicsim-muted">
-                  Nhập đúng email đầy đủ của người cần thêm; hệ thống không liệt kê người dùng. Chỉ thêm được tài khoản tự đăng ký
-                  (Experiencer) đang hoạt động. Chọn vai trò: tài khoản đổi sang vai trò đó, và trở lại Experiencer khi bị bớt khỏi
-                  workspace cuối cùng.
+                  Nhập đúng email đầy đủ của người cần thêm; hệ thống không liệt kê người dùng. Với tài khoản Experiencer, chọn vai trò
+                  Kỹ sư hoặc Người duyệt. Tài khoản đã có vai trò Kỹ sư hoặc Người duyệt giữ nguyên vai trò khi được thêm.
                 </p>
                 <form onSubmit={search} className="flex items-center gap-2">
                   <input
@@ -390,7 +387,7 @@ export default function WorkspaceDetailPage() {
                 )}
                 {candidates && candidates.length === 0 && (
                   <p className="text-[13px] text-vehicsim-faint">
-                    Không có tài khoản Experiencer nào có email này để thêm. Người đó cần tự đăng ký trước, và chưa ở workspace.
+                    Không tìm thấy tài khoản phù hợp đang hoạt động và chưa là thành viên workspace này.
                   </p>
                 )}
                 {candidates && candidates.length > 0 && (
@@ -401,7 +398,8 @@ export default function WorkspaceDetailPage() {
                           <span className="break-words text-[13px] font-bold text-vehicsim-ink">{c.full_name}</span>
                           <span className="break-all text-[12px] text-vehicsim-faint">{c.email}</span>
                         </span>
-                        <Tag tone="neutral">Experiencer</Tag>
+                        <Tag tone="neutral">{c.role === "EXPERIENCER" ? "Experiencer" : MEMBER_ROLE[c.role].label}</Tag>
+                        {c.role === "EXPERIENCER" && (
                         <select
                           value={picked[c.user_id] ?? ""}
                           onChange={(e) => setPicked((p) => ({ ...p, [c.user_id]: e.target.value as WorkspaceMemberRole }))}
@@ -417,11 +415,12 @@ export default function WorkspaceDetailPage() {
                             </option>
                           ))}
                         </select>
+                        )}
                         <PillButton
                           variant="dark"
                           className="px-4 py-2"
-                          disabled={busy !== null || !picked[c.user_id]}
-                          title={!picked[c.user_id] ? "Chọn vai trò trước khi thêm" : undefined}
+                          disabled={busy !== null || (c.role === "EXPERIENCER" && !picked[c.user_id])}
+                          title={c.role === "EXPERIENCER" && !picked[c.user_id] ? "Chọn vai trò trước khi thêm" : undefined}
                           onClick={() => add(c)}
                         >
                           {busy === c.user_id ? "Đang thêm…" : "Thêm"}
@@ -450,24 +449,21 @@ export default function WorkspaceDetailPage() {
                 {pagedMembers.map((m, idx) => {
                   const owner = m.owned_project_count > 0;
                   const isSelf = String(m.user_id) === String(user?.id);
-                  const mAvatar = isSelf ? user?.avatar_url : (typeof window !== "undefined" ? localStorage.getItem(`vehicsim_avatar_${m.user_id}`) || undefined : undefined);
                   return (
                     <div key={m.user_id} className="flex min-h-[58px] items-center border-b border-solid border-vehicsim-line px-4 py-2 last:border-b-0">
                       <span className="w-[45px] shrink-0 pr-2 text-center text-[12px] font-bold text-vehicsim-faint tabular-nums">
                         {(memberPage - 1) * MEMBER_PAGE_SIZE + idx + 1}
                       </span>
                       <span className="flex w-[220px] shrink-0 items-center gap-2.5 pr-4">
-                        {mAvatar ? (
-                          // eslint-disable-next-line @next/next/no-img-element -- ảnh đại diện thành viên
-                          <img src={mAvatar} alt="" className="size-8 shrink-0 rounded-full object-cover ring-1 ring-vehicsim-line" />
-                        ) : (
-                          <span className="grid size-8 shrink-0 place-items-center rounded-full bg-vehicsim-primary-bg text-[11px] font-bold text-vehicsim-primary">
-                            {initials(m.full_name)}
-                          </span>
-                        )}
+                        <UserAvatar
+                          userId={m.user_id}
+                          src={isSelf ? user?.avatar_url : undefined}
+                          className="size-8 shrink-0 rounded-full object-cover ring-1 ring-vehicsim-line"
+                          fallback={<span className="grid size-8 shrink-0 place-items-center rounded-full bg-vehicsim-primary-bg text-[11px] font-bold text-vehicsim-primary">{initials(m.full_name)}</span>}
+                        />
                         <span className="flex min-w-0 flex-1 flex-col gap-[2px]">
                           <span className="flex items-center gap-2 truncate text-[13px] font-bold text-vehicsim-ink">
-                            {isManagerOrAdmin ? <Link href={`/workspace/${workspaceId}/members/${m.user_id}`} className="truncate hover:underline" title="Xem hồ sơ thành viên">{m.full_name}</Link> : m.full_name}
+                            {isManagerOrAdmin ? <Link href={`/workspace/${workspaceId}/members/${m.user_id}`} className="truncate underline underline-offset-2" title="Xem hồ sơ thành viên">{m.full_name}</Link> : m.full_name}
                             {isSelf && <span className="rounded bg-vehicsim-primary-bg px-1.5 py-0.5 text-[10px] font-bold text-vehicsim-primary">Bạn</span>}
                             {!m.is_active && <Tag tone="danger">Đã khoá</Tag>}
                           </span>
@@ -491,7 +487,7 @@ export default function WorkspaceDetailPage() {
                             disabled={!active || owner || busy !== null}
                             title={owner ? "Đang là chủ project trong workspace, chưa bớt được" : !active ? "Workspace đã lưu trữ" : undefined}
                             onClick={() => remove(m)}
-                            className="rounded-full px-3 py-[6px] text-[12px] font-semibold text-vehicsim-danger hover:bg-vehicsim-danger-bg disabled:cursor-not-allowed disabled:opacity-40"
+                            className="rounded-full border border-vehicsim-danger/40 bg-vehicsim-surface px-3 py-[6px] text-[12px] font-semibold text-vehicsim-danger hover:bg-vehicsim-danger-bg disabled:cursor-not-allowed disabled:opacity-40"
                           >
                             {busy === m.user_id ? "…" : "Bớt"}
                           </button>

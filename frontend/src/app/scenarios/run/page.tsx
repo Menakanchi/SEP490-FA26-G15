@@ -12,6 +12,7 @@ import { vi } from "@/components/vehicsimI18n";
 import { vehicsimApi } from "@/services/vehicsim";
 import type { FamilyItem } from "@/types/vehicsim";
 import { VehicSimSelect } from "@/components/VehicSimSelect";
+import { VariantPicker } from "@/components/VariantPicker";
 
 const axisLabels: Record<string, string> = {
   ego_speed_kmh: "Tốc độ xe thử (km/h)",
@@ -44,6 +45,8 @@ export default function ScenarioRunPage() {
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [withAebOff, setWithAebOff] = useState(true);
+  // null = chạy cả họ; mảng = chỉ các biến thể đã chọn.
+  const [variantIds, setVariantIds] = useState<number[] | null>(null);
 
   const paramId = Number(searchParams.get("scenario_id") || searchParams.get("family"));
   const requestedId = activeId ?? (Number.isInteger(paramId) && paramId > 0 ? paramId : null);
@@ -82,9 +85,9 @@ export default function ScenarioRunPage() {
     setBusy(true);
     setError(null);
     try {
-      const res = await vehicsimApi.runFamily(selectedFamily.id, undefined, withAebOff);
+      const res = await vehicsimApi.runFamily(selectedFamily.id, undefined, withAebOff, variantIds);
       setNotice(
-        `${selectedFamily.code}: đã xếp ${res.queued_runs} lượt chạy cơ sở${
+        `${selectedFamily.code}: đã xếp ${res.queued_runs} lượt chạy${variantIds ? ` cho ${variantIds.length} biến thể đã chọn` : " cơ sở"}${
           withAebOff ? " (một nửa là lượt AEB tắt để đối chiếu mốc an toàn)" : ""
         }.`,
       );
@@ -241,6 +244,8 @@ export default function ScenarioRunPage() {
             </div>
           )}
 
+          <VariantPicker scenarioId={selectedFamily.id} onChange={setVariantIds} disabled={!canOperate || pending > 0 || busy} />
+
           <label className="flex cursor-pointer items-start gap-3 text-[13px] leading-relaxed text-vehicsim-ink">
             <input
               type="checkbox"
@@ -274,7 +279,7 @@ export default function ScenarioRunPage() {
               <button
                 type="button"
                 onClick={load}
-                className="flex min-h-11 items-center gap-1.5 rounded-lg px-2 text-[13px] font-semibold text-vehicsim-primary hover:bg-vehicsim-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vehicsim-primary"
+                className="flex min-h-11 items-center gap-1.5 rounded-lg border border-solid border-vehicsim-line-strong bg-vehicsim-surface px-3 text-[13px] font-semibold text-vehicsim-primary hover:bg-vehicsim-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vehicsim-primary"
               >
                 <RefreshCw className={cx("size-3.5", pending > 0 && "motion-safe:animate-spin text-vehicsim-primary")} />
                 Làm mới
@@ -323,11 +328,11 @@ export default function ScenarioRunPage() {
               <button
                 type="button"
                 onClick={handleRun}
-                disabled={!canOperate || busy || !progressAvailable}
+                disabled={!canOperate || busy || !progressAvailable || variantIds?.length === 0}
                 className={cx("flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-[13px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vehicsim-primary disabled:cursor-not-allowed disabled:opacity-50", completed > 0 ? "border border-vehicsim-line-strong text-vehicsim-ink hover:bg-vehicsim-soft" : "bg-vehicsim-primary text-white hover:bg-vehicsim-primary-hover")}
               >
                 <Play className="size-4 fill-current shrink-0" />
-                {busy ? "Đang khởi chạy..." : hasResults ? "Chạy lại toàn bộ baseline" : "Khởi chạy baseline"}
+                {busy ? "Đang khởi chạy..." : variantIds ? `Chạy ${variantIds.length} biến thể đã chọn` : hasResults ? "Chạy lại toàn bộ baseline" : "Khởi chạy baseline"}
               </button>
             )}
 

@@ -6,14 +6,17 @@ import {
   ApiError,
   onSessionExpired,
   changeMyPassword,
+  deleteMyAvatar,
   getMe,
   getStoredToken,
   postLogin,
   postLogout,
   postRegister,
+  resolveAvatarUrl,
   setSelectedProjectId,
   storeToken,
   updateMyProfile,
+  uploadMyAvatar,
   verifyRegistration,
   type RegisterPayload,
 } from "@/services/api";
@@ -27,26 +30,6 @@ import {
 
 /** Khoá localStorage của bản Forge cũ (user/token giả) — dọn một lần khi tải trang. */
 const LEGACY_STORAGE_KEYS = ["auth_user", "forge_token", "forge_pending_users"];
-
-/** Bảng users MySQL chưa có cột ảnh: ảnh đại diện chỉ lưu ở trình duyệt, theo user. */
-const avatarKey = (userId: number | string) => `vehicsim_avatar_${userId}`;
-
-function readAvatar(userId: number | string): string | undefined {
-  try {
-    return localStorage.getItem(avatarKey(userId)) || undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-function writeAvatar(userId: number | string, dataUrl: string | undefined): void {
-  try {
-    if (dataUrl) localStorage.setItem(avatarKey(userId), dataUrl);
-    else localStorage.removeItem(avatarKey(userId));
-  } catch {
-    throw new Error("Thông tin đã được lưu, nhưng không lưu được ảnh trên trình duyệt. Hãy thử ảnh nhỏ hơn.");
-  }
-}
 
 const ROLE_BY_CODE: Record<string, Role> = {
   ADMIN: "admin",
@@ -70,7 +53,7 @@ function toUser(api: ApiUser): User {
     username: api.email,
     roleCode: api.role,
     role: toRole(api.role),
-    avatar_url: readAvatar(api.id),
+    avatar_url: resolveAvatarUrl(api.avatar_url),
   };
 }
 
@@ -168,8 +151,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   );
 
   const updateProfile = useCallback(async (fullName: string, avatarUrl?: string) => {
-    const apiUser = await updateMyProfile(fullName.trim());
-    writeAvatar(apiUser.id, avatarUrl);
+    let apiUser = await updateMyProfile(fullName.trim());
+    if (avatarUrl?.startsWith("data:")) {
+      // Ảnh mới cắt xong (data URL): lưu lên máy chủ để mọi nơi và mọi thiết bị đọc cùng một ảnh.
+      apiUser = await uploadMyAvatar(await (await fetch(avatarUrl)).blob());
+    } else if (!avatarUrl && apiUser.avatar_url) {
+      apiUser = await deleteMyAvatar();
+    }
     const nextUser = toUser(apiUser);
     setUser(nextUser);
     return nextUser;

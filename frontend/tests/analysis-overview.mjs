@@ -87,6 +87,7 @@ try {
   const scopedRequest=requests.find(url=>url.pathname.endsWith("/analysis/runs")&&url.searchParams.get("page")==="2");
   assert(scopedRequest);assert.equal(scopedRequest.searchParams.get("scenario_id"),"42");assert.equal(scopedRequest.searchParams.get("weather"),"RAIN");assert.equal(scopedRequest.searchParams.get("q"),null);
   await page.getByText("Không có kết quả tìm trong trang này.",{exact:true}).waitFor();await page.getByLabel("Tìm trong trang hiện tại").fill("");await rows.first().waitFor();assert.equal(await rows.count(),10);
+  await page.getByText("Bộ lọc trong trang", { exact: true }).click();
   await page.getByLabel("Kết quả va chạm").selectOption("collision");assert.equal(await rows.count(),3);
   await page.getByLabel("Kết quả va chạm").selectOption("no_collision");assert.deepEqual(await rows.evaluateAll(nodes=>nodes.map(node=>node.getAttribute("data-run-id")).sort()),["104","107","108","109"]);
   await page.getByLabel("Kết quả va chạm").selectOption("");

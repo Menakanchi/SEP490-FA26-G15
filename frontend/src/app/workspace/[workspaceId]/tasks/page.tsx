@@ -457,7 +457,7 @@ export default function WorkspaceTasksPage() {
               </EmptyState>
             )}
             {visible.length > 0 && (
-              <TableScroll label="Bảng nhiệm vụ" minWidth={1080}>
+              <TableScroll label="Bảng nhiệm vụ" minWidth={1190}>
                 <div className="flex h-11 items-center border-y border-solid border-slate-700 bg-slate-800 px-5 text-[12.5px] font-black uppercase tracking-wider text-white">
                   <span className="w-[45px] shrink-0 pr-2 text-center font-bold">STT</span>
                   <span className="w-[265px] shrink-0 pr-4">Task</span>
@@ -466,17 +466,13 @@ export default function WorkspaceTasksPage() {
                   <span className="w-[145px] shrink-0 pr-3">Trạng thái</span>
                   <span className="w-[125px] shrink-0 pr-3">Tiến độ</span>
                   <span className="w-[95px] shrink-0">Hạn</span>
+                  <span className="w-[110px] shrink-0 text-right">Thao tác</span>
                 </div>
                 {pagedTasks.map((t, idx) => (
                   <div
                     key={t.id}
-                    role="button"
-                    tabIndex={0}
-                    aria-label={`Xem chi tiết task ${t.title}`}
-                    onClick={() => setViewTask(t)}
-                    onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); setViewTask(t); } }}
                     className={cx(
-                      "flex min-h-[64px] cursor-pointer items-center border-b border-solid border-vehicsim-line px-5 py-2 last:border-b-0 hover:bg-vehicsim-soft focus-visible:outline-2 focus-visible:outline-vehicsim-primary",
+                      "flex min-h-[64px] items-center border-b border-solid border-vehicsim-line px-5 py-2 last:border-b-0",
                       editing === t.id && "bg-vehicsim-row",
                     )}
                   >
@@ -484,9 +480,9 @@ export default function WorkspaceTasksPage() {
                       {(page - 1) * PAGE_SIZE + idx + 1}
                     </span>
                     <span className="flex w-[265px] shrink-0 flex-col gap-[2px] pr-4">
-                      <span className={cx("truncate text-[13px] font-bold", t.status === "DONE" ? "text-vehicsim-faint line-through" : "text-vehicsim-ink")}>
+                      <button type="button" onClick={() => setViewTask(t)} aria-label={`Xem chi tiết task ${t.title}`} className={cx("truncate text-left text-[13px] font-bold underline underline-offset-4", t.status === "DONE" ? "text-vehicsim-faint" : "text-vehicsim-ink")}>
                         {t.title}
-                      </span>
+                      </button>
                       <span className="truncate text-[12px] text-vehicsim-faint">
                         {t.project ? `${t.project.name} · ` : ""}
                         {t.description || "Không có mô tả"}
@@ -517,7 +513,7 @@ export default function WorkspaceTasksPage() {
                           ))}
                         </select>
                       ) : (
-                        <Tag withIcon tone={STATUS[t.status].tone}>{STATUS[t.status].label}</Tag>
+                        <Tag tone={STATUS[t.status].tone}>{STATUS[t.status].label}</Tag>
                       )}
                     </span>
                     <span className="flex w-[125px] shrink-0 items-center gap-2 pr-3">
@@ -532,6 +528,40 @@ export default function WorkspaceTasksPage() {
                     <span className={cx("w-[95px] shrink-0 text-[13px]", t.overdue ? "font-semibold text-vehicsim-danger" : "text-vehicsim-faint")}>
                       {dateLabel(t.due_date)}
                       {t.overdue && <span className="block text-[11px]">quá hạn</span>}
+                    </span>
+                    <span className="flex w-[110px] shrink-0 justify-end gap-1">
+                      {active && (
+                        isManagerOrAdmin ? (
+                          <>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => startEdit(t)}
+                              className="rounded-full border border-vehicsim-line-strong bg-vehicsim-surface px-3 py-[6px] text-[12px] font-semibold text-vehicsim-ink hover:bg-vehicsim-soft disabled:opacity-40"
+                            >
+                              Sửa
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busy || t.report_count > 0}
+                              title={t.report_count > 0 ? "Task đã có báo cáo, không xoá được" : undefined}
+                              onClick={() => remove(t)}
+                              className="rounded-full border border-vehicsim-danger/40 bg-vehicsim-surface px-3 py-[6px] text-[12px] font-semibold text-vehicsim-danger hover:bg-vehicsim-danger-bg disabled:cursor-not-allowed disabled:opacity-40"
+                            >
+                              Xoá
+                            </button>
+                          </>
+                        ) : t.assignee != null && userId != null && String(t.assignee.id) === String(userId) ? (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => handleOpenStatusModal(t)}
+                            className="rounded-full border border-vehicsim-line-strong bg-vehicsim-surface px-3 py-[6px] text-[12px] font-semibold text-vehicsim-ink hover:bg-vehicsim-soft disabled:opacity-40"
+                          >
+                            Tiến độ
+                          </button>
+                        ) : null
+                      )}
                     </span>
                   </div>
                 ))}

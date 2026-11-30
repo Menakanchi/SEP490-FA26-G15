@@ -7,7 +7,11 @@
 
 import React from "react";
 import Link from "next/link";
-import { AlertCircle, AlertTriangle, CheckCircle2, Info, MinusCircle } from "lucide-react";
+import {
+  AlertCircle, AlertTriangle, ArrowLeft, BarChart3, CheckCircle2, Download, Eye, FileText, FlaskConical, Info, KeyRound,
+  Lock, MinusCircle, Pencil, Play, Plus, Save, Search, Send, Settings, ShieldCheck, Trash2, Upload, Users, X,
+  type LucideIcon,
+} from "lucide-react";
 import type { FailureClass, Outcome, OutcomeKey, RecommendationStatus, RegressionStatus } from "@/types/vehicsim";
 import { VehicSimSelect, type SelectOption } from "./VehicSimSelect";
 
@@ -19,6 +23,40 @@ export function cx(...parts: (string | false | null | undefined)[]): string {
 // Khối & thẻ
 // ---------------------------------------------------------------------------
 
+/** Quy tắc chọn icon theo chữ đầu của nhãn nút / tiêu đề mục; không khớp thì không vẽ icon. */
+const LABEL_ICON_RULES: [RegExp, LucideIcon][] = [
+  [/^(về |quay lại)/i, ArrowLeft],
+  [/^(hủy|huỷ|đóng)/i, X],
+  [/^(xóa|xoá|gỡ)/i, Trash2],
+  [/^(tạo|thêm|bắt đầu)/i, Plus],
+  [/^(chạy|chạy lại|mở module|mở mobo)/i, Play],
+  [/^(lưu|cập nhật)/i, Save],
+  [/^(sửa|chỉnh|nhập tay|đổi tên)/i, Pencil],
+  [/^(tải lên|nhập file|chọn file)/i, Upload],
+  [/^(tải|xuất)/i, Download],
+  [/^(nộp|gửi)/i, Send],
+  [/^(tìm|tra cứu)/i, Search],
+  [/^(xem|mở|chi tiết)/i, Eye],
+  [/^(đăng nhập|đổi mật khẩu|mật khẩu)/i, Lock],
+  [/^(xác thực|mã khôi phục|tạo lại mã)/i, KeyRound],
+  [/^(quản lý|thành viên|workspace|task)/i, Users],
+  [/^(kiểm thử|kiểm chứng|hồi quy|quy tắc duyệt)/i, ShieldCheck],
+  [/^(phân tích|so với|3 mục tiêu|chuỗi)/i, BarChart3],
+  [/^(thông tin|báo cáo|danh sách)/i, FileText],
+  [/^(vật lý|phanh|kích thước|cài đặt)/i, Settings],
+  [/^(minh họa|thử nghiệm)/i, FlaskConical],
+];
+
+export function iconForLabel(label: React.ReactNode): LucideIcon | null {
+  if (typeof label !== "string") return null;
+  const text = label.trim();
+  return LABEL_ICON_RULES.find(([re]) => re.test(text))?.[1] ?? null;
+}
+
+function LabelIcon({ icon: Icon, className }: { icon: LucideIcon; className?: string }) {
+  return <Icon aria-hidden className={cx("size-4 shrink-0", className)} />;
+}
+
 export function Card({ className, children }: { className?: string; children: React.ReactNode }) {
   return (
     <section className={cx("rounded-xl border border-vehicsim-line bg-vehicsim-surface", className)}>
@@ -27,10 +65,14 @@ export function Card({ className, children }: { className?: string; children: Re
   );
 }
 
-export function CardTitle({ children, aside }: { children: React.ReactNode; aside?: React.ReactNode }) {
+export function CardTitle({ children, aside, icon }: { children: React.ReactNode; aside?: React.ReactNode; icon?: LucideIcon | null }) {
+  const Icon = icon === undefined ? iconForLabel(children) : icon;
   return (
     <div className="flex items-center justify-between gap-3">
-      <h2 className="text-[17px] font-bold text-vehicsim-ink">{children}</h2>
+      <h2 className="flex min-w-0 items-center gap-2 text-[17px] font-bold text-vehicsim-ink">
+        {Icon && <LabelIcon icon={Icon} className="size-[18px] text-vehicsim-primary" />}
+        <span className="min-w-0">{children}</span>
+      </h2>
       {aside}
     </div>
   );
@@ -209,14 +251,21 @@ export function RecommendationBadge({ status, className }: { status: Recommendat
 // Nút & ô nhập
 // ---------------------------------------------------------------------------
 
+/** Nút phụ gọn cho thao tác trong bảng, thanh công cụ hoặc thông báo. */
+export const compactActionClass = "inline-flex min-h-8 items-center justify-center gap-1.5 rounded-md border border-solid border-vehicsim-line-strong bg-vehicsim-surface px-2.5 py-1 text-[12px] font-semibold text-vehicsim-ink transition-colors hover:bg-vehicsim-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vehicsim-primary disabled:cursor-not-allowed disabled:opacity-50";
+
 type ButtonProps = {
   variant?: "dark" | "light";
   href?: string;
   children: React.ReactNode;
   className?: string;
+  /** Icon đầu nút; bỏ trống thì suy theo nhãn, `null` để tắt. */
+  icon?: LucideIcon | null;
 } & React.ButtonHTMLAttributes<HTMLButtonElement>;
 
-export function PillButton({ variant = "light", href, children, className, ...rest }: ButtonProps) {
+export function PillButton({ variant = "light", href, children, className, icon, ...rest }: ButtonProps) {
+  const Icon = icon === undefined ? iconForLabel(children) : icon;
+  const content = Icon ? <><LabelIcon icon={Icon} />{children}</> : children;
   const cls = cx(
     "inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-center text-[13px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vehicsim-primary disabled:cursor-not-allowed disabled:opacity-50",
     variant === "dark"
@@ -227,13 +276,13 @@ export function PillButton({ variant = "light", href, children, className, ...re
   if (href) {
     return (
       <Link href={href} className={cls}>
-        {children}
+        {content}
       </Link>
     );
   }
   return (
     <button type="button" className={cls} {...rest}>
-      {children}
+      {content}
     </button>
   );
 }

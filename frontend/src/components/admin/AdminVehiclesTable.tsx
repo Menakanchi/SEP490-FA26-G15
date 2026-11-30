@@ -162,10 +162,8 @@ export function AdminVehiclesTable() {
             : <div className={styles.tableRegion} role="region" aria-label="Bảng model xe, cuộn ngang" tabIndex={0}>
               <table><caption className={styles.srOnly}>Danh sách model xe</caption>
                 <thead><tr><th scope="col">Model</th><th scope="col">Kích thước (D × R × C)</th><th scope="col">Khối lượng</th><th scope="col">Đang dùng</th><th scope="col">Trạng thái</th></tr></thead>
-                <tbody>{shown.map(row => <tr key={row.id} className={styles.clickable} tabIndex={0} aria-label={`Xem chi tiết model ${nameOf(row)}`} aria-busy={opening === row.id}
-                  onClick={event => void open(row, event.currentTarget)}
-                  onKeyDown={event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); void open(row, event.currentTarget); } }}>
-                  <th scope="row"><span className={styles.name}>{nameOf(row)}</span><span className={styles.email}>{String(row.carla_blueprint_id)} · ID #{row.id}</span></th>
+                <tbody>{shown.map(row => <tr key={row.id}>
+                  <th scope="row"><button type="button" className={styles.name} aria-label={`Xem chi tiết model ${nameOf(row)}`} aria-busy={opening === row.id} disabled={opening !== null} onClick={event => void open(row, event.currentTarget)}>{nameOf(row)}</button><span className={styles.email}>{String(row.carla_blueprint_id)} · ID #{row.id}</span></th>
                   <td>{num(row.length_m)} × {num(row.width_m)} × {num(row.height_m)} m</td>
                   <td>{num(row.mass_kg, "kg")}</td>
                   <td>{String(row.project_count ?? 0)} project · {String(row.total_run_count ?? 0)} lượt chạy</td>

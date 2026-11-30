@@ -129,8 +129,8 @@ export function AdminReferencesTable() {
             {data.items.map(row => {
               const enabled = row.is_active === true || row.is_active === 1, disabled = row.is_active === false || row.is_active === 0;
               const openRow = (target: HTMLElement) => { if (openingId !== null) return; setReturnFocusTo(target); void edit(row.id); };
-              return <tr key={row.id} className={styles.clickable} tabIndex={0} aria-label={"Xem chi tiết tài liệu " + row.ref_code} aria-busy={openingId === row.id} onClick={event => openRow(event.currentTarget)} onKeyDown={event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); openRow(event.currentTarget); } }}>
-                <th scope="row"><span className={styles.name}>{String(row.ref_name || "Tài liệu #" + row.id)}</span><span className={styles.email}>{String(row.ref_code ?? "—")} · ID #{row.id}</span></th>
+              return <tr key={row.id}>
+                <th scope="row"><button type="button" className={styles.name} aria-label={"Xem chi tiết tài liệu " + row.ref_code} aria-busy={openingId === row.id} disabled={openingId !== null} onClick={event => openRow(event.currentTarget)}>{String(row.ref_name || "Tài liệu #" + row.id)}</button><span className={styles.email}>{String(row.ref_code ?? "—")} · ID #{row.id}</span></th>
                 <td>{REFERENCE_KINDS[String(row.ref_type)] ?? "Chưa rõ"}</td>
                 <td><span className={styles.name}>{displayNumber(row.ref_value)}</span><small className={styles.email}>{row.unit === "ratio" ? "không thứ nguyên" : displayUnit(row.unit == null ? null : String(row.unit)) || "—"}</small></td>
                 <td><span className={styles.status + " " + (enabled ? styles.active : styles.inactive)}>{enabled ? "Đang bật" : disabled ? "Đã tắt" : "Chưa rõ"}</span></td>
