@@ -2696,6 +2696,10 @@ public class OptimizationService {
                     .equals(AnalysisService.datasetDigest(Map.of("ids", frozen.validation().stream().map(r -> r.lng("id")).toList()))))
                 existing = null;
         }
+        // Trial parameters must exist for simulation, but become a candidate only on explicit selection.
+        // The promotion and verification creation share this transaction, so failure rolls both back.
+        db.update("UPDATE aeb_versions SET status = 'CANDIDATE' WHERE id = ? AND project_id = ? "
+                + "AND source = 'OPTIMIZATION' AND status = 'DRAFT'", candidateVersionId, projectId);
         long regressionTestId = existing != null ? existing.lng("id")
                 : frozen == null ? regressionService.createTest(projectId, userId, candidateVersionId, scenarioId, true, true, null, testName)
                 : regressionService.createFrozenTest(projectId, userId, candidateVersionId, scenarioId,

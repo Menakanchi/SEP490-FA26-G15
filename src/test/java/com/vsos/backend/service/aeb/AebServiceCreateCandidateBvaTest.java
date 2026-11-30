@@ -405,7 +405,7 @@ class AebServiceCreateCandidateBvaTest {
         assertThat(row[1]).isEqualTo(versionNo);
         assertThat(row[2]).isEqualTo(label);
         assertThat(row[3]).isEqualTo(source);
-        assertThat(row[4]).isEqualTo("CANDIDATE");
+        assertThat(row[4]).isEqualTo("OPTIMIZATION".equals(source) ? "DRAFT" : "CANDIDATE");
         assertThat(row[5]).isEqualTo(PARENT);
         assertThat(row[6]).isEqualTo(notes);
         assertThat(row[7]).isEqualTo(USER);
