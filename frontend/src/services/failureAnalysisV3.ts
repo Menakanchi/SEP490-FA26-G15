@@ -63,6 +63,19 @@ export const failureAnalysisV3 = {
   execution: async (project: number, key: string) => request(`/executions/${id(key)}`, v => bound(key, execution(v, project))),
   reports: async (project: number, key: string, offset = 0) => request(`/executions/${id(key)}/reports?limit=20&offset=${offset}`, v => page(v, x => reportMetadata(x, project))),
   report: (key: string) => request(`/reports/${id(key)}`, diagnostic),
+  onOffComparison: (project: number, reportId: string, runId: number, mode: "ON" | "OFF") => request(`/reports/${id(reportId)}/on-off-comparison`, value => {
+    const r = value !== null && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
+    const validRun = (v: unknown) => typeof v === "number" && Number.isSafeInteger(v) && v > 0;
+    if (r.schema_version !== "vehicsim.fa-on-off-comparison/v1" || r.project_id !== project || r.report_id !== reportId
+      || !["MATCHED", "UNAVAILABLE"].includes(String(r.status)))
+      throw new FAError("COMPARISON_IDENTITY_MISMATCH", "Không xác minh được lượt đối chứng.");
+    if (r.status === "MATCHED" && (r.selected_run_id !== runId || r.selected_mode !== mode || !validRun(r.on_run_id) || !validRun(r.off_run_id)
+      || r.on_run_id === r.off_run_id || (mode === "ON" ? r.on_run_id : r.off_run_id) !== runId
+      || !["MATCHED_RECORDED_CONTEXT", "MATCHED_DECLARED_CONTEXT"].includes(String(r.pairing_status))
+      || !r.rows || typeof r.rows !== "object" || Array.isArray(r.rows)))
+      throw new FAError("COMPARISON_IDENTITY_MISMATCH", "Không xác minh được lượt đối chứng.");
+    return r;
+  }),
   playbackLink: (project: number, reportId: string, executionId: string, runId: number) => request(`/reports/${id(reportId)}/playback-link`, value => {
     const r = value !== null && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
     if (r.schema_version !== "vehicsim.fa-playback-link/v1" || r.project_id !== project || r.report_id !== reportId

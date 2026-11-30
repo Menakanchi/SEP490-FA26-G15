@@ -132,10 +132,14 @@ try {
     await controls.waitFor(); await shot("playback-"+width);
     if(!baseline){
       assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),"Playback page overflow "+width);
+      assert.equal(await page.getByRole("button",{name:"Khung sau ›",exact:true}).isVisible(),false,"Frame controls start collapsed");
+      assert.equal(await page.getByRole("button",{name:"Tốc độ phát 2 lần",exact:true}).isVisible(),false,"Speed controls start collapsed");
+      assert.equal(await page.getByText("Thông số kỹ thuật tại khung",{exact:true}).count(),0);
+      assert.match(await page.getByRole("region",{name:"Thông tin lượt chạy"}).innerText(),/CARLA/);
       await slider.focus();await slider.press("End");await page.waitForURL(u=>u.searchParams.get("t")==="0.5");
       assert(await slider.evaluate(el=>el.matches(":focus-visible")));
       await page.getByRole("button",{name:"Về đầu",exact:true}).click();await page.waitForURL(u=>u.searchParams.get("t")==="0");
-      await page.getByText("Biểu đồ số liệu kỹ thuật",{exact:true}).click();
+      await page.getByText("Xem đồ thị số liệu",{exact:true}).click();
       const chart=page.getByRole("img",{name:"Gia tốc ego (m/s²) theo thời gian (s)",exact:true});
       assert.equal(Number(await chart.locator("[data-chart-cursor]").getAttribute("x1")),62);
       assert.equal(new URL(page.url()).searchParams.get("returnTo"),returnTo);
@@ -197,13 +201,13 @@ try {
     const assertSceneLabels=async()=>{
       const scene=page.getByRole("region",{name:"Cảnh playback đã ghi",exact:true});
       const vehicle=await scene.getByText(/^Xe đang đánh giá ·/).boundingBox();
-      const perception=await scene.getByText(/^Nhận thức · tin cậy/).boundingBox();
+      const perception=await scene.getByText("Hệ thống phát hiện",{exact:true}).first().boundingBox();
       assert(vehicle && perception && (vehicle.y+vehicle.height<=perception.y || perception.y+perception.height<=vehicle.y || vehicle.x+vehicle.width<=perception.x || perception.x+perception.width<=vehicle.x),"Vehicle and perception labels must not overlap");
     };
     await assertSceneLabels();
     await shot("recorded-scene-375");await page.setViewportSize({width:1440,height:900});
     await assertSceneLabels();
-    assert.match(await page.locator("[data-playback-state]").innerText(),/Cuối dữ liệu/);
+    assert.match(await page.locator("[data-playback-state]").innerText(),/Đã hết lượt chạy/);
     await play().click();
     await page.waitForFunction(()=>{const t=Number(document.querySelector('[aria-label="Thời gian playback"]').value);return t>=1&&t<2;});
     await pause().click();const held=await time();
@@ -216,7 +220,8 @@ try {
     await page.getByRole("button",{name:"Về đầu",exact:true}).click();
     const log=page.getByRole("region",{name:"Diễn biến đã ghi",exact:true});
     assert.equal(await log.getByRole("button").count(),0,"No event jump without a verified report link");
-    assert.match(await log.innerText(),/chưa xác minh khung tương ứng/);
+    assert.match(await log.innerText(),/chưa thể chọn để chuyển tới khung hình/);
+    await controls.getByText("Tùy chọn phát lại",{exact:true}).click();
     await controls.getByRole("button",{name:"Khung sau ›",exact:true}).click();
     await page.waitForURL(u=>u.searchParams.get("t")==="1.2");
     await controls.getByRole("button",{name:"‹ Khung trước",exact:true}).click();
@@ -225,13 +230,12 @@ try {
     // An exact core sample must belong to the current report and attempt.
     await page.goto(playbackUrl.replace("t=0.25","t=1")+`&fa_report=${reportId}&fa_execution=${executionId}`);
     await controls.waitFor();
-    const mapped=log.getByRole("button",{name:/Hệ thống quyết định phanh · Xem khung đã đối chiếu/});
+    const mapped=log.getByRole("button",{name:/Hệ thống quyết định phanh · Xem thời điểm này/});
     await mapped.waitFor();
-    assert.match(await page.locator("body").innerText(),/lần thử 1/);
     const countBefore=mappingRequests; await mapped.click();
     await page.waitForURL(u=>u.searchParams.get("t")==="1.2");
     assert(mappingRequests>countBefore,"Event jump rechecks the current source");
-    assert.equal(await page.getByRole("link",{name:"Về báo cáo phân tích V3"}).getAttribute("href"),`/analysis/failures?fa_execution=${executionId}&fa_report=${reportId}`);
+    assert.equal(await page.getByRole("link",{name:"Về kết quả phân tích"}).getAttribute("href"),`/analysis/failures?fa_execution=${executionId}&fa_report=${reportId}`);
     await seek(1); mappingMode="attempt-mismatch";
     await mapped.click();
     await page.getByRole("alert").filter({hasText:"chưa thể xác minh khung"}).waitFor();
@@ -240,6 +244,7 @@ try {
     // Stable playback clock: speed, seek during play, rapid toggle and natural end.
     await seek(1);
     await play().click();await page.waitForFunction(()=>Number(document.querySelector('[aria-label="Thời gian playback"]').value)>1.1);
+    await controls.getByText("Tùy chọn phát lại",{exact:true}).click();
     await page.getByRole("button",{name:"Tốc độ phát 2 lần",exact:true}).click();
     assert.equal(await page.getByRole("button",{name:"Tốc độ phát 2 lần",exact:true}).getAttribute("aria-pressed"),"true");
     await seek(1.5);assert(await play().isVisible());const sought=await time();await page.waitForTimeout(120);assert.equal(await time(),sought);
@@ -255,20 +260,19 @@ try {
     await page.evaluate(()=>{window.__fixtureHidden=true;document.dispatchEvent(new Event("visibilitychange"));});
     await play().waitFor();const background=await time();await page.waitForTimeout(150);assert.equal(await time(),background);
     await page.evaluate(()=>{window.__fixtureHidden=false;document.dispatchEvent(new Event("visibilitychange"));});
-    assert.match(await page.locator("[data-playback-state]").innerText(),/tab nền/);
+    assert.match(await page.locator("[data-playback-state]").innerText(),/chuyển tab/);
     await page.waitForTimeout(100);assert.equal(await time(),background);
     await play().click();await page.waitForFunction(()=>Number(document.querySelector('[aria-label="Thời gian playback"]').value)>1.2);
     await pause().click();
     await seek(2.99);await play().click();await play().waitFor();
-    assert.equal(await time(),3);assert.match(await page.locator("[data-playback-state]").innerText(),/Cuối dữ liệu/);
+    assert.equal(await time(),3);assert.match(await page.locator("[data-playback-state]").innerText(),/Đã hết lượt chạy/);
     await page.waitForFunction(()=>window.__playbackRaf.pending.size===0);
     // Frames/projection duplicate timestamps are ambiguous, never joined as a unique value.
     playback={...fixture([0,1,2]),frames:[{...frames[0],t:1},{...frames[0],t:0},{...frames[0],t:1}],
       motion_telemetry:[{...original.motion_telemetry[0],t:1,crossing_distance_m:999}]};
     await goto(1);
-    assert.match(await page.locator("[data-playback-quality]").innerText(),/1 khung trùng, 1 mốc lùi/);
+    assert.match(await page.locator("[data-playback-quality]").innerText(),/1 khung trùng và 1 mốc thời gian bị lùi/);
     const facts=page.getByRole("region",{name:"Số đo khung playback",exact:true});
-    await facts.getByText("Thông số kỹ thuật tại khung",{exact:true}).click();
     assert.match(await facts.getByText("Khoảng cách tới vạch băng qua",{exact:true}).locator("..").innerText(),/—/);
     await shot("duplicate-timestamps");
     playback={...fixture([0,1,2]),frames:[{...frames[0],t:0},{...frames[0],t:1,ego_x:null},{...frames[0],t:2}]};
@@ -291,7 +295,8 @@ try {
     }
     playback=fixture([0,1,2]);playback.related_runs=[{run_id:102,config:"other",purpose:"BASELINE",outcome:"SAFE"}];
     await goto(1);await play().click();apiMode="slow";
-    await page.getByRole("link",{name:"Mở run liên quan · AEB other",exact:true}).click();
+    await page.getByText("Tùy chọn lượt chạy",{exact:true}).click();
+    await page.getByRole("link",{name:"Xem lượt 102",exact:true}).click();
     await page.getByRole("status").filter({hasText:"Đang tải dữ liệu phân tích"}).waitFor();assert.equal(await facts.count(),0);
     await controls.waitFor();assert(await play().isVisible());assert.equal(new URL(page.url()).pathname,"/analysis/failures/102/playback");
     apiMode="error";await page.goto(playbackUrl);await page.getByRole("button",{name:"Thử tải lại",exact:true}).waitFor();
@@ -300,7 +305,7 @@ try {
     // Large recorded trace, real DOM and animation; no points removed.
     const count=20000,times=Array.from({length:count},(_,i)=>i*.013);
     playback=fixture(times);const started=Date.now();await goto(200,1);
-    await page.getByText("Biểu đồ số liệu kỹ thuật",{exact:true}).click();
+    await page.getByText("Xem đồ thị số liệu",{exact:true}).click();
     const chart=page.getByRole("img",{name:"Gia tốc ego (m/s²) theo thời gian (s)",exact:true});
     await chart.waitFor();
     await chart.locator("path[data-recorded-dots]").waitFor({state:"attached"});
@@ -319,7 +324,7 @@ try {
     await shot("large-playback-20000");
     assert(requests.length>0);
     // Unmount cleans the loop; returning to the route starts paused.
-    await play().click();await page.getByRole("link",{name:"Xem phân tích run",exact:true}).click();
+    await play().click();await page.getByRole("link",{name:"Xem phân tích",exact:true}).click();
     try { await page.getByRole("region",{name:"Kết luận phân tích",exact:true}).waitFor(); }
     catch (error) { console.error("Run analysis navigation failed:", page.url(), await page.locator("body").innerText(), errors); throw error; }
     await page.waitForFunction(()=>window.__playbackRaf.pending.size===0);

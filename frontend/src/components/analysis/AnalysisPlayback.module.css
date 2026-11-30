@@ -20,7 +20,7 @@
 .rates { display: flex; gap: 4px; margin-left: auto; }
 .time { display: flex; align-items: baseline; flex-wrap: wrap; justify-content: space-between; gap: 8px; font-size: 12px; }
 .time output { font-weight: 700; font-size: 17px; font-variant-numeric: tabular-nums; }
-.clockState { min-height: 3.2em; line-height: 1.6; }
+.clockState { line-height: 1.4; }
 .scrubber { display: flex; flex-direction: column; gap: 8px; }
 .scrubber input { width: 100%; accent-color: var(--color-vehicsim-decision); }
 .ticks { display: flex; justify-content: space-between; font-size: 10px; color: var(--color-vehicsim-muted); font-variant-numeric: tabular-nums; }

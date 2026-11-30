@@ -1,5 +1,13 @@
 # Phase 05 — Giao diện phân tích lỗi và phát lại
 
+## Bổ sung đối chiếu dự đoán và AEB bật/tắt
+
+- Báo cáo có hai bảng sau diễn biến: dự đoán so với ghi nhận, và đối chứng AEB bật/tắt khi tìm được cặp CARLA duy nhất có nguồn và điều kiện phù hợp. Quãng đường đối chứng là đường đi ngang từ đầu lượt tới khung ngay trước va chạm, suy từ các vị trí liên tục; không phải quãng đường dừng. Hai điểm kết thúc tương ứng hai lượt, không chứng minh nhân quả.
+- Dự đoán giao nhau là biến thể giới hạn của phương pháp hộp bao trong Schwarz 2014, áp dụng chuyển động thẳng giữ vận tốc trong 5 giây, hộp xe thẳng trục và mục tiêu xấp xỉ 0,6 m; không mô phỏng phanh sau mốc. Quãng dừng theo P02 là phép riêng với giả định phanh, có nguồn và dẫn xuất trong hồ sơ công thức. Chưa xác minh thứ tự mốc so với va chạm, đồng hồ hoặc tương đương tốc độ 2D/3D nên không xuất sai số trực tiếp; số dừng thực chưa đủ bằng chứng để tính cùng mốc.
+- API đối chứng chỉ đọc source DB của đúng attempt, kiểm danh tính, checksum, điều kiện và tính duy nhất; thiếu hoặc mơ hồ thì không ghép. Hiện chưa hỗ trợ ghép Kinematic. Báo cáo cũ cần phân tích lại từ nguồn đã lưu để có dự đoán; không thay report đã ký, objective, schema hoặc logic MOBO.
+- Clean Java regression từ source cuối: 1.991 ca, 1.965 PASS, 26 SKIP, không failure/error, bao gồm Golden18 và handoff. Các ca MySQL/external chưa bật không tính là PASS. Mẫu 2499/2511 là export lịch sử; kiểm thử browser dùng HTTP fixture. Chưa kiểm CARLA mới hoặc MySQL thực.
+- Frontend cuối: lint, TypeScript, production build và 82/82 unit PASS; bốn suite browser FA và MOBO browser PASS với fixture. Hai lần đầu test phát lại thất bại ở thao tác bấm nhanh trong lúc chạy đồng thời các bộ kiểm thử; lượt chạy riêng đã PASS, chưa xác định chắc nguyên nhân lần thất bại. Bảy suite legacy và hai suite workspace ẩn không chạy.
+
 Ngày 29/11/2026. Kế hoạch và báo cáo duy nhất cho Phase 05. Bắt đầu trên `main-chuvvV1`, HEAD `cf6b68fa8bd6925577a2f123ca3a6b333b7a709a`; giữ nguyên thay đổi Phase 04 chưa commit và stash. Không commit, push, merge, deploy hoặc thay database nhóm.
 
 **Trạng thái:** giao diện và contract đã triển khai; nghiệm thu CARLA/MySQL/MOBO thực địa **BLOCKED**. Đã kiểm bằng output core từ mẫu lịch sử và browser với HTTP fixtures, không coi chúng là run CARLA mới, DB thật hay campaign thật. Chưa thử với người dùng thật nên không tuyên bố đã chứng minh mục tiêu đọc trong 15–30 giây.
@@ -49,3 +57,11 @@ Browser dùng đăng nhập fixture, không xác minh đăng nhập backend th�
 Đã đọc root/frontend `AGENTS.md`, `CLAUDE.md`, README FA, bộ scientific-audit, Phase 02–04, contract chỉ số, ADR-040/044/055/067 và source liên quan. Một số tài liệu cũ ghi consumer V3 chưa nối, trong khi source có consumer; trạng thái triển khai thật chưa được xác minh.
 
 Source Phase 05: `FailureAnalysisScenarioExplorer`, `FailureAnalysisV3`, `FailureAnalysisV3Report`, `AnalysisPlaybackScene`, `AnalysisPlaybackTimeline`, `playbackPresentation`, trang playback, service client `failureAnalysisV3`, backend `FailureAnalysisExplorerRepository`; mở rộng các test frontend analysis và `FailureAnalysisDatabaseMysqlTest`. Các thay đổi Phase 04, README và tài liệu của người dùng được giữ nguyên. Không sửa producer, schema, AEB controller, thuật toán MOBO hay canonical objectives.
+
+## Cập nhật tối giản giao diện theo phản hồi người dùng
+
+- Báo cáo tập trung vào nhận định, ba chỉ số, mốc đã ghi nhận và phép so sánh khoảng cách cùng mốc. Khoảng cách từ vị trí là giá trị suy ra; quãng dừng là phép tính có giả định. Chưa có dự báo va chạm 2D hợp lệ thì không tạo thời điểm dự đoán. Các mốc khác đồng hồ không được lấy hiệu. Cặp bật/tắt chỉ hiển thị khi điều kiện ghép phù hợp; AEB tắt không bị quy lỗi.
+- Bỏ các khối tham số cần điều tra, danh sách dữ liệu thiếu, công thức, đường dẫn kỹ thuật và bàn giao khỏi giao diện FA. Không mount hai khối nguồn/lịch sử hoặc gửi request của chúng. Liên kết cũ `view=dataset` cũng không còn mở màn tạo tập; dữ liệu, API và màn nhận tập của MOBO được giữ. Vì vậy hiện không còn cách tạo tập bàn giao qua giao diện FA.
+- Phân tích một lượt mở trực tiếp đúng báo cáo; kiểm định danh lượt trước điều hướng và chặn bấm lặp. Tập nhiều lượt hoặc kết quả bị chặn vẫn cần chọn/kiểm tra trạng thái. Playback rút gọn, giữ phân biệt AEB tắt và chỉ nhảy tới mốc đã đối chiếu.
+- Đã đọc AGENTS gốc/frontend, CLAUDE, contract chỉ số, ADR-055 và hồ sơ Phase 02–05; một số mô tả cũ về consumer V3 trong AGENTS không phản ánh source hiện hành. Không thay backend, producer, schema, công thức, objective hoặc policy. Các kiểm thử browser dùng fixture HTTP; các collection lịch sử không phải CARLA mới.
+- Kiểm thử cập nhật: frontend lint, TypeScript, production build, 82/82 unit và bốn suite browser hiện hành PASS; hai suite overview/workflow của workspace đã ẩn không chạy, cùng bảy suite legacy đã ghi ở trên. Browser MOBO PASS với tập V2/V3 đã có; không kiểm được tạo context/tập qua workspace đã ẩn. Render sáu report tạo lại từ ba collection lịch sử khớp các giá trị 2499 và không quy lỗi cho AEB OFF. Không kiểm CARLA hoặc MySQL live trong lượt này.

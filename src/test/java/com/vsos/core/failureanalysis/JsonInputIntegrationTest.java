@@ -33,6 +33,18 @@ class JsonInputIntegrationTest {
         assertThat(at(report,"/report/aeb_timeline/event_evidence/physical_braking_onset/value")).isNull();
         assertThat(at(report,"/report/aeb_timeline/clock_comparison/core_to_recorder/status")).isEqualTo("UNVERIFIED");
         assertThat(at(report,"/report/physics_comparison/schema_version")).isEqualTo("vehicsim.fa-physics-comparison/v1");
+        String prediction="/report/prediction_comparison";
+        assertThat(at(report,prediction+"/reference_time_s")).isEqualTo(2.35);
+        assertThat(at(report,prediction+"/precontact_order")).isEqualTo("UNVERIFIED");
+        assertThat(at(report,prediction+"/collision/observed/value")).isEqualTo(true);
+        assertThat(at(report,prediction+"/collision/predicted/status")).isEqualTo("CONDITIONAL");
+        assertThat((List<?>)at(report,prediction+"/collision/predicted/source_refs")).isNotEmpty();
+        assertThat(at(report,prediction+"/collision_time_s/observed/value")).isEqualTo(3.92);
+        assertThat(at(report,prediction+"/collision_time_s/comparison_status")).isEqualTo("NOT_COMPARABLE");
+        assertThat(at(report,prediction+"/collision_time_s/difference")).isNull();
+        assertThat(at(report,prediction+"/stopping_distance_m/observed/value")).isNull();
+        assertThat(at(report,prediction+"/stopping_distance_m/predicted/value")).isNotNull();
+        assertThat(at(report,prediction+"/assumptions_vi").toString()).contains("chưa tính phanh", "phép tính riêng");
         String feasibility="/report/feasibility_results/0";
         assertThat(((Number)at(report,feasibility+"/available_distance/value")).doubleValue()).isCloseTo(17.964,within(1e-9));
         assertThat(((Number)at(report,feasibility+"/stopping_distance/value")).doubleValue()).isCloseTo(22.334632539191382,within(1e-9));

@@ -9,7 +9,7 @@ import { ErrorNote, PillButton, runCode } from "@/components/VehicSimUi";
 import { AnalysisScope, AnalysisBadge, AnalysisLoading, analysisError, analysisOrigin, analysisReturn, analysisRunId } from "@/components/analysisUi";
 import { PlaybackScene, PlaybackFacts } from "@/components/analysis/AnalysisPlaybackScene";
 import { PlaybackTimeline, PlaybackEvents } from "@/components/analysis/AnalysisPlaybackTimeline";
-import { PLAYBACK_LAYERS, playbackPresentation, verifiedMappings, verifiedPlaybackIdentity, type PlaybackLayer, type PlaybackLink, type ReportFrameMapping } from "@/components/analysis/playbackPresentation";
+import { PLAYBACK_LAYERS, playbackPresentation, verifiedMappings, type PlaybackLayer, type PlaybackLink, type ReportFrameMapping } from "@/components/analysis/playbackPresentation";
 import { finite } from "@/components/analysis/analysisRunData";
 import { classificationPresentation } from "@/components/analysis/analysisClassificationData";
 import { initialPlaybackClock, playbackClockReducer, playbackIndexAt } from "@/components/analysis/playbackClockData";
@@ -202,39 +202,32 @@ function PlaybackContent() {
   return <VehicSimPage step={origin.testId !== null ? 5 : 3} title={validId === null ? "Lượt chạy không hợp lệ" : `Mô phỏng phát lại ${runCode(validId)}`}
     crumbs={[...origin.crumbs, { label: validId === null ? "Mã không hợp lệ" : `Lượt chạy ${runCode(validId)}`, href: detailHref }, { label: "Phát lại" }]}
     badges={pb && <><AnalysisBadge value={pb.status} />{(referenceCollision || (evaluated && (pb.aeb_mode !== "OFF" || ["COLLISION", "NEAR_MISS", "SAFE"].includes(pb.outcome)))) && <AnalysisBadge value={referenceCollision ? "COLLISION" : pb.outcome} />}{evaluated && pb.aeb_mode !== "OFF" && pb.failure_class && <AnalysisBadge value={pb.failure_class} />}</>}
-    subtitle={pb ? `Xem lại diễn biến động học va chạm và phản ứng phanh trên ${pb.simulator ?? "bộ mô phỏng"}.` : "Đang đọc dữ liệu phát lại từ API."}
+    subtitle="Xem lại diễn biến lượt chạy."
     actions={<>
-      <PillButton disabled={!pb} title="Xuất OpenSCENARIO cùng cấu hình và seed của lượt này" onClick={() => {
-        setActionError(null); void vehicsimApi.downloadRunXosc(Number(runId)).catch(err => setActionError({ id: runId, message: analysisError(err) }));
-      }}>Tải .xosc</PillButton>
-      {pb && <PillButton variant="dark" href={detailHref}>{v3Href ? "Về báo cáo phân tích V3" : "Xem phân tích run"}</PillButton>}
+      {pb && <PillButton variant="dark" href={detailHref}>{v3Href ? "Về kết quả phân tích" : "Xem phân tích"}</PillButton>}
     </>}>
     <div><Link className="analysis-link text-[13px]" href={returnTo}>{origin.back}</Link></div>
     <ErrorNote message={error ?? (actionError?.id === runId ? actionError.message : null)} />
     {error && <div><button className="analysis-button" onClick={() => setRefresh(value => value + 1)}>Thử tải lại</button></div>}
     {loading && <AnalysisLoading />}
     {pb && view && <>
-      <section className={`analysis-panel ${styles.stack}`} aria-label="Nguồn dữ liệu playback">
-        <dl className={styles.meta}><div><dt>Biến thể / seed</dt><dd>{pb.variant} · seed {pb.seed}</dd></div><div><dt>Chế độ AEB</dt><dd>{pb.aeb_mode === "OFF" ? "AEB TẮT" : pb.aeb_mode === "ON" ? "AEB BẬT" : "CHƯA RÕ CHẾ ĐỘ AEB"}</dd></div><div><dt>Cấu hình AEB</dt><dd>{pb.config}</dd></div><div><dt>Phương tiện</dt><dd>{pb.vehicle}</dd></div><div><dt>Khung / sự kiện hợp lệ</dt><dd>{frames.length} khung · {events.length} sự kiện</dd></div></dl>
-        {pb.aeb_mode === "OFF" && <p className="analysis-caption">AEB tắt: các mốc AEB/FCW là kết quả tính toán shadow; không áp dụng phanh AEB.</p>}
-        {!reportId && <p className="analysis-caption">Chưa chọn báo cáo phân tích V3 cho lượt phát lại này. Có thể xem dữ liệu phát lại thông thường.</p>}
-        {Boolean(reportId) !== Boolean(executionId) && <p role="alert">Liên kết báo cáo chưa đầy đủ. Mở lại từ kết quả phân tích V3 để đối chiếu.</p>}
-        {reportId && executionId && linkResult?.key !== linkKey && <p role="status">Đang kiểm tra liên kết báo cáo và dữ liệu phát lại…</p>}
-        {reportId && executionId && linkResult?.key === linkKey && linkResult.error && <p role="alert">Chưa thể liên kết báo cáo với lượt phát lại: {linkResult.error}</p>}
-        {link && <p className="analysis-caption">{verifiedPlaybackIdentity(link, pb) ? `Đã đối chiếu báo cáo với lượt ${runId}, lần thử ${link.report_attempt}.` : "Chưa xác minh được báo cáo và dữ liệu phát lại cùng nguồn."} {link.reason_details.map(item => item?.explanation_vi).filter(Boolean).join(" ")}</p>}
-        <p className={styles.source} data-carla={pb.simulator?.startsWith("carla")}>Cảnh dựng từ tọa độ API, không phải video cảm biến. Sự kiện và số đo dùng kết quả đã ghi; gia tốc/jerk có thể do lõi xử lý, không mặc định là IMU thô.
-          {pb.simulator?.startsWith("carla") && " Hiệu chuẩn CARLA phụ thuộc xe/profile; API chưa xác nhận calibration từng run; số liệu phục vụ quan sát/đối chiếu."}</p>
-        {!evaluated && <p role="status" className="analysis-caption">Dữ liệu run chưa đủ điều kiện để kết luận AEB. Playback chỉ hiển thị dữ liệu đã ghi.</p>}
-        {!view.durationValid && <p role="status">Thời lượng từ API không hợp lệ. Chưa thể phát lại.</p>}
-        {view.durationValid && !frames.length && <p role="status">Không có frame telemetry hợp lệ để phát lại.</p>}
-        {view.invalidFrames > 0 && <p className="analysis-caption">{view.invalidFrames} khung có timestamp không hợp lệ hoặc nằm ngoài khoảng phát.</p>}
+      <section className={`analysis-panel ${styles.stack}`} aria-label="Thông tin lượt chạy">
+        <dl className={styles.meta}><div><dt>Biến thể</dt><dd>{pb.variant}</dd></div><div><dt>AEB</dt><dd>{pb.aeb_mode === "OFF" ? "AEB TẮT" : pb.aeb_mode === "ON" ? "AEB BẬT" : "CHƯA RÕ CHẾ ĐỘ AEB"}</dd></div><div><dt>Phương tiện</dt><dd>{pb.vehicle}</dd></div><div><dt>Mô phỏng</dt><dd>{pb.simulator?.toLowerCase().includes("carla") ? "CARLA" : pb.simulator?.toLowerCase().includes("kinematic") ? "Kinematic" : "Chưa rõ"}</dd></div></dl>
+        <p className="analysis-caption">Cảnh được dựng từ dữ liệu đã ghi, không phải video.</p>
+        {pb.aeb_mode === "OFF" && <p className="analysis-caption">AEB tắt: tín hiệu AEB chỉ được tính thử, không tác động phanh.</p>}
+        {Boolean(reportId) !== Boolean(executionId) && <p role="alert">Không tìm thấy đủ thông tin báo cáo. Hãy mở lại từ kết quả phân tích.</p>}
+        {reportId && executionId && linkResult?.key === linkKey && linkResult.error && <p role="alert">Không thể đối chiếu báo cáo với lượt chạy: {linkResult.error}</p>}
+        {link && !mappings.length && <p className="analysis-caption">Chưa thể chuyển trực tiếp từ sự kiện trong báo cáo đến khung hình.</p>}
+        {!view.durationValid && <p role="status">Thời lượng không hợp lệ. Chưa thể phát lại.</p>}
+        {view.durationValid && !frames.length && <p role="status">Không có khung hình hợp lệ để phát lại.</p>}
+        {view.invalidFrames > 0 && <p className="analysis-caption">Có {view.invalidFrames} khung hình không hợp lệ.</p>}
         {(view.duplicateFrames > 0 || view.backwardFrames > 0) && <p className="analysis-caption" data-playback-quality>
-          Chất lượng timestamp: {view.duplicateFrames} khung trùng, {view.backwardFrames} mốc lùi. Lookup sắp theo thời gian, giữ nguyên giá trị gốc;
-          cùng timestamp chọn bản ghi sau cùng. Projection trùng timestamp không được gắn như số đo duy nhất.
+          Có {view.duplicateFrames} khung trùng và {view.backwardFrames} mốc thời gian bị lùi; một số số đo có thể không hiển thị.
         </p>}
-        {related && (paired
-          ? <div><PillButton href={`/analysis/failures/${related.run_id}/playback?${returnQuery}&compare=${runId}`}>Mở run cùng cặp · AEB {related.config}</PillButton><p className="analysis-caption mt-2">Cặp của lần kiểm chứng: cùng biến thể, seed, xe và simulator.</p></div>
-          : <div><PillButton href={`/analysis/failures/${related.run_id}/playback?${returnQuery}`}>Mở run liên quan · AEB {related.config}</PillButton><p className="analysis-caption mt-2">API xác nhận cùng biến thể. Cần đối chiếu seed, xe và simulator trước khi so sánh.</p></div>)}
+        <details><summary>Tùy chọn lượt chạy</summary><div className={styles.controls}>
+          <PillButton onClick={() => { setActionError(null); void vehicsimApi.downloadRunXosc(Number(runId)).catch(err => setActionError({ id: runId, message: analysisError(err) })); }}>Tải kịch bản (.xosc)</PillButton>
+          {related && <PillButton href={`/analysis/failures/${related.run_id}/playback?${returnQuery}${paired ? `&compare=${runId}` : ""}`}>Xem lượt {related.run_id}</PillButton>}
+        </div>{related && <p className="analysis-caption">{paired ? "Lượt cùng cặp kiểm chứng." : "Cùng biến thể; cần đối chiếu điều kiện chạy trước khi so sánh."}</p>}</details>
       </section>
       <div className={styles.layout}>
         <div className={styles.stack}>
@@ -249,7 +242,7 @@ function PlaybackContent() {
           <PlaybackEvents entries={view.entries} mappings={mappings} enabled={enabled} ignored={view.invalidEvents} mode={pb.aeb_mode} onMappedSeek={item => void seekMapped(item)} />
         </div>
       </div>
-      <details><summary>Biểu đồ số liệu kỹ thuật</summary><MotionTelemetryChart key={pb.run_id} timeEnd={duration} points={pb.motion_telemetry ?? []} markers={[]} cursor={t}
+      <details><summary>Xem đồ thị số liệu</summary><MotionTelemetryChart key={pb.run_id} timeEnd={duration} points={pb.motion_telemetry ?? []} markers={[]} cursor={t}
         selectedField={signal} onFieldChange={signal => replaceQuery({ signal })} /></details>
     </>}
   </VehicSimPage>;
