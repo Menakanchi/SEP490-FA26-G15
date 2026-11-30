@@ -10,6 +10,7 @@ const writes = [];
 const errors = [];
 const selectedProject = 1;
 let failNextRuns = false;
+let delayNextFamily11 = false;
 const families = {
   1: [{ id: 11, code: "PX", name: "Họ một" }, { id: 12, code: "PX2", name: "Họ hai" }, { id: 13, code: "PX3", name: "Họ trống" }],
  2: [{ id: 21, code: "PY", name: "Họ project khác" }],
@@ -34,7 +35,12 @@ try {
     if (path === "/vehicsim/carla/run-projects") return reply([{ id: 1, name: "Project 1", run_count: 1 }, { id: 2, name: "Project 2", run_count: 1 }]);
     if (path === "/vehicsim/carla/runs") {
       if (failNextRuns) { failNextRuns = false; return reply({ detail: "Fixture refresh failure" }, 503); }
-      return reply(url.searchParams.has("project_id") ? runs.filter(run => run.project_id === Number(url.searchParams.get("project_id"))) : runs);
+      if (delayNextFamily11 && url.searchParams.get("scenario_id") === "11") {
+        delayNextFamily11 = false;
+        await new Promise(resolve => setTimeout(resolve, 1000));
+      }
+      return reply(runs.filter(run => (!url.searchParams.has("project_id") || run.project_id === Number(url.searchParams.get("project_id"))) &&
+        (!url.searchParams.has("scenario_id") || run.scenario_id === Number(url.searchParams.get("scenario_id")))).slice(0, 30));
     }
     if (path === "/vehicsim/notifications") return reply({ items: [], unread_count: 0 });
     if (path === "/vehicsim/families/12/carla-baselines/deletable") return reply({ scenario_id: 12, deletable_count: 1 });
@@ -54,7 +60,7 @@ try {
   await page.getByText("#0100", { exact: true }).waitFor();
   assert.equal(await page.getByText("#0101", { exact: true }).count(), 0);
   await page.getByLabel("Họ kịch bản để quản lý").selectOption("13");
-  await page.getByText("Không có lượt của họ này trong danh sách gần đây.", { exact: false }).waitFor();
+  await page.getByText("Không có lượt của họ này trong phạm vi đang xem.", { exact: false }).waitFor();
   await page.getByLabel("Hiển thị tất cả họ").check();
   await page.getByText("#0100", { exact: true }).waitFor();
   await page.getByText("#0101", { exact: true }).waitFor();
@@ -62,6 +68,15 @@ try {
   assert.equal(await page.getByLabel("Hiển thị tất cả họ").isChecked(), false);
   await page.getByText("#0101", { exact: true }).waitFor();
   assert.equal(await page.getByText("#0100", { exact: true }).count(), 0);
+  delayNextFamily11 = true;
+  const delayed = page.waitForRequest(req => new URL(req.url()).pathname.endsWith("/carla/runs") && new URL(req.url()).searchParams.get("scenario_id") === "11");
+  await page.getByLabel("Họ kịch bản để quản lý").selectOption("11");
+  await delayed;
+  await page.getByLabel("Họ kịch bản để quản lý").selectOption("12");
+  await page.getByText("#0101", { exact: true }).waitFor();
+  await page.waitForTimeout(1100);
+  assert.equal(await page.getByText("#0100", { exact: true }).count(), 0);
+  assert.equal(await page.getByText("#0101", { exact: true }).count(), 1);
   await page.getByText("Bộ lọc trên chỉ thay đổi danh sách", { exact: false }).waitFor();
   await page.getByText("Quản lý họ kịch bản", { exact: true }).click();
   await page.getByText("Có 1 lượt baseline đủ điều kiện xóa", { exact: false }).waitFor();

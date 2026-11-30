@@ -191,7 +191,8 @@ export const vehicsimApi = {
       { method: "DELETE" }),
   carlaStatus: () => apiRequest<CarlaStatus>("/vehicsim/carla/status"),
   /** `projectId` chỉ có tác dụng với ADMIN (xem lượt của một project); role khác bị backend bỏ qua. */
-  carlaRuns: (projectId?: number | null) => apiRequest<CarlaRun[]>(projectId ? `/vehicsim/carla/runs?project_id=${projectId}` : "/vehicsim/carla/runs"),
+  carlaRuns: (projectId?: number | null, scenarioId?: number | null) =>
+    apiRequest<CarlaRun[]>(`/vehicsim/carla/runs${query({ project_id: projectId, scenario_id: scenarioId })}`),
   carlaRunProjects: () => apiRequest<CarlaRunProject[]>("/vehicsim/carla/run-projects"),
   carlaData: (runId: number) => apiRequest<CarlaData>(`/vehicsim/runs/${runId}/carla-data`),
   carlaImage: (runId: number, frame: string) => apiBlob(`/vehicsim/runs/${runId}/carla-files/${frame}`),

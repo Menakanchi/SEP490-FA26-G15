@@ -1,5 +1,12 @@
 # Hiển thị lượt CARLA theo họ đang chọn
 
+## Cập nhật 30/11/2026: lấy 30 lượt sau khi lọc họ
+
+`GET /carla/runs` nhận `scenario_id` tùy chọn và áp dụng điều kiện họ trước `LIMIT 30`, sau các điều kiện quyền xem.
+Danh sách chọn họ lấy 30 lượt mới nhất của họ đó; tùy chọn xem tất cả vẫn lấy 30 lượt mới nhất của phạm vi đang xem.
+Chạy backend mới trước frontend mới khi triển khai; không cần migration. Chi tiết kiểm chứng ở
+[kế hoạch 30 lượt theo họ](2026-11-30-30-luot-carla-theo-ho.md).
+
 - Danh sách mặc định chỉ hiện họ đang chọn; có thể xem lại tất cả họ, kèm nhắc rằng hủy / xóa hàng loạt vẫn theo họ được chọn.
 - API vẫn trả tối đa 30 lượt mới nhất trước khi lọc; trạng thái trống và mô tả cho biết có thể còn lượt cũ hơn. Xem trước số lượt xóa và việc xóa vẫn áp dụng toàn họ như cũ.
 - Không đổi API, schema, quyền hoặc dữ liệu; khi đổi họ trở về chế độ xem họ đó và xóa thông báo thao tác cũ.

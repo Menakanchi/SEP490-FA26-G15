@@ -36,7 +36,7 @@ try {
   await page.goto(`${frontend.origin}/analysis/carla?family=${family}`);
   await page.getByRole("tab", { name: "Lượt chạy", exact: true }).click();
   await page.getByText(`#${referenced}`, { exact: true }).waitFor();
-  const otherFamilyRun = first === 91100 ? 91112 : 91102;
+  const otherFamilyRun = 91234;
   assert.equal(await page.getByText(`#${otherFamilyRun}`, { exact: true }).count(), 0);
   await page.getByLabel("Hiển thị tất cả họ").check();
   await page.getByText(`#${otherFamilyRun}`, { exact: true }).waitFor();

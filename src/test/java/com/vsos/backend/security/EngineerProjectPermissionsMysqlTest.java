@@ -134,7 +134,7 @@ class EngineerProjectPermissionsMysqlTest {
         long foreign=jdbc.queryForObject("SELECT id FROM projects WHERE name='UI foreign project'",Long.class);
         jdbc.update("INSERT INTO aeb_versions(id,project_id,version_no,source,status,created_by_user_id) VALUES (92000,?,1,'MANUAL','BASELINE',?)",foreign,admin);
         long aeb=jdbc.queryForObject("SELECT id FROM aeb_versions WHERE project_id=? AND status='BASELINE' LIMIT 1",Long.class,project);
-        for(long[] scenario:new long[][]{{91000,project},{91001,project},{92000,foreign}}) {
+        for(long[] scenario:new long[][]{{91000,project},{91001,project},{91002,project},{92000,foreign}}) {
             jdbc.update("INSERT INTO scenarios(id,project_id,code,name,created_by_user_id) VALUES (?,?,?, ?,?)",scenario[0],scenario[1],"U"+scenario[0],"UI demo "+scenario[0],admin);
             jdbc.update("INSERT INTO scenario_versions(id,scenario_id,version_no,source,scenario_ir_json,created_by_user_id) VALUES (?,?,1,'MANUAL','{}',?)",scenario[0],scenario[0],admin);
         }
@@ -143,9 +143,15 @@ class EngineerProjectPermissionsMysqlTest {
             for(int n=0;n<5;n++) insertDemoRun(first+n,project,family,aeb,n==2?colleague:engineer,n==1?"STOPPED":n==3?"COMPLETED":"FAILED");
             jdbc.update("INSERT INTO analysis_results(project_id,analysis_type,title,summary_json,worst_case_run_id,created_by_user_id) VALUES (?,'BASELINE_DATASET','UI reference','{}',?,?)",project,first+4,engineer);
         }
+        for(long run=91200;run<91235;run++) insertDemoRun(run,project,91002,aeb,engineer,"COMPLETED");
         insertDemoRun(91999,foreign,92000,92000,engineer,"FAILED");
         assertThat(request("GET","/v3/api-docs",null,null,null,200).body()).contains("chủ project quản lý và làm việc, kể cả sau khi đổi role");
         String token=login("ui-run-engineer@example.invalid");
+        var filtered=Json.parseList(request("GET",BASE+"/carla/runs?scenario_id=91000",token,project,null,200).body());
+        assertThat(filtered).hasSize(5).allSatisfy(row -> assertThat(Json.asMap(row)).containsEntry("scenario_id",91000));
+        var unfiltered=Json.parseList(request("GET",BASE+"/carla/runs",token,project,null,200).body());
+        assertThat(unfiltered).hasSize(30).allSatisfy(row -> assertThat(Json.asMap(row)).containsEntry("scenario_id",91002));
+        assertThat(Json.parseList(request("GET",BASE+"/carla/runs?scenario_id=92000&project_id="+foreign,token,project,null,200).body())).isEmpty();
         for(int index=0;index<2;index++) {
             long first=91100+index*10;
             Path browserLog=ROOT.resolve("browser-"+index+".log");
@@ -168,6 +174,7 @@ class EngineerProjectPermissionsMysqlTest {
                 assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM simulation_runs WHERE id=?",Integer.class,kept)).isEqualTo(1);
                 assertThat(ROOT.resolve("runs/"+kept+"/result.txt")).hasContent("ui-isolated-"+kept);
             }
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM simulation_runs WHERE scenario_id=91002",Integer.class)).isEqualTo(35);
         }
     }
 

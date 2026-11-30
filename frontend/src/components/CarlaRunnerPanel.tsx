@@ -22,7 +22,8 @@ export function CarlaRunnerPanel({ tab, onViewRuns }: { tab: "run" | "history" |
   const archivedWorkspace = ctx !== null && ctx.project_writable === false;
   const canEditRuns = ctx !== null && canWrite;
   const [connection, setConnection] = useState<CarlaStatus | null>(null);
-  const [runs, setRuns] = useState<CarlaRun[] | null>(null);
+  const [runResult, setRunResult] = useState<{ key: string; rows: CarlaRun[] } | null>(null);
+  const runRequest = useRef(0);
   const [family, setFamily] = useState("");
   const [showAllFamilies, setShowAllFamilies] = useState(false);
   // Được bàn giao từ màn thiết kế (/analysis/carla?family=<id>): chọn sẵn đúng họ.
@@ -49,19 +50,45 @@ export function CarlaRunnerPanel({ tab, onViewRuns }: { tab: "run" | "history" |
   const isAdmin = user?.roleCode === "ADMIN";
   const [projectFilter, setProjectFilter] = useState("");
   const [runProjects, setRunProjects] = useState<CarlaRunProject[]>([]);
+  const familyId = ctx?.families.some(f => String(f.id) === family) ? family : String(ctx?.families[0]?.id ?? "");
+  const familyName = ctx?.families.find(f => f.id === Number(familyId))?.name ?? `#${familyId}`;
+  const currentProjectId = ctx?.project.id;
+  const runsKey = `${currentProjectId ?? ""}:${isAdmin ? projectFilter : ""}:${showAllFamilies ? "all" : familyId}`;
+  const activeRunsKey = useRef(runsKey);
+  useEffect(() => { activeRunsKey.current = runsKey; }, [runsKey]);
+  const runs = runResult?.key === runsKey ? runResult.rows : null;
   const [deletePreview, setDeletePreview] = useState<{ familyId: string; projectId: number; count: number | null } | null>(null);
   const [previewAttempt, setPreviewAttempt] = useState(0);
   useEffect(() => {
     if (isAdmin) void vehicsimApi.carlaRunProjects().then(setRunProjects).catch(() => setRunProjects([]));
   }, [isAdmin]);
   const projectName = (id?: number) => runProjects.find(p => p.id === id)?.name;
-  const loadRuns = useCallback(() => vehicsimApi.carlaRuns(isAdmin && projectFilter ? Number(projectFilter) : null).then(rows => { setRuns(rows); return rows; }), [isAdmin, projectFilter]);
+  const loadRuns = useCallback(async () => {
+    if (activeRunsKey.current !== runsKey) return [];
+    const request = ++runRequest.current;
+    try {
+      const rows = await (!showAllFamilies && !familyId ? Promise.resolve([]) : vehicsimApi.carlaRuns(
+        isAdmin && projectFilter ? Number(projectFilter) : null,
+        showAllFamilies ? null : Number(familyId),
+      ));
+      if (request === runRequest.current && activeRunsKey.current === runsKey) setRunResult({ key: runsKey, rows });
+      return rows;
+    } catch (error) {
+      if (request === runRequest.current && activeRunsKey.current === runsKey) throw error;
+      return [];
+    }
+  }, [familyId, isAdmin, projectFilter, runsKey, showAllFamilies]);
   const checkConnection = useCallback(() => vehicsimApi.carlaStatus().then(setConnection), []);
   useEffect(() => {
     const run = Number(new URLSearchParams(window.location.search).get("run"));
-    void Promise.all([loadRuns(), checkConnection()]).then(() => {
-      if (Number.isSafeInteger(run) && run > 0) setSelected(run);
-    }).catch(e => setError(e.message));
+    let current = true;
+    queueMicrotask(() => {
+      if (!current) return;
+      void Promise.all([loadRuns(), checkConnection()]).then(() => {
+        if (current && Number.isSafeInteger(run) && run > 0) setSelected(run);
+      }).catch(e => { if (current) setError(e.message); });
+    });
+    return () => { current = false; };
   }, [loadRuns, checkConnection]);
   const active = runs?.some(r => r.status === "PENDING" || r.status === "RUNNING") ?? false;
   useEffect(() => {
@@ -91,10 +118,6 @@ export function CarlaRunnerPanel({ tab, onViewRuns }: { tab: "run" | "history" |
   const ready = connection?.connected && connection.compatible && connection.scenario_runner;
   // Không gắn cứng số phiên bản profile .xosc để đổi profile không khoá nút.
   const xoscProfile = /-xosc\d+$/.test(connection?.simulator ?? "");
-  const familyId = ctx?.families.some(f => String(f.id) === family) ? family : String(ctx?.families[0]?.id ?? "");
-  const familyName = ctx?.families.find(f => f.id === Number(familyId))?.name ?? `#${familyId}`;
-  const currentProjectId = ctx?.project.id;
-
   useEffect(() => {
     if (tab !== "history" || !canEditRuns || !familyId || currentProjectId == null) return;
     let current = true;
@@ -242,7 +265,7 @@ export function CarlaRunnerPanel({ tab, onViewRuns }: { tab: "run" | "history" |
           <div>
             <h3 className="text-[15px] font-bold text-vehicsim-ink">Lượt chạy gần đây</h3>
             <p className="mt-1 text-[12px] text-vehicsim-muted">
-              {isAdmin ? "Tối đa 30 lượt CARLA gần nhất của project bạn chọn, hoặc của mọi project." : "Tối đa 30 lượt CARLA gần nhất trong project."}
+              {showAllFamilies ? "Tối đa 30 lượt CARLA gần nhất của phạm vi đang xem." : "Tối đa 30 lượt CARLA gần nhất của họ đang chọn."}
             </p>
           </div>
           {familyDone && <PillButton href={`/analysis/failures?scenario_id=${familyId}`}>Phân tích kết quả</PillButton>}
@@ -250,7 +273,7 @@ export function CarlaRunnerPanel({ tab, onViewRuns }: { tab: "run" | "history" |
         {isAdmin && (
           <label className="mt-4 flex max-w-lg flex-col gap-1.5 text-[13px] font-semibold text-vehicsim-ink">
             Xem lượt chạy của project
-            <select aria-label="Xem lượt chạy của project" value={projectFilter} onChange={e => { setRuns(null); setProjectFilter(e.target.value); }}
+            <select aria-label="Xem lượt chạy của project" value={projectFilter} onChange={e => setProjectFilter(e.target.value)}
               className="min-h-11 w-full min-w-0 rounded-lg border border-vehicsim-line bg-vehicsim-surface px-3 text-[13px] font-normal focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vehicsim-primary">
               <option value="">Tất cả project</option>
               {runProjects.map(p => <option key={p.id} value={p.id}>{p.name} ({p.run_count} lượt)</option>)}
@@ -291,11 +314,11 @@ export function CarlaRunnerPanel({ tab, onViewRuns }: { tab: "run" | "history" |
         <label className="flex min-h-11 items-center gap-2 font-semibold text-vehicsim-ink">
           <input type="checkbox" checked={showAllFamilies} onChange={e => setShowAllFamilies(e.target.checked)} /> Hiển thị tất cả họ
         </label>
-        <p className="basis-full">Danh sách lấy tối đa 30 lượt gần nhất trước khi lọc; có thể còn lượt cũ hơn. {showAllFamilies && familyId && <>Hủy và xóa theo họ vẫn chỉ áp dụng cho <b className="text-vehicsim-ink">{familyName}</b>.</>}</p>
+        <p className="basis-full">Danh sách có thể chưa hiển thị các lượt cũ hơn. {showAllFamilies && familyId && <>Hủy và xóa theo họ vẫn chỉ áp dụng cho <b className="text-vehicsim-ink">{familyName}</b>.</>}</p>
       </div>
       <div className="mt-2 max-h-[420px] divide-y divide-vehicsim-line overflow-y-auto rounded-lg border border-vehicsim-line">
         {runs === null && <p role="status" className="p-4 text-[13px] text-vehicsim-muted">Đang tải lượt chạy…</p>}
-        {runs?.length === 0 && <p className="p-4 text-[13px] text-vehicsim-muted">Chưa có lượt CARLA. Tạo họ kịch bản rồi chạy để xem dữ liệu tại đây.</p>}
+        {runs?.length === 0 && <p className="p-4 text-[13px] text-vehicsim-muted">{showAllFamilies ? "Chưa có lượt CARLA trong phạm vi đang xem." : familyId ? "Không có lượt của họ này trong phạm vi đang xem." : "Chọn họ kịch bản hoặc hiển thị tất cả họ để xem lượt chạy."}</p>}
         {runs && runs.length > 0 && visibleRuns?.length === 0 && <p className="p-4 text-[13px] text-vehicsim-muted">{familyId ? "Không có lượt của họ này trong danh sách gần đây. Hãy xem tất cả họ hoặc kiểm tra số lượt có thể xóa ở trên." : "Chọn họ kịch bản hoặc hiển thị tất cả họ để xem lượt chạy."}</p>}
         {runs && visibleRuns?.map(run => (
           <div key={run.id} className={cx("flex flex-wrap items-center justify-between gap-x-5 gap-y-2 px-4 py-3.5 text-[13px]", selected === run.id && "bg-vehicsim-soft")}>
