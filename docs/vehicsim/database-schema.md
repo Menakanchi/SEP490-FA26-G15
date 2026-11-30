@@ -1163,6 +1163,7 @@ Cùng một PR (luật mềm ở `AGENTS.md`):
 | `027_2026-11-28_auth_revoked_tokens.sql` | Thêm bảng hash JWT đã thu hồi; không lưu token gốc |
 | `028_2026-11-29_optional_totp.sql` | Thêm cấu hình TOTP tự nguyện và hash mã khôi phục |
 | `032_2026-11-30_workspace_role_requests.sql` | Thêm bảng yêu cầu cấp vai trò; không sửa dữ liệu hiện có. |
+| `033_2026-12-01_ung-vien-toi-uu-chua-chon-ve-ban-thu.sql` | Chỉ sửa dữ liệu: phiên bản AEB từ trial tối ưu chưa từng được chọn (không có bài kiểm chứng) về `DRAFT`; chỉ bấm "Chọn làm ứng viên" mới thành `CANDIDATE`. |
 
 Hai nhánh có migration trùng số **019 và 020**. Xác định bằng **tên file đầy đủ**, không bỏ một file vì số đã có. DB đang ở mốc 018 cần cả sáu file 019–022 ở trên và 023 trước verification từ dataset nhiều seed; DB mới từ schema hiện tại đã chứa chúng. Không tự chạy lại migration ALTER TABLE trên DB đã nâng. Migration 023 chỉ đổi thành phần của một UNIQUE, giữ 445 cột, 86 FK, 37 CHECK và 48 UNIQUE; chưa tự áp vào DB nhóm.
 
