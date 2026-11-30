@@ -35,7 +35,7 @@ import java.util.Map;
 @RestController
 @RequestMapping("/api/v1/vehicsim/projects")
 @RequiredArgsConstructor
-@Tag(name = "VehicSim · Project", description = "Project cá nhân: Experiencer quản lý và làm việc; chủ project đã đổi role chỉ xem")
+@Tag(name = "VehicSim · Project", description = "Project cá nhân: chủ project quản lý và làm việc, kể cả sau khi đổi role; project workspace theo quyền của workspace")
 @SecurityRequirement(name = OpenApiConfig.BEARER_AUTH)
 public class ProjectController {
 
