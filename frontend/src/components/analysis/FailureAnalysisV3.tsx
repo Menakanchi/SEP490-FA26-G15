@@ -59,10 +59,13 @@ function ReportView({ id, execution, project, canWrite, families, onExecution }:
   const validRunId = runId !== null && Number.isSafeInteger(runId) && runId > 0;
   const modeEvidence = object(data?.input.mode), mode = ["OBSERVED", "DERIVED", "CONDITIONAL"].includes(String(modeEvidence.status)) ? modeEvidence.value : null;
   const pairKey = `${project}:${id}:${runId}:${String(mode)}`;
+  // Chưa có kết quả ghép cặp: không gọi API được thì nói lý do; còn lại là đang tải, không báo "chưa có dữ liệu" trước khi biết.
+  const pairPending = !validRunId ? { status: "UNAVAILABLE", reason_code: "REPORT_IDENTITY_MISSING" }
+    : mode !== "ON" && mode !== "OFF" ? { status: "UNAVAILABLE", reason_code: "MODE_UNKNOWN" } : { status: "LOADING" };
   useEffect(() => {
     if (!validRunId || runId === null || (mode !== "ON" && mode !== "OFF")) return;
     let active = true;
-    api.onOffComparison(project, id, runId, mode).then(value => { if (active) setPaired({ key: pairKey, value }); }, () => { if (active) setPaired({ key: pairKey, value: { status: "UNAVAILABLE" } }); });
+    api.onOffComparison(project, id, runId, mode).then(value => { if (active) setPaired({ key: pairKey, value }); }, () => { if (active) setPaired({ key: pairKey, value: { status: "UNAVAILABLE", reason_code: "LOAD_FAILED" } }); });
     return () => { active = false; };
   }, [id, project, runId, validRunId, mode, pairKey]);
   const prediction = object(data?.report.prediction_comparison);
@@ -99,6 +102,6 @@ function ReportView({ id, execution, project, canWrite, families, onExecution }:
       {validRunId && <Link className="analysis-button analysis-button--primary" href={`/analysis/failures/${runId}/playback?fa_report=${encodeURIComponent(id)}&fa_execution=${encodeURIComponent(execution.id)}`}>Xem phát lại lượt {runId} <span aria-hidden="true">→</span></Link>}
       {legacy && <button className="analysis-button analysis-button--primary" disabled={!canWrite || !validRunId || reanalyzing} onClick={() => void reanalyze()}>{reanalyzing ? "Đang phân tích lại…" : "Phân tích lại từ kết quả đã lưu"}</button>}
     </div>
-    <FailureAnalysisV3Report data={data} declaredIdentity={metadata?.run_identity} project={project} families={families} pairedComparison={paired?.key === pairKey ? paired.value : { status: "UNAVAILABLE" }} />
+    <FailureAnalysisV3Report data={data} declaredIdentity={metadata?.run_identity} project={project} families={families} pairedComparison={paired?.key === pairKey ? paired.value : pairPending} />
   </>}</>;
 }

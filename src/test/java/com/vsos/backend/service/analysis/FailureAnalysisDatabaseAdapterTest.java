@@ -80,6 +80,13 @@ class FailureAnalysisDatabaseAdapterTest {
         assertThat(adapter.onOffComparison(4,report)).containsEntry("status","UNAVAILABLE").containsEntry("reason_code","AMBIGUOUS_PAIR");
         when(repo.oppositeModeCandidates(4,row,"OFF")).thenReturn(List.of());
         assertThat(adapter.onOffComparison(4,report)).containsEntry("reason_code","NO_COMPATIBLE_PAIR");
+        // Cùng cấu hình nhưng khác lần lặp: không ghép, nhưng nói rõ lượt nào và lần lặp nào để người dùng chạy lại họ.
+        var otherRepetition = new LinkedHashMap<>(off.asMap()); otherRepetition.put("repetition", row.lng("repetition") + 1);
+        when(repo.oppositeModeOtherRepetitions(4,row,"OFF")).thenReturn(List.of(new Row(otherRepetition)));
+        assertThat(adapter.onOffComparison(4,report)).containsEntry("status","UNAVAILABLE").containsEntry("reason_code","REPETITION_MISMATCH")
+                .containsEntry("selected_repetition", row.lng("repetition")).containsEntry("opposite_mode","OFF")
+                .containsEntry("other_repetitions", List.of(Map.of("run_id", 2511L, "repetition", row.lng("repetition") + 1)));
+        when(repo.oppositeModeOtherRepetitions(4,row,"OFF")).thenReturn(List.of());
         var missing = new LinkedHashMap<>(off.asMap()); missing.put("id",99999L);
         when(repo.oppositeModeCandidates(4,row,"OFF")).thenReturn(List.of(off,new Row(missing)));
         assertThat(adapter.onOffComparison(4,report)).containsEntry("reason_code","CANDIDATE_SOURCE_UNAVAILABLE");

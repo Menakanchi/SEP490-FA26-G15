@@ -46,6 +46,18 @@ public class FailureAnalysisDatabaseRepository {
                 run.get("simulator_version"), run.get("purpose"), oppositeMode, run.get("id"));
     }
 
+    /** Completed opposite-mode runs that match every pairing field except {@code repetition}. Only used to explain
+     * why no pair was found; such a run is never paired, because repetitions differ by definition (ADR-065). */
+    public List<Row> oppositeModeOtherRepetitions(long project, Row run, String oppositeMode) {
+        return db.list("SELECT id, repetition FROM simulation_runs WHERE project_id=? AND scenario_id=? "
+                + "AND scenario_version_id=? AND aeb_version_id=? AND carla_vehicle_model_id=? "
+                + "AND random_seed=? AND repetition<>? AND simulator_version=? AND purpose=? AND simulator_type='CARLA' "
+                + "AND status='COMPLETED' AND aeb_mode=? AND id<>? ORDER BY repetition, id LIMIT 5",
+                project, run.get("scenario_id"), run.get("scenario_version_id"), run.get("aeb_version_id"),
+                run.get("carla_vehicle_model_id"), run.get("random_seed"), run.get("repetition"),
+                run.get("simulator_version"), run.get("purpose"), oppositeMode, run.get("id"));
+    }
+
     /** Read-only playback projection; unlike the CARLA intake list, supports every completed simulator. */
     public Row playbackRun(long project, long id) {
         return db.first("SELECT " + IDENTITY + ",simulator_type,telemetry_json, "

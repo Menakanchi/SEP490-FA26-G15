@@ -14,6 +14,55 @@ function measure(value: unknown, unit: string, allowNegative = false): Measure |
   return { value: e.value, clock: text(e.clock_id), frame: text(e.frame_id), conditional: e.status === "CONDITIONAL" };
 }
 const display = (m: Measure | null, unit: string) => m ? `${fmt(m.value)} ${unit}` : "Chưa có";
+const positiveInt = (v: unknown) => typeof v === "number" && Number.isSafeInteger(v) && v > 0 ? v : null;
+
+/** Lý do chưa có bảng AEB bật/tắt, theo `reason_code` của API on-off-comparison; câu kết thúc bằng việc người dùng có thể làm. */
+function pairUnavailableMessage(paired: Record<string, unknown>, selectedMode: unknown): string {
+  if (paired.status === "LOADING") return "Đang tìm lượt đối chứng AEB bật/tắt…";
+  const oppositeMode = paired.opposite_mode ?? (selectedMode === "ON" ? "OFF" : selectedMode === "OFF" ? "ON" : null);
+  const opposite = oppositeMode === "ON" ? "AEB bật" : oppositeMode === "OFF" ? "AEB tắt" : "AEB đối chứng";
+  const rerun = "Chạy lại họ kịch bản có chọn “Chạy thêm lượt AEB tắt” để có cặp mới.";
+  switch (String(paired.reason_code ?? "")) {
+    case "REPETITION_MISMATCH": {
+      const selected = positiveInt(paired.selected_repetition);
+      const others = (Array.isArray(paired.other_repetitions) ? paired.other_repetitions.map(object) : [])
+        .map(o => ({ run: positiveInt(o.run_id), repetition: positiveInt(o.repetition) }))
+        .filter(o => o.run !== null && o.repetition !== null);
+      if (selected === null || others.length === 0) return `Lượt ${opposite} cùng cấu hình có số lần lặp khác lượt này, nên chưa ghép được cặp. ${rerun}`;
+      const list = others.map(o => `lượt ${o.run} (lần lặp ${o.repetition})`).join(", ");
+      return `Chưa ghép được cặp: lượt ${opposite} cùng biến thể, seed, xe và phiên bản AEB là ${list}, còn lượt này là lần lặp ${selected}. `
+        + `Hệ thống chỉ ghép hai lượt cùng lần lặp; lệch số thường do lượt được tạo trước bản sửa ngày 01/12/2026. ${rerun}`;
+    }
+    case "NO_COMPATIBLE_PAIR":
+      return `Chưa có lượt ${opposite} đã hoàn tất khớp với lượt này (cùng biến thể, seed, xe, phiên bản AEB, lần lặp và điều kiện ghi nhận). ${rerun}`;
+    case "AMBIGUOUS_PAIR":
+      return `Có nhiều hơn một lượt ${opposite} khớp với lượt này, nên hệ thống không tự chọn lượt đối chứng.`;
+    case "TOO_MANY_CANDIDATES":
+      return `Có hơn 16 lượt ${opposite} cùng cấu hình, nên hệ thống không tự chọn lượt đối chứng.`;
+    case "CANDIDATE_SOURCE_UNAVAILABLE":
+    case "CANDIDATE_SOURCE_INVALID":
+      return `Có lượt ${opposite} cùng cấu hình nhưng kết quả gốc của lượt đó bị thiếu hoặc không hợp lệ, nên chưa so sánh được.`;
+    case "REPORT_IDENTITY_CHANGED":
+    case "REPORT_PRODUCER_SOURCE_MISMATCH":
+      return "Thông tin hoặc kết quả gốc của lượt này đã đổi sau lần phân tích đang xem. Phân tích lại lượt này rồi xem lại phần đối chứng.";
+    case "REPORT_IDENTITY_MISSING":
+    case "REPORT_IDENTITY_INVALID":
+      return "Kết quả phân tích này không ghi mã lượt chạy, nên không tìm được lượt đối chứng AEB bật/tắt.";
+    case "CURRENT_RUN_UNAVAILABLE":
+      return "Chỉ ghép cặp cho lượt CARLA đã hoàn tất trong project đang mở; không tìm thấy lượt này theo điều kiện đó.";
+    case "MODE_UNKNOWN":
+      return "Lượt này không ghi rõ AEB bật hay tắt, nên không ghép được cặp đối chứng.";
+    case "SOURCE_INVALID":
+      return "Kết quả gốc của lượt này chưa đầy đủ, nên không ghép được cặp đối chứng.";
+    case "PAIR_CHANGED_RECHECK":
+      return "Dữ liệu lượt chạy vừa thay đổi trong lúc ghép cặp. Tải lại trang để thử lại.";
+    case "LOAD_FAILED":
+    case "":
+      return "Không tải được dữ liệu đối chứng AEB bật/tắt. Tải lại trang để thử lại.";
+    default:
+      return `Chưa ghép được cặp đối chứng AEB bật/tắt (mã ${String(paired.reason_code)}).`;
+  }
+}
 
 /** Present the claims already made by the report; calculations and diagnosis remain on the server. */
 export function FailureAnalysisV3Report({ data, declaredIdentity, project, families = [], pairedComparison }: {
@@ -196,6 +245,8 @@ export function FailureAnalysisV3Report({ data, declaredIdentity, project, famil
       {!usePaired && reduction && <p>Chênh lệch tốc độ (tắt − bật): {display(reduction, "m/s")}.</p>}
       <p className="analysis-caption">Hai lượt có điều kiện khớp theo thông tin đã ghi; chênh lệch chưa chứng minh toàn bộ là do AEB.</p>
       {usePaired && <p className="analysis-caption">Quãng đường dừng tính từ lúc ghi nhận lệnh phanh tới khi dừng hẳn trong dữ liệu từng khung (không ngoại suy). Quãng đường đến va chạm kết thúc tại mốc riêng của mỗi lượt.</p>}
-    </section> : <p>Chưa có dữ liệu đối chứng AEB bật/tắt phù hợp.</p>}
+    </section> : <section aria-label="So sánh AEB bật và tắt"><h3>So sánh AEB bật và tắt</h3>
+      <p role="status">{pairUnavailableMessage(paired, modeKnown ? mode.value : null)}</p>
+    </section>}
   </article>;
 }

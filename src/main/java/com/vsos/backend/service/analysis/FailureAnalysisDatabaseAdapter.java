@@ -356,6 +356,18 @@ public class FailureAnalysisDatabaseAdapter {
                 if (matchedRow != null) return pairUnavailable(project, reportId, rawId, "AMBIGUOUS_PAIR");
                 matchedRow = candidate; matchedRun = r; matchedComparison = comparison; matchedSha = sha256(other.bytes());
             }
+            if (matchedRow == null && candidates.isEmpty()) {
+                // Lượt đối chứng cùng cấu hình nhưng khác lần lặp (vd. run tạo trước bản sửa 83ccd6c8): nói rõ để người dùng chạy lại họ.
+                List<Map<String,Object>> others = db.oppositeModeOtherRepetitions(project, current, opposite).stream()
+                        .map(r -> obj("run_id", r.lng("id"), "repetition", r.lng("repetition"))).toList();
+                if (!others.isEmpty()) {
+                    Map<String,Object> result = new LinkedHashMap<>(pairUnavailable(project, reportId, rawId, "REPETITION_MISMATCH"));
+                    result.put("selected_repetition", current.lng("repetition"));
+                    result.put("opposite_mode", opposite);
+                    result.put("other_repetitions", others);
+                    return result;
+                }
+            }
             if (matchedRow == null) return pairUnavailable(project, reportId, rawId, "NO_COMPATIBLE_PAIR");
             Row now = db.run(project, id), otherNow = db.run(project, matchedRow.lng("id"));
             if (now == null || otherNow == null || !signature(List.of(current, matchedRow)).equals(signature(List.of(now, otherNow)))
