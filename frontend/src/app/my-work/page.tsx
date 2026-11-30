@@ -113,7 +113,7 @@ function MyWorkContent() {
   const overdue = tasks.filter((t) => t.task.overdue).length;
   const inReview = tasks.filter((t) => t.task.status === "REVIEW").length;
   const pendingReports = (work?.reports ?? []).filter((r) => r.status === "SUBMITTED").length;
-  const projectTasks = tasks.filter((t) => draft.projectId !== "" && t.task.project?.id === draft.projectId);
+  const projectTasks = tasks.filter((t) => t.task.status !== "DONE" && draft.projectId !== "" && t.task.project?.id === draft.projectId);
 
   const [taskPage, setTaskPage] = useState(1);
   const taskTotal = tasks.length;
@@ -152,6 +152,7 @@ function MyWorkContent() {
   };
 
   const openReportFor = (t: MyTask | null) => {
+    if (t?.task.status === "DONE") return;
     if (t && !work?.projects.some((p) => p.id === t.task.project?.id)) return;
     setFormError(null);
     setReportFile(null);
@@ -164,6 +165,10 @@ function MyWorkContent() {
     if (submitting) return;
     if (draft.projectId === "" || !work?.projects.some((p) => p.id === draft.projectId)) {
       setFormError("Chọn project đang hoạt động để nộp báo cáo");
+      return;
+    }
+    if (draft.taskId !== "" && !projectTasks.some((t) => t.task.id === draft.taskId)) {
+      setFormError("Task đã hoàn thành hoặc thay đổi; hãy chọn lại task.");
       return;
     }
     if (reportFile && (reportFile.size === 0 || reportFile.size > REPORT_ATTACHMENT_MAX_BYTES)) {
@@ -410,8 +415,8 @@ function MyWorkContent() {
                         )}
                         <PillButton
                           className="px-4 py-2 text-[12px]"
-                          disabled={!work?.projects.some((p) => p.id === t.task.project?.id)}
-                          title={!t.task.project ? "Task chưa gắn project; nộp báo cáo theo project ở nút Nộp báo cáo" : undefined}
+                          disabled={done || !work?.projects.some((p) => p.id === t.task.project?.id)}
+                          title={done ? "Task đã hoàn thành, không nộp thêm báo cáo" : !t.task.project ? "Task chưa gắn project; nộp báo cáo theo project ở nút Nộp báo cáo" : undefined}
                           onClick={() => openReportFor(t)}
                         >
                           Báo cáo
