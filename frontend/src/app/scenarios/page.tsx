@@ -350,13 +350,13 @@ export default function ScenarioFamiliesPage() {
           <p className="px-5 pb-3 text-[12px] text-vehicsim-muted xl:hidden">Vuốt ngang để xem thêm thông tin và thao tác →</p>
         )}
         {!!pagedItems?.length && (
-          <TableScroll label="Bảng họ kịch bản" minWidth={985}>
+          <TableScroll label="Bảng họ kịch bản" minWidth={1035}>
             <div className="flex h-11 items-center border-y border-solid border-slate-700 bg-slate-800 px-5 text-[12.5px] font-black uppercase tracking-wider text-white">
               <span className="w-[45px] shrink-0 pr-2 text-center font-bold">STT</span>
               <span className="w-[200px] shrink-0 pr-4">Họ kịch bản</span>
               <span className="min-w-[190px] flex-1 pr-4">Không gian tham số</span>
-              <span className="w-[85px] shrink-0">Biến thể</span>
-              <span className="w-[95px] shrink-0">Lượt chạy</span>
+              <span className="w-[100px] shrink-0 pr-3">Biến thể</span>
+              <span className="w-[130px] shrink-0 pr-3">Lượt chạy</span>
               <span className="w-[120px] shrink-0 pr-2">Lỗi baseline</span>
               <span className="w-[85px] shrink-0">Ngày tạo</span>
               <span className="w-[215px] shrink-0 text-center">Thao tác</span>
@@ -416,7 +416,7 @@ export default function ScenarioFamiliesPage() {
                     onClick={() => toggleVariants(f)}
                     aria-expanded={openVariants === f.id}
                     title="Bấm để xem danh sách biến thể"
-                    className="group flex w-[85px] shrink-0 cursor-pointer flex-col gap-[2px] rounded-md border border-solid border-vehicsim-line-strong bg-vehicsim-surface px-1.5 py-1 text-left hover:bg-vehicsim-soft"
+                    className="group mr-3 flex w-[88px] shrink-0 cursor-pointer flex-col gap-[2px] rounded-md border border-solid border-vehicsim-line-strong bg-vehicsim-surface px-1.5 py-1 text-left hover:bg-vehicsim-soft"
                   >
                     <span className="text-[13px] font-bold text-vehicsim-ink group-hover:text-vehicsim-decision">
                       {shown.variants} biến thể
@@ -429,11 +429,11 @@ export default function ScenarioFamiliesPage() {
                       </span>
                     )}
                   </button>
-                  <span className="flex w-[95px] shrink-0 flex-col text-[12px] text-vehicsim-muted">
+                  <span className="flex w-[130px] min-w-0 shrink-0 flex-col gap-1 pr-3 text-[12px] text-vehicsim-muted">
                     <span>
                       <b className="text-vehicsim-ink font-bold">{shown.runs.COMPLETED ?? 0}</b> đã xong
                     </span>
-                    <span className="text-[10.5px] text-vehicsim-faint" title="Gồm lượt baseline, lượt AEB tắt, lượt của tối ưu MOBO và kiểm thử hồi quy">
+                    <span className="text-[10.5px] leading-tight text-vehicsim-faint" title="Gồm lượt baseline, lượt AEB tắt, lượt của tối ưu MOBO và kiểm thử hồi quy">
                       gồm mọi loại lượt chạy
                     </span>
                     {!old && pending > 0 && (
@@ -442,7 +442,7 @@ export default function ScenarioFamiliesPage() {
                         onClick={() => toggleRuns(f)}
                         aria-expanded={openRuns === f.id}
                         title="Bấm để xem và hủy từng lượt đang chờ / đang chạy"
-                        className={cx(compactActionClass, "flex-col items-start text-left text-[11px]")}
+                        className={cx(compactActionClass, "w-full flex-col items-start gap-0.5 px-2 text-left text-[11px] leading-tight")}
                       >
                         {waitingRunsLines(f.runs).map((line) => (
                           <span key={line} className="block">

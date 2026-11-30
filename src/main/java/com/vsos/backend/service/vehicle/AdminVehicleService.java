@@ -20,8 +20,8 @@ import java.util.Set;
 
 /**
  * ADR-077: ADMIN quản lý danh mục mẫu xe — thêm, đổi tên hiển thị, ẩn / hiện; không xoá và không sửa thông số vật lý
- * (run cũ phải tái lập được với đúng thông số). Ẩn = {@code is_supported = FALSE}: mẫu xe biến khỏi danh mục và lựa chọn xe
- * của mọi role khác; project / run đang dùng xe đó giữ nguyên.
+ * (run cũ phải tái lập được với đúng thông số). Ẩn = {@code is_hidden = TRUE} (ADR-080): mẫu xe biến khỏi danh mục và lựa chọn xe
+ * của mọi role khác; project / run đang dùng xe đó giữ nguyên. {@code is_supported} là chuyện khác: FALSE = chỉ để xem.
  */
 @Service
 public class AdminVehicleService {
@@ -44,7 +44,7 @@ public class AdminVehicleService {
                 SELECT m.*,
                        (SELECT COUNT(*) FROM projects p WHERE p.carla_vehicle_model_id = m.id) AS project_count,
                        (SELECT COUNT(*) FROM simulation_runs r WHERE r.carla_vehicle_model_id = m.id) AS total_run_count
-                  FROM carla_vehicle_models m ORDER BY m.is_supported DESC, m.id
+                  FROM carla_vehicle_models m ORDER BY m.is_hidden, m.id DESC
                 """)) {
             Map<String, Object> item = new LinkedHashMap<>();
             item.put("id", row.lng("id"));
@@ -56,6 +56,7 @@ public class AdminVehicleService {
             item.put("mass_kg", row.dbl("mass_kg"));
             item.put("max_brake_decel_mps2", row.dbl("max_brake_decel_mps2"));
             item.put("is_supported", row.bool("is_supported"));
+            item.put("is_hidden", row.bool("is_hidden"));
             item.put("project_count", row.lng("project_count"));
             item.put("total_run_count", row.lng("total_run_count"));
             out.add(item);
@@ -69,6 +70,7 @@ public class AdminVehicleService {
         Row row = require(id, false);
         Map<String, Object> out = catalog.detail(null, id);
         out.put("display_name", row.str("display_name"));
+        out.put("is_hidden", row.bool("is_hidden"));
         out.put("num_wheels", row.getInt("num_wheels"));
         out.put("project_count", count("SELECT COUNT(*) FROM projects WHERE carla_vehicle_model_id = ?", id));
         out.put("total_run_count", count("SELECT COUNT(*) FROM simulation_runs WHERE carla_vehicle_model_id = ?", id));
@@ -110,11 +112,12 @@ public class AdminVehicleService {
     @Transactional
     public Map<String, Object> setHidden(long actor, long id, boolean hidden) {
         Row row = require(id, true);
-        if (hidden && row.bool("is_supported")
-                && count("SELECT COUNT(*) FROM carla_vehicle_models WHERE is_supported = TRUE") <= 1) {
+        // Còn ít nhất một model cho project chọn được (đang hỗ trợ và không ẩn).
+        if (hidden && !row.bool("is_hidden") && row.bool("is_supported")
+                && count("SELECT COUNT(*) FROM carla_vehicle_models WHERE is_supported = TRUE AND is_hidden = FALSE") <= 1) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Cần giữ ít nhất một mẫu xe đang hiện để tạo project");
         }
-        db.update("UPDATE carla_vehicle_models SET is_supported = ? WHERE id = ?", !hidden, id);
+        db.update("UPDATE carla_vehicle_models SET is_hidden = ? WHERE id = ?", hidden, id);
         AuditLog.event(hidden ? "vehicle.hide" : "vehicle.show", "success", "vehicle_id", id, "by", actor);
         return detail(id);
     }

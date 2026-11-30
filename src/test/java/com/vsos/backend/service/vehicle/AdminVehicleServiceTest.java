@@ -35,11 +35,16 @@ class AdminVehicleServiceTest {
     }
 
     private static Row model(boolean supported) {
+        return model(supported, false);
+    }
+
+    private static Row model(boolean supported, boolean hidden) {
         Map<String, Object> m = new HashMap<>();
         m.put("id", 3L);
         m.put("display_name", "Xe");
         m.put("num_wheels", 4);
         m.put("is_supported", supported ? 1 : 0);
+        m.put("is_hidden", hidden ? 1 : 0);
         return new Row(m);
     }
 
@@ -74,16 +79,29 @@ class AdminVehicleServiceTest {
         verify(db, times(1)).update(anyString(), any(Object[].class));
     }
 
+    private static final String SELECTABLE = "SELECT COUNT(*) FROM carla_vehicle_models WHERE is_supported = TRUE AND is_hidden = FALSE";
+
     @Test
-    void cannotHideTheLastVisibleModelButCanHideOthersAndShow() {
+    void hidingUsesIsHiddenAndKeepsAtLeastOneSelectableModel() {
+        // ADR-080: ẩn ghi is_hidden, không đụng is_supported.
         when(db.first(startsWith("SELECT * FROM carla_vehicle_models WHERE id = ?"), any(Object[].class))).thenReturn(model(true));
-        when(db.scalar(eq("SELECT COUNT(*) FROM carla_vehicle_models WHERE is_supported = TRUE"), any(Object[].class))).thenReturn(1L);
+        when(db.scalar(eq(SELECTABLE), any(Object[].class))).thenReturn(1L);
         assertThatThrownBy(() -> service.setHidden(1L, 3L, true)).isInstanceOf(ResponseStatusException.class);
 
-        when(db.scalar(eq("SELECT COUNT(*) FROM carla_vehicle_models WHERE is_supported = TRUE"), any(Object[].class))).thenReturn(2L);
+        when(db.scalar(eq(SELECTABLE), any(Object[].class))).thenReturn(2L);
         service.setHidden(1L, 3L, true);
-        verify(db).update(anyString(), eq(false), eq(3L));
+        verify(db).update(eq("UPDATE carla_vehicle_models SET is_hidden = ? WHERE id = ?"), eq(true), eq(3L));
         service.setHidden(1L, 3L, false);
-        verify(db).update(anyString(), eq(true), eq(3L));
+        verify(db).update(eq("UPDATE carla_vehicle_models SET is_hidden = ? WHERE id = ?"), eq(false), eq(3L));
+        verify(db, never()).update(contains("is_supported"), any(Object[].class));
+    }
+
+    @Test
+    void viewOnlyModelCanBeHiddenWithoutTheSelectableGuard() {
+        // Xe chỉ để xem (is_supported = FALSE, vd. xe tải HGV) không phải xe cho chọn cuối cùng.
+        when(db.first(startsWith("SELECT * FROM carla_vehicle_models WHERE id = ?"), any(Object[].class))).thenReturn(model(false));
+        when(db.scalar(eq(SELECTABLE), any(Object[].class))).thenReturn(1L);
+        service.setHidden(1L, 3L, true);
+        verify(db).update(eq("UPDATE carla_vehicle_models SET is_hidden = ? WHERE id = ?"), eq(true), eq(3L));
     }
 }

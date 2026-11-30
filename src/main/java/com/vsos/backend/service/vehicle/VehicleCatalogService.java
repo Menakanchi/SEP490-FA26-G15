@@ -30,16 +30,16 @@ public class VehicleCatalogService {
     }
 
     /**
-     * Mẫu xe đang hiện (ADMIN ẩn bằng {@code is_supported = FALSE}, ADR-077), xe project đang dùng trước, rồi theo id. Danh mục là chung (ADR-038), nên không có project
+     * Mẫu xe chưa bị ADMIN ẩn, mới thêm trước ({@code is_hidden = FALSE}, ADR-080; xe {@code is_supported = FALSE} vẫn hiện dạng chỉ xem), xe project đang dùng trước, rồi theo id. Danh mục là chung (ADR-038), nên không có project
      * ({@code projectId = null}) vẫn trả đủ: không xe nào {@code in_use}, {@code run_count} = 0.
      */
     public List<Map<String, Object>> list(Long projectId) {
         Long inUse = projectVehicleId(projectId);
         List<Map<String, Object>> out = new ArrayList<>();
         List<Row> rows = projectId == null
-                ? db.list("SELECT m.* FROM carla_vehicle_models m WHERE m.is_supported = TRUE ORDER BY m.id")
+                ? db.list("SELECT m.* FROM carla_vehicle_models m WHERE m.is_hidden = FALSE ORDER BY m.id DESC")
                 : db.list("SELECT m.*, (SELECT COUNT(*) FROM simulation_runs r WHERE r.project_id = ? AND r.carla_vehicle_model_id = m.id) "
-                        + "AS run_count FROM carla_vehicle_models m WHERE m.is_supported = TRUE ORDER BY m.id", projectId);
+                        + "AS run_count FROM carla_vehicle_models m WHERE m.is_hidden = FALSE ORDER BY m.id DESC", projectId);
         for (Row row : rows) {
             Map<String, Object> item = summary(row, inUse);
             item.put("run_count", projectId == null ? 0L : row.lng("run_count"));

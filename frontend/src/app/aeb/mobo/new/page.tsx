@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { VehicSimPage } from "@/components/VehicSimPage";
 import { useVehicSimContext } from "@/components/VehicSimContext";
-import { ErrorNote, PillButton, cx } from "@/components/VehicSimUi";
+import { ErrorNote, PillButton } from "@/components/VehicSimUi";
 import { vehicsimApi } from "@/services/vehicsim";
 import type { CarlaStatus } from "@/types/vehicsim";
 import { VehicSimSelect } from "@/components/VehicSimSelect";
@@ -54,8 +54,10 @@ export default function AebMoboNewPage() {
   const [name, setName] = useState("");
   const [maxTrials, setMaxTrials] = useState(10);
   const [nInitialPoints, setNInitialPoints] = useState(5);
-  const [selectedSimulator, setSimulatorType] = useState<"KINEMATIC" | "CARLA">("KINEMATIC");
-  const simulatorType = source ? source.reference.simulator.startsWith("carla-") ? "CARLA" : "KINEMATIC" : selectedSimulator;
+  // Đợt tối ưu chỉ chạy trên CARLA 3D (bỏ lựa chọn bộ động học theo yêu cầu 01/12/2026).
+  const simulatorType = "CARLA" as const;
+  // Tập dữ liệu / handoff nguồn chạy bằng bộ động học thì không mở đợt CARLA trên đó được.
+  const sourceNotCarla = Boolean(source && !source.reference.simulator.startsWith("carla-"));
   const [carlaStatus, setCarlaStatus] = useState<CarlaStatus | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const submissionLock = useRef(false);
@@ -223,59 +225,23 @@ export default function AebMoboNewPage() {
             </label>
           </div>
 
-          {/* CHỌN BỘ MÔ PHỎNG */}
+          {/* MÔI TRƯỜNG MÔ PHỎNG: chỉ CARLA 3D */}
           <div className="flex flex-col gap-2">
-            <span className="text-[13px] font-bold text-vehicsim-ink">
-              Chọn môi trường mô phỏng *
-            </span>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <button
-                type="button"
-                onClick={() => setSimulatorType("KINEMATIC")}
-                disabled={linked}
-                aria-pressed={simulatorType === "KINEMATIC"}
-                className={cx(
-                  "flex min-h-[44px] flex-wrap items-center justify-between gap-2 rounded-xl border px-4 py-2 text-left transition",
-                  simulatorType === "KINEMATIC"
-                    ? "border-vehicsim-primary bg-vehicsim-primary/5 shadow-xs ring-1 ring-vehicsim-primary"
-                    : "border-vehicsim-line-strong bg-vehicsim-surface hover:bg-vehicsim-soft text-vehicsim-muted hover:text-vehicsim-ink"
+            <span className="text-[13px] font-bold text-vehicsim-ink">Môi trường mô phỏng</span>
+            <div className="flex min-h-[44px] flex-wrap items-center justify-between gap-2 rounded-xl border border-vehicsim-primary bg-vehicsim-primary/5 px-4 py-2 ring-1 ring-vehicsim-primary">
+              <div className="flex min-w-0 items-center gap-2">
+                <span className="text-[13.5px] font-bold text-vehicsim-ink">Mô phỏng CARLA 3D (OpenSCENARIO)</span>
+                {carlaStatus && !carlaStatus.connected && (
+                  <span className="text-[11px] font-semibold text-amber-700">(Chưa kết nối)</span>
                 )}
-              >
-                <span className="text-[13.5px] font-bold text-vehicsim-ink">
-                  Mô phỏng Động học (Kinematic)
-                </span>
-                <span className="rounded-md bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[11.5px] font-bold text-emerald-900">
-                  Động học
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setSimulatorType("CARLA")}
-                disabled={linked}
-                aria-pressed={simulatorType === "CARLA"}
-                className={cx(
-                  "flex min-h-[44px] flex-wrap items-center justify-between gap-2 rounded-xl border px-4 py-2 text-left transition",
-                  simulatorType === "CARLA"
-                    ? "border-vehicsim-primary bg-vehicsim-primary/5 shadow-xs ring-1 ring-vehicsim-primary"
-                    : "border-vehicsim-line-strong bg-vehicsim-surface hover:bg-vehicsim-soft text-vehicsim-muted hover:text-vehicsim-ink"
-                )}
-              >
-                <div className="flex items-center gap-2 min-w-0">
-                  <span className="text-[13.5px] font-bold text-vehicsim-ink">
-                    Mô phỏng CARLA 3D (OpenSCENARIO)
-                  </span>
-                  {carlaStatus && !carlaStatus.connected && (
-                    <span className="text-[11px] font-semibold text-amber-700">
-                      (Chưa kết nối)
-                    </span>
-                  )}
-                </div>
-                <span className="rounded-md bg-sky-50 border border-sky-200 px-2 py-0.5 text-[11.5px] font-bold text-sky-900 shrink-0">
-                  CARLA 3D
-                </span>
-              </button>
+              </div>
+              <span className="shrink-0 rounded-md border border-sky-200 bg-sky-50 px-2 py-0.5 text-[11.5px] font-bold text-sky-900">CARLA 3D</span>
             </div>
+            {sourceNotCarla && (
+              <p role="alert" className="text-[12.5px] font-semibold text-vehicsim-danger">
+                Tập dữ liệu này được chạy bằng bộ động học. Tối ưu chỉ hỗ trợ CARLA 3D, hãy chọn tập dữ liệu từ lượt chạy CARLA.
+              </p>
+            )}
           </div>
 
           {/* GHI CHÚ GIẢI THÍCH THAM SỐ MOBO */}
@@ -296,12 +262,10 @@ export default function AebMoboNewPage() {
             <PillButton variant="light" href="/aeb/mobo">
               Hủy bỏ
             </PillButton>
-            <PillButton variant="dark" type="submit" disabled={submitting || !canWrite || !scenarioId || (linked && !source)}>
+            <PillButton variant="dark" type="submit" disabled={submitting || !canWrite || !scenarioId || (linked && !source) || sourceNotCarla}>
               {submitting
                 ? "Đang khởi tạo…"
-                : simulatorType === "CARLA"
-                ? "Bắt đầu tối ưu trên CARLA 3D"
-                : "Bắt đầu tối ưu nhanh (Kinematic)"}
+                : "Bắt đầu tối ưu trên CARLA 3D"}
             </PillButton>
           </div>
         </form>

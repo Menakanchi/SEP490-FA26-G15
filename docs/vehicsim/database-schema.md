@@ -573,7 +573,8 @@ HGV 1,77 (CARLA). Bộ động học / AEB dùng min(`MAX_DECELERATION`, giới 
 | `max_speed_mps` | DECIMAL(6,2) |  |  |  | Tốc độ tối đa (m/s) — đối chiếu, không ép vào CARLA. |
 | `max_brake_decel_mps2` | DECIMAL(5,2) | ✓ |  |  | Giới hạn phanh của xe — bộ động học dùng; AEB không xin quá mức này. |
 | `carla_full_brake_decel_mps2` | DECIMAL(5,2) |  |  |  | Đo trên CARLA: giảm tốc khi phanh 100% — controller CARLA đổi giảm tốc AEB ra bàn đạp; NULL = mặc định 4,6 (TD-17). |
-| `is_supported` | BOOLEAN | ✓ | `TRUE` |  | Còn cho project chọn xe này không. |
+| `is_supported` | BOOLEAN | ✓ | `TRUE` |  | Còn cho project chọn xe này không. `FALSE` = chỉ để xem: vẫn hiện trong danh mục Phương tiện (vd. xe tải HGV). |
+| `is_hidden` | BOOLEAN | ✓ | `FALSE` |  | ADMIN ẩn model (migration 033, [ADR-080](../adr/ADR-080-an-model-xe-tach-khoi-ho-tro.md)): không hiện trong danh mục và không cho chọn ở role khác; project / run cũ giữ nguyên. |
 
 CHECK: `ck_cvm_dims`, `ck_cvm_wheels`, `ck_cvm_physics`, `ck_cvm_center_of_mass`.
 

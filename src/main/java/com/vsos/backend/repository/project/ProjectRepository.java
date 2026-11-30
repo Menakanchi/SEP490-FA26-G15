@@ -123,9 +123,9 @@ public class ProjectRepository {
 
     public Long supportedVehicle(Long vehicleId) {
         Row row = vehicleId == null
-                ? db.first("SELECT id FROM carla_vehicle_models WHERE is_supported = TRUE ORDER BY carla_blueprint_id = ? DESC, id LIMIT 1",
+                ? db.first("SELECT id FROM carla_vehicle_models WHERE is_supported = TRUE AND is_hidden = FALSE ORDER BY carla_blueprint_id = ? DESC, id LIMIT 1",
                 DEFAULT_VEHICLE)
-                : db.first("SELECT id FROM carla_vehicle_models WHERE id = ? AND is_supported = TRUE", vehicleId);
+                : db.first("SELECT id FROM carla_vehicle_models WHERE id = ? AND is_supported = TRUE AND is_hidden = FALSE", vehicleId);
         return row == null ? null : row.lng("id");
     }
 
@@ -133,7 +133,7 @@ public class ProjectRepository {
         return db.list("""
                 SELECT id, COALESCE(NULLIF(display_name, ''), carla_blueprint_id) AS name, carla_blueprint_id = ? AS is_default,
                        length_m, width_m, mass_kg, max_brake_decel_mps2
-                  FROM carla_vehicle_models WHERE is_supported = TRUE ORDER BY is_default DESC, name
+                  FROM carla_vehicle_models WHERE is_supported = TRUE AND is_hidden = FALSE ORDER BY is_default DESC, name
                 """, DEFAULT_VEHICLE);
     }
 

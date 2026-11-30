@@ -335,6 +335,7 @@ CREATE TABLE carla_vehicle_models (
   max_brake_decel_mps2        DECIMAL(5,2) NOT NULL COMMENT 'Giới hạn phanh của xe — bộ động học dùng; AEB không xin quá mức này',
   carla_full_brake_decel_mps2 DECIMAL(5,2) NULL COMMENT 'Đo trên CARLA: giảm tốc khi phanh 100% — runner đổi giảm tốc AEB ra bàn đạp (TD-17)',
   is_supported                BOOLEAN NOT NULL DEFAULT TRUE,
+  is_hidden                   BOOLEAN NOT NULL DEFAULT FALSE COMMENT 'ADMIN ẩn model khỏi danh mục và lựa chọn của role khác (ADR-080); khác is_supported',
   PRIMARY KEY (id),
   UNIQUE KEY uq_cvm_blueprint (carla_blueprint_id),
   CONSTRAINT ck_cvm_dims   CHECK (length_m > 0 AND width_m > 0 AND height_m > 0),

@@ -31,8 +31,8 @@ export const EN: Record<string, string> = {
 
   // Sidebar: nhóm
   "Tổng quan & Thiết bị": "Overview & Devices",
-  "Quy trình kiểm thử (5 bước)": "Testing workflow (5 steps)",
-  "Hành trình kiểm thử (5 bước)": "Testing journey (5 steps)",
+  "Quy trình kiểm thử": "Testing workflow",
+  "Hành trình kiểm thử": "Testing journey",
   "Không gian làm việc": "Workspace",
   "Hệ thống & Quản trị": "System & Administration",
   "Hệ thống & Cài đặt": "System & Settings",

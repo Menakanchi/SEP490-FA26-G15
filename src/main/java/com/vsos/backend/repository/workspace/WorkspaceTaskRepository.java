@@ -35,12 +35,9 @@ public class WorkspaceTaskRepository {
               LEFT JOIN projects p ON p.id = t.project_id
             """;
     private static final String SELECT = COLUMNS + FROM;
-    /** Chưa xong trước, rồi ưu tiên cao trước, rồi hạn gần trước (không hạn để cuối), rồi mới nhất. */
+    /** Task mới tạo lên đầu (yêu cầu 01/12/2026; trước đây sắp theo trạng thái, ưu tiên, hạn). */
     private static final String ORDER = """
-             ORDER BY t.status = 'DONE',
-                      FIELD(t.priority, 'URGENT', 'HIGH', 'MEDIUM', 'LOW'),
-                      t.due_date IS NULL, t.due_date,
-                      t.id DESC
+             ORDER BY t.id DESC
             """;
 
     private final Db db;
@@ -178,10 +175,7 @@ public class WorkspaceTaskRepository {
             args.add(projectId);
         }
         sql.append("""
-                 ORDER BY t.status = 'DONE',
-                          FIELD(t.priority, 'URGENT', 'HIGH', 'MEDIUM', 'LOW'),
-                          t.due_date IS NULL, t.due_date,
-                          t.id DESC
+                 ORDER BY t.id DESC
                 """);
         return db.list(sql.toString(), args.toArray()).stream().map(WorkspaceTaskRepository::toItem).toList();
     }

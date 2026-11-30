@@ -10,7 +10,9 @@ import editor from "./AdminEditor.module.css";
 
 const message = (error: unknown) => error instanceof Error ? error.message : "Không thực hiện được thao tác. Hãy thử lại.";
 const num = (value: unknown, unit = "") => value == null || value === "" ? "—" : `${String(value)}${unit ? " " + unit : ""}`;
-const visible = (row: AdminRow) => row.is_supported === true || row.is_supported === 1;
+/** ADR-080: "Ẩn" là is_hidden; is_supported = false nghĩa là chỉ để xem (vẫn hiện trong danh mục, không cho project chọn). */
+const visible = (row: AdminRow) => !(row.is_hidden === true || row.is_hidden === 1);
+const selectable = (row: AdminRow) => row.is_supported === true || row.is_supported === 1;
 const nameOf = (row: AdminRow) => String(row.display_name || row.name || row.carla_blueprint_id || `Xe #${row.id}`);
 
 /** Trường của form thêm mẫu xe; thông số chỉ nhập lúc tạo, không sửa được sau đó (ADR-077). */
@@ -167,7 +169,7 @@ export function AdminVehiclesTable() {
                   <td>{num(row.length_m)} × {num(row.width_m)} × {num(row.height_m)} m</td>
                   <td>{num(row.mass_kg, "kg")}</td>
                   <td>{String(row.project_count ?? 0)} project · {String(row.total_run_count ?? 0)} lượt chạy</td>
-                  <td><span className={`${styles.status} ${visible(row) ? styles.active : styles.inactive}`}>{visible(row) ? "Đang hiện" : "Đã ẩn"}</span></td>
+                  <td><span className={`${styles.status} ${visible(row) ? styles.active : styles.inactive}`}>{visible(row) ? "Đang hiện" : "Đã ẩn"}</span>{!selectable(row) && <small className={styles.email}>Chỉ xem, project không chọn được</small>}</td>
                 </tr>)}</tbody>
               </table>
             </div>}
@@ -176,7 +178,7 @@ export function AdminVehiclesTable() {
       labelId="admin-vehicle-detail-title"
       eyebrow="CHI TIẾT MODEL XE"
       title={nameOf(detail)}
-      subtitle={`${String(detail.carla_blueprint_id)} · ID #${detail.id} · ${visible(detail) ? "Đang hiện" : "Đã ẩn"}`}
+      subtitle={`${String(detail.carla_blueprint_id)} · ID #${detail.id} · ${visible(detail) ? "Đang hiện" : "Đã ẩn"}${selectable(detail) ? "" : " · Chỉ xem"}`}
       returnFocusTo={returnFocusTo}
       onClose={() => setDetail(undefined)}
       sections={[

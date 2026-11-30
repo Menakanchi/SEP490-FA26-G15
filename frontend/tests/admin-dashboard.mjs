@@ -102,7 +102,7 @@ try{
   assert.equal(await nav().getByText("Hệ thống & Quản trị",{exact:true}).count(),1);
   assert.equal(await nav().getByText("Quản trị hệ thống",{exact:true}).count(),1);
   assert.deepEqual(await nav().locator("a[href]").evaluateAll(nodes=>nodes.map(n=>n.getAttribute("href"))),[...resources.map(r=>"/admin/"+r),"/admin/vehicles"],"Admin navigation contains only the administration pages (gồm Model xe, ADR-077)");
-  for(const technicalSection of ["Tổng quan & Thiết bị","Quy trình kiểm thử (5 bước)","Không gian làm việc"]){
+  for(const technicalSection of ["Tổng quan & Thiết bị","Quy trình kiểm thử","Không gian làm việc"]){
    assert.equal(await nav().getByText(technicalSection,{exact:true}).count(),0,`Admin must not see ${technicalSection}`);
   }
   assert.deepEqual(await nav().locator('a[href^="/admin/"]').evaluateAll(nodes=>nodes.map(n=>n.getAttribute("href"))),[...resources.map(r=>"/admin/"+r),"/admin/vehicles"]);
@@ -150,7 +150,7 @@ try{
   await page.getByRole("heading",{name:"Trang này yêu cầu quyền truy cập",exact:true}).waitFor();
   assert.equal(await frame.count(),0);assert.equal(reads.length,count);
   if(otherRole==="ENGINEER"||otherRole==="REVIEWER"){
-   assert(await nav().getByText("Quy trình kiểm thử (5 bước)",{exact:true}).isVisible(),`${otherRole} retains technical navigation`);
+   assert(await nav().getByText("Quy trình kiểm thử",{exact:true}).isVisible(),`${otherRole} retains technical navigation`);
    assert.equal(await nav().getByRole("link",{name:"Nhiệm vụ & Báo cáo",exact:true}).getAttribute("href"),"/my-work");
   }
  }
