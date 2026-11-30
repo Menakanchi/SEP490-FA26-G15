@@ -181,6 +181,9 @@ public class OptimizationService {
     private static final Logger log = LoggerFactory.getLogger(OptimizationService.class);
     /** Seed cố định của bộ đề xuất MOBO: cùng danh sách trial cho cùng đề xuất. */
     private static final long MOBO_SEED = 42L;
+    /** Trần khi tạo đợt tối ưu mới (29/11/2026): tối đa 10 lượt thử và 5 điểm khởi tạo; form trên web dùng cùng giới hạn. */
+    static final int MAX_TRIALS_LIMIT = 10;
+    static final int MAX_INITIAL_POINTS_LIMIT = 5;
 
 
 
@@ -396,6 +399,14 @@ public class OptimizationService {
             Integer maxTrials, Integer nInitialPoints, String customSearchSpaceJson, String customObjectiveConfigJson,
             String name, String simulatorType, Long datasetId, String datasetDigest, String handoffId, String handoffDigest) {
 
+        if (maxTrials != null && maxTrials > MAX_TRIALS_LIMIT) {
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST,
+                    "Số lượt thử nghiệm tối đa là " + MAX_TRIALS_LIMIT + ".");
+        }
+        if (nInitialPoints != null && nInitialPoints > MAX_INITIAL_POINTS_LIMIT) {
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST,
+                    "Số điểm khởi tạo ban đầu tối đa là " + MAX_INITIAL_POINTS_LIMIT + ".");
+        }
         if (queries.lockProjectForJobIsReadOnly(projectId)) {
             throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.CONFLICT,
                     "Project hoặc workspace đang lưu trữ, chỉ có thể xem");
@@ -512,7 +523,7 @@ public class OptimizationService {
 
 
 
-        int initialCount = (nInitialPoints != null && nInitialPoints > 0) ? Math.min(nInitialPoints, trialsCount) : Math.min(3, trialsCount);
+        int initialCount = (nInitialPoints != null && nInitialPoints > 0) ? Math.min(nInitialPoints, trialsCount) : Math.min(5, trialsCount);
 
 
 

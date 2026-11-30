@@ -53,7 +53,7 @@ export default function AebMoboNewPage() {
 
   const [name, setName] = useState("");
   const [maxTrials, setMaxTrials] = useState(10);
-  const [nInitialPoints, setNInitialPoints] = useState(3);
+  const [nInitialPoints, setNInitialPoints] = useState(5);
   const [selectedSimulator, setSimulatorType] = useState<"KINEMATIC" | "CARLA">("KINEMATIC");
   const simulatorType = source ? source.reference.simulator.startsWith("carla-") ? "CARLA" : "KINEMATIC" : selectedSimulator;
   const [carlaStatus, setCarlaStatus] = useState<CarlaStatus | null>(null);
@@ -102,9 +102,9 @@ export default function AebMoboNewPage() {
       setError("Vui lòng chọn kịch bản kiểm thử");
       return;
     }
-    if (!Number.isInteger(maxTrials) || maxTrials < 2 || maxTrials > 50
-        || !Number.isInteger(nInitialPoints) || nInitialPoints < 2 || nInitialPoints > Math.min(15, maxTrials)) {
-      setError("Chọn 2–50 lượt thử và 2–15 điểm khởi tạo; điểm khởi tạo không được vượt số lượt thử.");
+    if (!Number.isInteger(maxTrials) || maxTrials < 2 || maxTrials > 10
+        || !Number.isInteger(nInitialPoints) || nInitialPoints < 2 || nInitialPoints > Math.min(5, maxTrials)) {
+      setError("Chọn 2–10 lượt thử và 2–5 điểm khởi tạo; điểm khởi tạo không được vượt số lượt thử.");
       return;
     }
     submissionLock.current = true;
@@ -201,12 +201,12 @@ export default function AebMoboNewPage() {
               <input
                 type="number"
                 min={2}
-                max={50}
+                max={10}
                 value={maxTrials}
                 onChange={(e) => setMaxTrials(Number(e.target.value))}
                 className="h-[44px] rounded-xl border border-solid border-vehicsim-line-strong px-3.5 text-[14px] text-vehicsim-ink focus:outline-none focus:ring-2 focus:ring-vehicsim-primary"
               />
-              <span className="text-[12px] text-vehicsim-muted">Từ 2 đến 50 lượt.</span>
+              <span className="text-[12px] text-vehicsim-muted">Từ 2 đến 10 lượt.</span>
             </label>
 
             <label className="flex flex-col gap-2">
@@ -214,12 +214,12 @@ export default function AebMoboNewPage() {
               <input
                 type="number"
                 min={2}
-                max={Math.min(15, maxTrials)}
+                max={Math.min(5, maxTrials)}
                 value={nInitialPoints}
                 onChange={(e) => setNInitialPoints(Number(e.target.value))}
                 className="h-[44px] rounded-xl border border-solid border-vehicsim-line-strong px-3.5 text-[14px] text-vehicsim-ink focus:outline-none focus:ring-2 focus:ring-vehicsim-primary"
               />
-              <span className="text-[12px] text-vehicsim-muted">Từ 2 đến 15, không vượt số lượt thử.</span>
+              <span className="text-[12px] text-vehicsim-muted">Từ 2 đến 5, không vượt số lượt thử.</span>
             </label>
           </div>
 
