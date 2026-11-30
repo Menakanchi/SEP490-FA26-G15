@@ -27,6 +27,9 @@ class WorkspaceMembershipIsolationTest {
         var db = mock(Db.class);
         var passwords = mock(LegacyAwarePasswordEncoder.class);
         when(passwords.encode(anyString())).thenReturn("encoded-password");
+        // The EXPERIENCER seed row serializes account creation across registration and provisioning.
+        when(db.first("SELECT id FROM roles WHERE code='EXPERIENCER' FOR UPDATE"))
+                .thenReturn(new Row(Map.of("id", 5L)));
         when(db.first(startsWith("SELECT u.id,u.email"), any(Object[].class))).thenReturn(new Row(Map.of(
                 "id",2L,"email","user@example.com","role","EXPERIENCER","is_active",true)));
         when(db.insert(contains("INSERT INTO users"), any(Object[].class))).thenReturn(2L);

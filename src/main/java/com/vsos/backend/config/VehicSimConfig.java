@@ -42,6 +42,20 @@ public class VehicSimConfig {
         return executor;
     }
 
+    /** Bounded provisioning pool: long SMTP deliveries must not occupy the OTP pool. */
+    @Bean(name = "accountDeliveryExecutor")
+    public TaskExecutor accountDeliveryExecutor() {
+        ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
+        executor.setCorePoolSize(1);
+        executor.setMaxPoolSize(2);
+        executor.setQueueCapacity(64);
+        executor.setThreadNamePrefix("vs-account-mail-");
+        executor.setDaemon(true);
+        // An event is only a wake-up; durable PENDING rows will be polled if the pool is full.
+        executor.setRejectedExecutionHandler(new java.util.concurrent.ThreadPoolExecutor.DiscardPolicy());
+        return executor;
+    }
+
     @EventListener(ApplicationReadyEvent.class)
     public void recoverUnfinishedRuns(ApplicationReadyEvent event) {
         VehicSimProperties props = event.getApplicationContext().getBean(VehicSimProperties.class);

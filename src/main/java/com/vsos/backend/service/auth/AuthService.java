@@ -180,8 +180,10 @@ public class AuthService {
         }
         requirePasswordFitsBcrypt(request.getPassword());
         String email = normalize(request.getEmail());
+        rejectInternalDomain(email);
+        lockAccountCreation();
         String phone = request.getPhoneNumber() == null ? null : request.getPhoneNumber().trim();
-        if (userRepository.existsByEmail(email)
+        if (userRepository.existsByEmail(email) || userRepository.existsByPersonalEmail(email)
                 || (phone != null && !phone.isEmpty() && userRepository.existsByPhoneNumber(phone))) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, CANNOT_REGISTER);
         }
@@ -212,7 +214,8 @@ public class AuthService {
         requireRegistrationOpen();
         checkOtpRequestRate(clientIp);
         String normalized = normalize(email);
-        if (userRepository.existsByEmail(normalized)) {
+        rejectInternalDomain(normalized);
+        if (userRepository.existsByEmail(normalized) || userRepository.existsByPersonalEmail(normalized)) {
             AuditLog.event("auth.register_request", "rejected", "reason", "email_taken", "ip", clientIp);
             throw new ResponseStatusException(HttpStatus.CONFLICT, EMAIL_TAKEN);
         }
@@ -229,11 +232,13 @@ public class AuthService {
         requireRegistrationOpen();
         requirePasswordFitsBcrypt(password);
         String normalized = normalize(email);
+        rejectInternalDomain(normalized);
         if (!otpService.verify(OtpService.Purpose.REGISTER, normalized, code)) {
             AuditLog.event("auth.register", "failure", "mode", "otp", "reason", "invalid_code", "user", normalized);
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, INVALID_OTP);
         }
-        if (userRepository.existsByEmail(normalized)) {
+        lockAccountCreation();
+        if (userRepository.existsByEmail(normalized) || userRepository.existsByPersonalEmail(normalized)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, EMAIL_TAKEN);
         }
         String[] names = splitFullName(fullName);
@@ -261,8 +266,12 @@ public class AuthService {
         if (user == null || Boolean.FALSE.equals(user.getIsActive())) {
             return;
         }
-        otpService.issue(OtpService.Purpose.RESET, normalized)
-                .ifPresent(code -> mailService.sendOtp(normalized, code, OtpService.Purpose.RESET));
+        // Shared account quota remains stable even if login or password rotation changes auth_version.
+        if (otpService.hitRateLimit("otp_user", Long.toString(user.getId()), props.otpRequestsPerIp())) return;
+        String recipient = otpRecipient(user);
+        String identity = otpIdentity(user);
+        otpService.issue(OtpService.Purpose.RESET, identity)
+                .ifPresent(code -> mailService.sendOtp(recipient, code, OtpService.Purpose.RESET));
     }
 
     /** Đổi hash mật khẩu thì pwv đổi và mọi JWT cấp trước đó hết hiệu lực. */
@@ -270,21 +279,91 @@ public class AuthService {
     public void resetPassword(String email, String code, String newPassword) {
         requirePasswordFitsBcrypt(newPassword);
         String normalized = normalize(email);
-        if (!otpService.verify(OtpService.Purpose.RESET, normalized, code)) {
-            AuditLog.event("auth.password_reset", "failure", "reason", "invalid_code", "user", normalized);
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, INVALID_OTP);
-        }
-        User user = userRepository.findByEmail(normalized).orElse(null);
+        User user = userRepository.findLockedByEmail(normalized).orElse(null);
         if (user == null || Boolean.FALSE.equals(user.getIsActive())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, INVALID_OTP);
         }
+        entityManager.refresh(user, LockModeType.PESSIMISTIC_WRITE);
+        if (!otpService.verify(OtpService.Purpose.RESET, otpIdentity(user), code)) {
+            AuditLog.event("auth.password_reset", "failure", "reason", "invalid_code", "user", normalized);
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, INVALID_OTP);
+        }
+        if (Boolean.TRUE.equals(user.getMustChangePassword()) && passwordEncoder.matches(newPassword, user.getPasswordHash()))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Mật khẩu mới phải khác mật khẩu ban đầu.");
         user.setPasswordHash(passwordEncoder.encode(newPassword));
+        // For a provisioned user this OTP was sent to the personal email; reset completes activation too.
+        if (Boolean.TRUE.equals(user.getMustChangePassword()) && user.getPersonalEmail() != null
+                && !user.getPersonalEmail().isBlank()) user.setMustChangePassword(false);
+        user.setAuthVersion(Math.addExact(user.getAuthVersion(), 1L));
         userRepository.save(user);
         events.publishEvent(new SessionRevokedEvent(user.getId()));
         AuditLog.event("auth.password_reset", "success", "user", normalized, "user_id", user.getId());
     }
 
     // ------------------------------------------------------------------ đã đăng nhập
+
+    /** Send a personal-email verification OTP for a restricted provisioning session. */
+    @Transactional
+    public void requestActivation(String email, long expectedAuthVersion, String clientIp) {
+        checkOtpRequestRate(clientIp);
+        User user = requireRestrictedUser(email, expectedAuthVersion);
+        if (otpService.hitRateLimit("otp_user", Long.toString(user.getId()), props.otpRequestsPerIp()))
+            throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, RATE_LIMITED);
+        String recipient = user.getPersonalEmail();
+        if (recipient == null || recipient.isBlank())
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Không có email cá nhân để xác minh. Hãy liên hệ quản trị viên.");
+        otpService.issue(OtpService.Purpose.ACTIVATE, otpIdentity(user))
+                .ifPresent(code -> mailService.sendOtp(recipient, code, OtpService.Purpose.ACTIVATE));
+    }
+
+    @Transactional
+    public AuthResponse completeActivation(String email, long expectedAuthVersion, String code, String newPassword) {
+        requirePasswordFitsBcrypt(newPassword);
+        User user = requireRestrictedUser(email, expectedAuthVersion);
+        if (user.getPersonalEmail() == null || user.getPersonalEmail().isBlank())
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, INVALID_OTP);
+        if (passwordEncoder.matches(newPassword, user.getPasswordHash()))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Mật khẩu mới phải khác mật khẩu ban đầu.");
+        if (!otpService.verify(OtpService.Purpose.ACTIVATE, otpIdentity(user), code))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, INVALID_OTP);
+        user.setPasswordHash(passwordEncoder.encode(newPassword));
+        user.setMustChangePassword(false);
+        user.setAuthVersion(Math.addExact(user.getAuthVersion(), 1L));
+        User saved = userRepository.saveAndFlush(user);
+        events.publishEvent(new SessionRevokedEvent(saved.getId()));
+        return sessionFor(saved);
+    }
+
+    private User requireRestrictedUser(String email, long expectedAuthVersion) {
+        User user = userRepository.findLockedByEmail(email).orElseThrow(() ->
+                new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Phiên đăng nhập không hợp lệ."));
+        entityManager.refresh(user, LockModeType.PESSIMISTIC_WRITE);
+        if (Boolean.FALSE.equals(user.getIsActive()) || !Boolean.TRUE.equals(user.getMustChangePassword())
+                || user.getAuthVersion() == null || user.getAuthVersion() != expectedAuthVersion)
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Phiên đăng nhập không hợp lệ.");
+        return user;
+    }
+
+    private static String otpRecipient(User user) {
+        return user.getPersonalEmail() == null || user.getPersonalEmail().isBlank()
+                ? user.getEmail() : user.getPersonalEmail();
+    }
+
+    /** Bind internal OTP to user, recipient, session generation and password. */
+    private String otpIdentity(User user) {
+        return "user:" + user.getId() + ":" + user.getAuthVersion() + ":"
+                + jwtService.keyedDigest(otpRecipient(user).toLowerCase(Locale.ROOT) + ":" + user.getPasswordHash(), 64);
+    }
+
+    private static void rejectInternalDomain(String email) {
+        if (email.endsWith("@vehicsim.com"))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, CANNOT_REGISTER);
+    }
+
+    private void lockAccountCreation() {
+        roleRepository.findLockedByCode(RoleCode.EXPERIENCER)
+                .orElseThrow(() -> new IllegalStateException("Default registration role missing"));
+    }
 
     public void logout(String token) {
         jwtService.revoke(token);

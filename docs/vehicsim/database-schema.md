@@ -1,4 +1,44 @@
-# Từ điển dữ liệu VehicSim (MySQL, 42 bảng)
+# Từ điển dữ liệu VehicSim (MySQL, 44 bảng)
+
+`account_requests` và `account_request_items` (migration 033) lưu yêu cầu Manager đề nghị Admin cấp tài khoản hệ thống; không gắn workspace/project. File Excel gốc và các dòng được lưu cùng transaction. Migration 034 bổ sung lease để xử lý email sau khi cấp tài khoản commit. `pending_personal_email` là khóa giữ email của ticket đang chờ: khi từ chối hoặc duyệt phải xóa giá trị này trong cùng transaction chuyển trạng thái; unique giúp chặn gửi trùng đồng thời. Hai cột mới của `users` mặc định NULL/FALSE đối với dữ liệu cũ; không lưu mật khẩu rõ.
+
+#### `account_requests`
+
+| Cột | Kiểu | Ý nghĩa |
+|---|---|---|
+| `id` | BIGINT UNSIGNED | Khóa chính. |
+| `title` | VARCHAR(255) | Tiêu đề ticket. |
+| `description` | TEXT | Nội dung đề nghị. |
+| `requested_by_user_id` | BIGINT UNSIGNED | Manager tạo ticket, FK tới users. |
+| `file_name` | VARCHAR(255) | Tên file Excel. |
+| `file_content` | MEDIUMBLOB | Nội dung file gốc; API giới hạn 5 MiB. |
+| `status` | ENUM | PENDING, APPROVED hoặc REJECTED. |
+| `decided_by_user_id` | BIGINT UNSIGNED | Admin quyết định, FK tới users. |
+| `rejection_reason` | TEXT | Lý do từ chối, nếu có. |
+| `created_date` | DATETIME | Thời điểm tạo. |
+| `decided_at` | DATETIME | Thời điểm quyết định. |
+
+#### `account_request_items`
+
+| Cột | Kiểu | Ý nghĩa |
+|---|---|---|
+| `id` | BIGINT UNSIGNED | Khóa chính. |
+| `request_id` | BIGINT UNSIGNED | FK tới ticket; xóa ticket xóa item. |
+| `row_number` | INT UNSIGNED | Dòng Excel; duy nhất trong ticket. |
+| `last_name` | VARCHAR(80) | Họ. |
+| `middle_name` | VARCHAR(80) | Tên đệm, có thể NULL. |
+| `first_name` | VARCHAR(80) | Tên. |
+| `personal_email` | VARCHAR(255) | Email cá nhân đã chuẩn hóa. |
+| `pending_personal_email` | VARCHAR(255) | Email đang giữ chỗ; duy nhất khi khác NULL. |
+| `requested_role` | ENUM | ENGINEER hoặc REVIEWER. |
+| `generated_email` | VARCHAR(255) | Email đăng nhập đã cấp; dự kiến được tính riêng khi xem ticket đang chờ. |
+| `created_user_id` | BIGINT UNSIGNED | Tài khoản được tạo; duy nhất nếu có. |
+| `email_status` | ENUM | PENDING, SENT hoặc FAILED. |
+| `email_sent_at` | DATETIME | Thời điểm gửi email. |
+| `email_lease_token` | VARCHAR(36) | Mã claim tạm để phân biệt worker đang xử lý; không chứa thông tin đăng nhập. |
+| `email_lease_until` | DATETIME | Hạn claim; sau hạn worker khác có thể phục hồi xử lý. |
+| `email_attempts` | INT UNSIGNED | Số lần worker nhận xử lý gửi mail. |
+| `error_message` | TEXT | Lỗi xử lý/gửi email, nếu có. |
 
 `workspace_role_requests` (migration 032) lưu đề nghị cấp role của Manager và quyết định của Admin. Việc cấp role
 và thêm thành viên diễn ra cùng transaction khi Admin duyệt; role do Admin cấp được giữ khi rời workspace.
@@ -51,15 +91,13 @@ ghi/đọc, và bảng nào phục vụ chức năng nào (13 FE theo tài liệ
 
 | | Số lượng |
 |---|---|
-| Bảng | 42 (schema source; DB đang dùng cần kiểm migration riêng) |
-| Cột | 450 |
-| Khoá ngoại | 86 (nhiều khoá ghép) |
-| CHECK | 37 |
+| Bảng | 44 (schema source; DB đang dùng cần kiểm migration riêng) |
+| Cột, khoá ngoại và CHECK | Xem schema source; gồm nhiều khoá ghép |
 | Engine / charset | InnoDB · `utf8mb4` / `utf8mb4_0900_ai_ci` · MySQL ≥ 8.0.16 (cần CHECK) |
 
 | # | Nhóm | Bảng | Code đang dùng |
 |---|---|---|---|
-| 1 | Tài khoản | `roles`, `users` | Có |
+| 1 | Tài khoản | `roles`, `users`, `account_requests`, `account_request_items` | Có; yêu cầu tài khoản Phase 01 chưa tạo tài khoản |
 | 2 | Workspace, cộng tác, task | `workspaces`, `workspace_members`, `workspace_role_requests`, `workspace_messages`, `workspace_message_attachments`, `notifications`, `workspace_tasks`, `task_reports` | Có: Admin workspace, Manager membership/task/report, chat và notifications |
 | 3 | Project & xe | `projects`, `project_members`, `carla_vehicle_models`, `sensors` | Có, trừ `project_members`, `sensors` |
 | 4 | AEB | `aeb_parameters`, `aeb_versions`, `aeb_parameter_values` | Có |
@@ -333,6 +371,8 @@ Tài khoản. Mỗi người **đúng một role** (`role_id`). Tự đăng ký 
 |---|---|---|---|---|---|
 | `id` | BIGINT UNSIGNED | ✓ |  | PK; AI | Khoá chính. |
 | `email` | VARCHAR(255) | ✓ |  | UQ | Email đăng nhập, đã chuẩn hoá (bỏ khoảng trắng, chữ thường) trước khi ghi — `users.normalize_email`. |
+| `personal_email` | VARCHAR(255) |  | NULL | UQ | Email cá nhân nhận thông tin tài khoản, nếu có; cho phép nhiều NULL. |
+| `must_change_password` | BOOLEAN | ✓ | FALSE |  | Cờ đổi mật khẩu cho quy trình cấp tài khoản sau này. |
 | `password_hash` | VARCHAR(255) | ✓ |  |  | Hash mật khẩu (`salt:hash`), không bao giờ trả ra API. |
 | `role_id` | INT UNSIGNED | ✓ |  | FK → `roles` | Role duy nhất của người này. _Mỗi người đúng 1 role; tự đăng ký = EXPERIENCER_ |
 | `is_active` | BOOLEAN | ✓ | `TRUE` |  | `FALSE` = Admin vô hiệu hoá: không đăng nhập được, dữ liệu giữ nguyên. _ADMIN khóa/mở user; không xóa cứng để giữ lịch sử_ |

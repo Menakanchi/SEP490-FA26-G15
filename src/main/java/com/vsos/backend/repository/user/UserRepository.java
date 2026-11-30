@@ -14,5 +14,6 @@ public interface UserRepository extends JpaRepository<User, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<User> findLockedByEmail(String email);
     boolean existsByEmail(String email);
+    boolean existsByPersonalEmail(String personalEmail);
     boolean existsByPhoneNumber(String phoneNumber);
 }

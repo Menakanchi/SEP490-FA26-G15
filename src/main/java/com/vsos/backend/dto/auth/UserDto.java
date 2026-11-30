@@ -20,6 +20,9 @@ public class UserDto {
     /** Mã role: ADMIN / MANAGER / ENGINEER / REVIEWER / EXPERIENCER */
     private RoleCode role;
 
+    @JsonProperty("must_change_password")
+    private Boolean mustChangePassword;
+
     @JsonProperty("is_active")
     private Boolean isActive;
 
@@ -62,6 +65,7 @@ public class UserDto {
                 .id(user.getId())
                 .email(user.getEmail())
                 .role(user.getRole() != null ? user.getRole().getCode() : null)
+                .mustChangePassword(Boolean.TRUE.equals(user.getMustChangePassword()))
                 .isActive(user.getIsActive())
                 .lastName(user.getLastName())
                 .middleName(user.getMiddleName())

@@ -22,9 +22,16 @@
         <jjwt.version>0.12.5</jjwt.version>
         <springdoc.version>2.8.17</springdoc.version>
         <aws-sdk.version>2.31.54</aws-sdk.version>
+        <poi.version>5.4.1</poi.version>
     </properties>
 
     <dependencies>
+        <!-- Excel account-request template and validated import -->
+        <dependency>
+            <groupId>org.apache.poi</groupId>
+            <artifactId>poi-ooxml</artifactId>
+            <version>${poi.version}</version>
+        </dependency>
         <dependency>
             <groupId>software.amazon.awssdk</groupId>
             <artifactId>s3</artifactId>

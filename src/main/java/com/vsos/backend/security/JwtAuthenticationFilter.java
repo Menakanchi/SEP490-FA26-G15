@@ -50,6 +50,14 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             if (userEmail != null && SecurityContextHolder.getContext().getAuthentication() == null) {
                 UserDetails userDetails = this.userDetailsService.loadUserByUsername(userEmail);
                 if (jwtService.isTokenValid(jwt, userDetails)) {
+                    if (userDetails instanceof CustomUserDetails restricted
+                            && Boolean.TRUE.equals(restricted.getUser().getMustChangePassword())
+                            && !activationRoute(request)) {
+                        response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+                        response.setContentType("application/json;charset=UTF-8");
+                        response.getWriter().write("{\"code\":\"ACCOUNT_ACTIVATION_REQUIRED\",\"detail\":\"Vui lòng xác minh email và đổi mật khẩu trước khi sử dụng.\"}");
+                        return;
+                    }
                     // ADR-075: trong project cá nhân của chính mình, Kỹ sư / Người duyệt hành động như EXPERIENCER.
                     PersonalProjectPersona persona = personalProjectPersona.getIfAvailable();
                     if (persona != null && userDetails instanceof CustomUserDetails custom) {
@@ -77,5 +85,16 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         }
 
         filterChain.doFilter(request, response);
+    }
+    private static boolean activationRoute(HttpServletRequest request) {
+        if ("GET".equals(request.getMethod()) && "/api/v1/auth/me".equals(request.getServletPath())) return true;
+        if (!"POST".equals(request.getMethod())) return false;
+        String path = request.getServletPath();
+        return "/api/v1/auth/activation/request".equals(path)
+                || "/api/v1/auth/activation/complete".equals(path)
+                || "/api/v1/auth/logout".equals(path)
+                || "/api/v1/auth/login".equals(path)
+                || "/api/v1/auth/password/forgot".equals(path)
+                || "/api/v1/auth/password/reset".equals(path);
     }
 }

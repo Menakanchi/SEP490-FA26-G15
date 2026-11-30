@@ -36,6 +36,7 @@ public final class AuthRequests {
             String fullName,
             @Size(min = 8, max = 72, message = PASSWORD_RULE)
             String password) {
+        @Override public String toString() { return "RegisterVerifyRequest[redacted]"; }
     }
 
     public record PasswordResetRequest(
@@ -45,8 +46,10 @@ public final class AuthRequests {
             @Pattern(regexp = "\\d{6}", message = OTP_RULE)
             String code,
             @JsonProperty("new_password")
+            @NotBlank
             @Size(min = 8, max = 72, message = PASSWORD_RULE)
             String newPassword) {
+        @Override public String toString() { return "PasswordResetRequest[redacted]"; }
     }
 
     public record PasswordChangeRequest(
@@ -55,8 +58,16 @@ public final class AuthRequests {
             @Size(max = 128, message = "Mật khẩu tối đa 128 ký tự")
             String oldPassword,
             @JsonProperty("new_password")
+            @NotBlank
             @Size(min = 8, max = 72, message = PASSWORD_RULE)
             String newPassword) {
+        @Override public String toString() { return "PasswordChangeRequest[redacted]"; }
+    }
+
+    public record ActivationRequest(
+            @NotBlank @Pattern(regexp = "\\d{6}", message = OTP_RULE) String code,
+            @JsonProperty("new_password") @NotBlank @Size(min = 8, max = 72, message = PASSWORD_RULE) String newPassword) {
+        @Override public String toString() { return "ActivationRequest[redacted]"; }
     }
 
     public record ProfileUpdateRequest(
@@ -67,9 +78,13 @@ public final class AuthRequests {
     }
 
     public record MfaPasswordRequest(
-            @NotBlank @Size(max = 128) String password) { }
+            @NotBlank @Size(max = 128) String password) {
+        @Override public String toString() { return "MfaPasswordRequest[redacted]"; }
+    }
 
     public record MfaConfirmRequest(
             @NotBlank @Size(max = 128) String password,
-            @NotBlank @Size(max = 64) String code) { }
+            @NotBlank @Size(max = 64) String code) {
+        @Override public String toString() { return "MfaConfirmRequest[redacted]"; }
+    }
 }

@@ -27,6 +27,7 @@ try{
     const req=route.request(),url=new URL(req.url()),p=url.pathname.replace("/api/v1","");
     const reply=(body,status=200)=>route.fulfill({status,contentType:"application/json",body:JSON.stringify(body),headers:{"Access-Control-Allow-Origin":"*"}});
     if(req.method()==="OPTIONS")return route.fulfill({status:204,headers:{"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"authorization,content-type","Access-Control-Allow-Methods":"GET,POST,PUT,OPTIONS"}});
+  if(p==="/vehicsim/admin/account-requests")return reply({items:[],total:0,page:0,size:1});
     requests.push({path:p,method:req.method(),query:Object.fromEntries(url.searchParams)});
     if(p==="/auth/login")return reply({access_token:"users-table-fixture-only",token_type:"bearer",expires_in:3600,user:{...actor,role}});
     if(p==="/auth/me")return reply({...actor,role});
@@ -173,6 +174,7 @@ try{
   assert.equal(await frame.getByRole("button",{name:/^Bỏ tìm kiếm:/}).count(),0);
   await submit("Fixture");
   await frame.getByRole("button",{name:"Bỏ tìm kiếm: Fixture",exact:true}).click();await page.waitForURL(url=>!url.searchParams.has("q"));await ready();
+  await page.waitForFunction(()=>document.querySelector('input[aria-label="Từ khóa tìm kiếm"]')?.value==="");
   assert.equal(await input.inputValue(),"");assert.equal(query().q,undefined);
 
   // Success and error from A must not replace B; response data is captured before the gate.

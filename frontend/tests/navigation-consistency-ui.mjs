@@ -47,6 +47,7 @@ try {
     const nav = page.getByRole("navigation", { name: "Điều hướng VehicSim" });
     await nav.waitFor();
     await assertLinks(nav, role);
+    assert.equal(await nav.getByRole("link", { name: "Yêu cầu cấp tài khoản", exact: true }).count(), role === "MANAGER" ? 1 : 0, `${role}: account request link visibility`);
     assert(await page.getByRole("button", { name: "Tài khoản của tôi", exact: true }).isVisible());
     assert.equal(await nav.getByRole("button", { name: "Đăng xuất", exact: true }).count(), 0);
     if (role === "ENGINEER") {

@@ -4,6 +4,8 @@ import React, { createContext, useCallback, useContext, useEffect, useState } fr
 import type { ApiUser, AuthContextType, Role, SessionResponse, User } from "@/types/auth";
 import {
   ApiError,
+  completeAccountActivation,
+  onActivationRequired,
   onSessionExpired,
   changeMyPassword,
   deleteMyAvatar,
@@ -54,6 +56,7 @@ function toUser(api: ApiUser): User {
     roleCode: api.role,
     role: toRole(api.role),
     avatar_url: resolveAvatarUrl(api.avatar_url),
+    mustChangePassword: api.must_change_password === true,
   };
 }
 
@@ -118,6 +121,26 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   // Backend từ chối token giữa phiên (hết hạn, đã đổi mật khẩu ở máy khác): bỏ phiên, shell tự chuyển về /login.
   useEffect(() => onSessionExpired(clearSession), [clearSession]);
+  useEffect(() => onActivationRequired(() => {
+    setUser((current) => current ? { ...current, mustChangePassword: true } : current);
+  }), []);
+
+  // Đồng bộ token giữa các tab, kể cả khi một tab hoàn tất kích hoạt hoặc đăng xuất.
+  useEffect(() => {
+    const sync = (event: StorageEvent) => {
+      if (event.key !== "vehicsim_access_token") return;
+      const saved = getStoredToken();
+      if (!saved) { setToken(null); setUser(null); return; }
+      setIsLoading(true);
+      getMe().then((apiUser) => {
+        if (getStoredToken() === saved) { setToken(saved); setUser(toUser(apiUser)); }
+      }).catch(() => {
+        if (getStoredToken() === saved) { setToken(null); setUser(null); }
+      }).finally(() => setIsLoading(false));
+    };
+    window.addEventListener("storage", sync);
+    return () => window.removeEventListener("storage", sync);
+  }, []);
 
   const startSession = useCallback(
     (session: Parameters<typeof applySession>[0]) => {
@@ -173,6 +196,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         isLoading,
         login,
         acceptSecuritySession: (session) => { applySession(session, true); },
+        completeActivation: async (code, password) => applySession(await completeAccountActivation(code, password)),
         register,
         registerWithCode,
         changePassword,
