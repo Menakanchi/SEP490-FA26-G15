@@ -62,18 +62,21 @@ export function VehicSimContextProvider({ children }: { children: React.ReactNod
   const latest = useRef(0);
   const { user } = useAuth();
   const role = user?.roleCode;
-  const isExperiencer = role === "EXPERIENCER";
+  const isAccountExperiencer = role === "EXPERIENCER";
   const isReviewer = role === "REVIEWER";
   // ADR-064: Kỹ sư và Người duyệt cùng chọn project trong các workspace mình thuộc về (header X-VehicSim-Project).
   const isTeamMember = isReviewer || role === "ENGINEER";
   const adminPage = usePathname().startsWith("/admin");
-  const canWrite = WRITE_ROLES.includes(role ?? "") && !error && ready && ctx?.project_writable === true;
+  // ADR-076: chủ project cá nhân làm việc như Experiencer; project lưu trữ vẫn chỉ đọc.
+  const personalOwner = isTeamMember && !error && ready && ctx != null && ctx.workspace == null;
+  const isExperiencer = isAccountExperiencer || personalOwner;
+  const canWrite = (personalOwner || WRITE_ROLES.includes(role ?? "")) && !error && ready && ctx?.project_writable === true;
   const canDecide = isReviewer && !error && ready && ctx?.reviewer_can_decide === true;
   const canRunRegression = canWrite || canDecide;
 
   const refresh = useCallback(async () => {
     const call = ++latest.current;
-    if (isExperiencer && !getSelectedProjectId()) {
+    if (isAccountExperiencer && !getSelectedProjectId()) {
       setCtx(null);
       setChoosing(true);
       setError(null);
@@ -93,7 +96,7 @@ export function VehicSimContextProvider({ children }: { children: React.ReactNod
       setNoProjectInScope(false);
     } catch (err) {
       if (call !== latest.current) return;
-      if (isExperiencer && err instanceof ApiError && LOST_PROJECT.includes(err.code ?? "")) {
+      if (isAccountExperiencer && err instanceof ApiError && LOST_PROJECT.includes(err.code ?? "")) {
         setSelectedProjectId(null);
         setCtx(null);
         setChoosing(true);
@@ -117,7 +120,7 @@ export function VehicSimContextProvider({ children }: { children: React.ReactNod
     } finally {
       if (call === latest.current) setReady(true);
     }
-  }, [isExperiencer, isTeamMember]);
+  }, [isAccountExperiencer, isTeamMember]);
 
   const openProject = useCallback(
     (id: number | null, target?: string) => {

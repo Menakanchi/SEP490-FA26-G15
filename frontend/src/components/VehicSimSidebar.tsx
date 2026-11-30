@@ -12,6 +12,7 @@ import { JOURNEY_STEPS, isVerifyEvidence, statusOf } from "@/components/project/
 import { useJourney } from "@/components/project/ProjectJourneyContext";
 import { ProjectSwitcher } from "@/components/project/ProjectShell";
 import { PROJECT_CONTEXT_CLASS, ProjectAvatar, ProjectIdentity, StepStatusIcon } from "@/components/project/ProjectUi";
+import { useT } from "@/components/Preferences";
 import { useSidebarCompact } from "@/components/SidebarCollapse";
 import { teamJourneyLinks } from "@/components/vehicsimFlow";
 import { vehicsimApi } from "@/services/vehicsim";
@@ -187,6 +188,7 @@ const GROUPS: Group[] = [
       { label: "Tài khoản", href: "/admin/users" },
       { label: "Workspace", href: "/admin/workspaces" },
       { label: "Tài liệu kỹ thuật", href: "/admin/tech-references" },
+      { label: "Model xe", href: "/admin/vehicles" },
     ],
   },
 ];
@@ -249,7 +251,20 @@ function NavGroups({ groups, sections }: NavGroupsProps) {
   const [expandedKeys, setExpandedKeys] = useState<Record<string, boolean>>({});
   const { compact } = useSidebarCompact();
 
-  const navSections: NavSection[] = sections ?? (groups ? [{ id: "default", groups }] : []);
+  const t = useT();
+  // Dịch nhãn khi người dùng chọn English; khớp đường dẫn vẫn theo href nên không ảnh hưởng mục đang chọn.
+  const translate = (g: Group): Group => ({
+    ...g,
+    label: t(g.label),
+    note: g.note && t(g.note),
+    hint: g.hint && t(g.hint),
+    children: g.children?.map((c) => ({ ...c, label: t(c.label), note: c.note && t(c.note) })),
+  });
+  const navSections: NavSection[] = (sections ?? (groups ? [{ id: "default", groups }] : [])).map((s) => ({
+    ...s,
+    title: s.title && t(s.title),
+    groups: s.groups.map(translate),
+  }));
   const allGroups = navSections.flatMap((s) => s.groups);
 
   // Tìm child có điểm khớp cao nhất trong tất cả các nhóm
@@ -500,11 +515,6 @@ function TeamNav({ role }: { role: string }) {
     ? [
         { id: "home", groups: dashboard },
         {
-          id: "flow",
-          title: SECTION_FLOW,
-          groups: steps,
-        },
-        {
           id: "manage",
           title: SECTION_MANAGE,
           groups: [
@@ -514,20 +524,25 @@ function TeamNav({ role }: { role: string }) {
             { key: "my-work", label: "Nhiệm vụ & Báo cáo", icon: taskIcon, href: "/my-work", prefix: "/my-work" },
           ],
         },
+        {
+          id: "flow",
+          title: SECTION_FLOW,
+          groups: steps,
+        },
       ]
     : [
         { id: "home", groups: dashboard },
+        {
+          id: "manage",
+          title: SECTION_MANAGE,
+          groups: GROUPS.filter((g) => ["vehicles", "workspace", "my-work"].includes(g.key)),
+        },
         {
           id: "flow",
           title: SECTION_FLOW,
           groups: GROUPS.filter((g) =>
             ["scenarios", "simulation", "aeb", "analysis", "optimization", "validation"].includes(g.key)
           ),
-        },
-        {
-          id: "manage",
-          title: SECTION_MANAGE,
-          groups: GROUPS.filter((g) => ["vehicles", "workspace", "my-work"].includes(g.key)),
         },
       ];
 
@@ -595,6 +610,14 @@ function ExperiencerNav() {
       ],
     },
     {
+      id: "manage",
+      title: SECTION_MANAGE,
+      groups: [
+        { key: "vehicles", label: "Phương tiện & Cấu hình", icon: svgIcon("/vehicsim/icon-car.svg"), href: "/vehicles", prefix: "/vehicles" },
+        { key: "projects", label: "Project của tôi", icon: lucideIcon(FolderOpen), href: "/projects", active: pathname === "/projects" || pathname === "/projects/new" },
+      ],
+    },
+    {
       id: "flow",
       title: SECTION_FLOW,
       groups: [
@@ -633,14 +656,6 @@ function ExperiencerNav() {
       ],
     },
     {
-      id: "manage",
-      title: SECTION_MANAGE,
-      groups: [
-        { key: "vehicles", label: "Phương tiện & Cấu hình", icon: svgIcon("/vehicsim/icon-car.svg"), href: "/vehicles", prefix: "/vehicles" },
-        { key: "projects", label: "Project của tôi", icon: lucideIcon(FolderOpen), href: "/projects", active: pathname === "/projects" || pathname === "/projects/new" },
-      ],
-    },
-    {
       id: "settings",
       title: SECTION_SETTINGS,
       groups: [
@@ -659,7 +674,8 @@ export function VehicSimSidebar() {
   const [logoutError, setLogoutError] = useState("");
   const { ctx } = useVehicSimContext();
   const { compact, collapsed, toggle } = useSidebarCompact();
-  const toggleLabel = collapsed ? "Mở rộng thanh bên" : "Thu gọn thanh bên";
+  const t = useT();
+  const toggleLabel = t(collapsed ? "Mở rộng thanh bên" : "Thu gọn thanh bên");
 
   return (
     <aside className={cx("flex flex-col gap-4 py-4 lg:sticky lg:top-0 lg:max-h-dvh lg:overflow-y-auto", compact ? "items-center px-2" : "px-3.5")}>
@@ -676,7 +692,7 @@ export function VehicSimSidebar() {
         )}
       >
         {collapsed ? <PanelLeftOpen aria-hidden className="size-5" /> : <PanelLeftClose aria-hidden className="size-4" />}
-        {!compact && "Thu gọn"}
+        {!compact && t("Thu gọn")}
       </button>
       {compact ? (
         <>
@@ -706,7 +722,7 @@ export function VehicSimSidebar() {
         <button
           type="button"
           title="Đăng xuất khỏi phiên làm việc"
-          aria-label="Đăng xuất"
+          aria-label={t("Đăng xuất")}
           disabled={loggingOut}
           onClick={async () => {
             setLoggingOut(true);
@@ -715,7 +731,7 @@ export function VehicSimSidebar() {
               await logout();
               router.push("/login");
             } catch {
-              setLogoutError("Không thể đăng xuất. Hãy kiểm tra kết nối và thử lại.");
+              setLogoutError(t("Không thể đăng xuất. Hãy kiểm tra kết nối và thử lại."));
             } finally {
               setLoggingOut(false);
             }
@@ -726,7 +742,7 @@ export function VehicSimSidebar() {
           )}
         >
           <LogOut aria-hidden className="size-4.5 shrink-0" />
-          {!compact && (loggingOut ? "Đang đăng xuất…" : "Đăng xuất")}
+          {!compact && (loggingOut ? t("Đang đăng xuất…") : t("Đăng xuất"))}
         </button>
         {logoutError && <p role="alert" className="px-3 text-sm text-rose-200">{logoutError}</p>}
       </div>

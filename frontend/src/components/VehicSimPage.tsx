@@ -40,11 +40,11 @@ export function VehicSimPage({ crumbs, title, badges, subtitle, actions, showCon
               <React.Fragment key={c.label}>
                 {i > 0 && <ChevronRight aria-hidden className="size-3.5 shrink-0 text-vehicsim-faint" />}
                 {c.href && !last ? (
-                  <Link href={c.href} className="min-w-0 max-w-full font-medium text-slate-500 transition-colors hover:text-slate-900 [overflow-wrap:anywhere]">
+                  <Link href={c.href} className="min-w-0 max-w-full font-medium text-vehicsim-muted transition-colors hover:text-vehicsim-ink [overflow-wrap:anywhere]">
                     {c.label}
                   </Link>
                 ) : (
-                  <span aria-current={last ? "page" : undefined} className={`min-w-0 max-w-full [overflow-wrap:anywhere] ${last ? "font-bold text-slate-900" : "font-medium text-slate-500"}`}>{c.label}</span>
+                  <span aria-current={last ? "page" : undefined} className={`min-w-0 max-w-full [overflow-wrap:anywhere] ${last ? "font-bold text-vehicsim-ink" : "font-medium text-vehicsim-muted"}`}>{c.label}</span>
                 )}
               </React.Fragment>
             );

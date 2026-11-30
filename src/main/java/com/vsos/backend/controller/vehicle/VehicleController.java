@@ -17,7 +17,7 @@ import java.util.Map;
 import com.vsos.backend.security.VehicSimAccess;
 import com.vsos.backend.service.vehicle.VehicleCatalogService;
 
-/** Màn "Phương tiện": danh mục mẫu xe CARLA. Chỉ đọc, mọi role đã đăng nhập xem được (thông số xe cố định, ADR-038). */
+/** Màn "Phương tiện": danh mục mẫu xe CARLA. Chỉ đọc, mọi role đã đăng nhập xem model đang hiện (thông số xe cố định, ADR-038; ADMIN thêm / ẩn ở AdminVehicleController, ADR-077). */
 @RestController
 @RequestMapping("/api/v1/vehicsim/vehicles")
 @RequiredArgsConstructor

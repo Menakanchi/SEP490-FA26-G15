@@ -1,5 +1,7 @@
 package com.vsos.backend.repository.workspace;
 
+import com.vsos.backend.dto.workspace.WorkspaceDtos.ChatAttachment;
+import com.vsos.backend.dto.workspace.WorkspaceDtos.ChatAttachmentItem;
 import com.vsos.backend.dto.workspace.WorkspaceDtos.ChatMessage;
 import com.vsos.backend.dto.workspace.WorkspaceDtos.MemberCandidate;
 import com.vsos.backend.dto.workspace.WorkspaceDtos.MemberItem;
@@ -306,9 +308,11 @@ public class WorkspaceRepository {
     public List<ChatMessage> listMessages(long workspaceId, int limit, Long afterId, Long beforeId) {
         String select = """
                 SELECT m.id, m.workspace_id, m.message_text, m.created_date, m.edited_at,
-                       u.id AS sender_id, %s AS sender_name, u.email AS sender_email
+                       u.id AS sender_id, %s AS sender_name, u.email AS sender_email,
+                       a.id AS attachment_id, a.file_name, a.content_type, a.size_bytes
                   FROM workspace_messages m
                   JOIN users u ON u.id = m.sender_id
+                  LEFT JOIN workspace_message_attachments a ON a.message_id = m.id
                  WHERE m.workspace_id = ?""".formatted(FULL_NAME.formatted("u"));
         List<Row> rows;
         if (afterId != null) {
@@ -319,15 +323,53 @@ public class WorkspaceRepository {
         } else {
             rows = db.list("SELECT * FROM (" + select + " ORDER BY m.id DESC LIMIT ?) latest ORDER BY id ASC", workspaceId, limit);
         }
-        return rows.stream()
-                .map(r -> new ChatMessage(
-                        r.lng("id"),
-                        r.lng("workspace_id"),
-                        new UserRef(r.lng("sender_id"), r.str("sender_name"), r.str("sender_email")),
-                        r.str("message_text"),
-                        r.ts("created_date"),
-                        r.ts("edited_at")
-                )).toList();
+        return rows.stream().map(WorkspaceRepository::chatMessage).toList();
+    }
+
+    private static ChatMessage chatMessage(Row r) {
+        return new ChatMessage(
+                r.lng("id"),
+                r.lng("workspace_id"),
+                new UserRef(r.lng("sender_id"), r.str("sender_name"), r.str("sender_email")),
+                r.str("message_text"),
+                r.ts("created_date"),
+                r.ts("edited_at"),
+                r.isNull("attachment_id") ? null : attachment(r));
+    }
+
+    private static ChatAttachment attachment(Row r) {
+        String type = r.str("content_type");
+        return new ChatAttachment(r.lng("attachment_id"), r.str("file_name"), type, r.lng("size_bytes"), type.startsWith("image/"));
+    }
+
+    /** Lưu file đính kèm của một tin chat vừa tạo (migration 030). */
+    public long insertAttachment(long messageId, long workspaceId, String fileName, String contentType, byte[] content) {
+        return db.insert("""
+                INSERT INTO workspace_message_attachments (message_id, workspace_id, file_name, content_type, size_bytes, content)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """, messageId, workspaceId, fileName, contentType, content.length, content);
+    }
+
+    /** Nội dung một file đính kèm của workspace, hoặc {@code null} khi không thuộc workspace đó. */
+    public Row attachmentContent(long workspaceId, long attachmentId) {
+        return db.first("SELECT file_name, content_type, size_bytes, content FROM workspace_message_attachments WHERE id = ? AND workspace_id = ?",
+                attachmentId, workspaceId);
+    }
+
+    /** "File & ảnh đã gửi": file mới nhất trước, không kèm nội dung. */
+    public List<ChatAttachmentItem> listAttachments(long workspaceId, int limit) {
+        return db.list("""
+                SELECT a.id AS attachment_id, a.file_name, a.content_type, a.size_bytes, a.message_id, a.created_date,
+                       u.id AS sender_id, %s AS sender_name, u.email AS sender_email
+                  FROM workspace_message_attachments a
+                  JOIN workspace_messages m ON m.id = a.message_id
+                  JOIN users u ON u.id = m.sender_id
+                 WHERE a.workspace_id = ?
+                 ORDER BY a.id DESC LIMIT ?""".formatted(FULL_NAME.formatted("u")), workspaceId, limit)
+                .stream()
+                .map(r -> new ChatAttachmentItem(attachment(r), r.lng("message_id"),
+                        new UserRef(r.lng("sender_id"), r.str("sender_name"), r.str("sender_email")), r.ts("created_date")))
+                .toList();
     }
 
     /** Gửi tin nhắn mới vào kênh trao đổi của workspace; {@code clientMessageId} có thể {@code null} (client cũ). */
@@ -345,17 +387,13 @@ public class WorkspaceRepository {
     public ChatMessage findMessageByClientId(long workspaceId, long senderId, String clientMessageId) {
         Row r = db.first("""
                 SELECT m.id, m.workspace_id, m.message_text, m.created_date, m.edited_at,
-                       u.id AS sender_id, %s AS sender_name, u.email AS sender_email
+                       u.id AS sender_id, %s AS sender_name, u.email AS sender_email,
+                       a.id AS attachment_id, a.file_name, a.content_type, a.size_bytes
                   FROM workspace_messages m
                   JOIN users u ON u.id = m.sender_id
+                  LEFT JOIN workspace_message_attachments a ON a.message_id = m.id
                  WHERE m.workspace_id = ? AND m.sender_id = ? AND m.client_message_id = ?
                    FOR SHARE OF m""".formatted(FULL_NAME.formatted("u")), workspaceId, senderId, clientMessageId);
-        return r == null ? null : new ChatMessage(
-                r.lng("id"),
-                r.lng("workspace_id"),
-                new UserRef(r.lng("sender_id"), r.str("sender_name"), r.str("sender_email")),
-                r.str("message_text"),
-                r.ts("created_date"),
-                r.ts("edited_at"));
+        return r == null ? null : chatMessage(r);
     }
 }

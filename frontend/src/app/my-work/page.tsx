@@ -10,7 +10,7 @@ import { vehicsimApi } from "@/services/vehicsim";
 import type { MemberTaskStatus, MyTask, MyWork, ReportStatus, TaskPriority, TaskStatus } from "@/types/vehicsim";
 
 const STATUS: Record<TaskStatus, { label: string; tone: "neutral" | "info" | "warn" | "ok" }> = {
-  TODO: { label: "Cần làm", tone: "neutral" },
+  TODO: { label: "Chưa làm", tone: "neutral" },
   IN_PROGRESS: { label: "Đang làm", tone: "info" },
   REVIEW: { label: "Chờ kiểm tra", tone: "warn" },
   DONE: { label: "Hoàn thành", tone: "ok" },

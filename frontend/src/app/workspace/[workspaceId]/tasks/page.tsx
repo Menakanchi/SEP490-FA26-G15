@@ -19,7 +19,7 @@ import type {
 } from "@/types/vehicsim";
 
 const STATUS: Record<TaskStatus, { label: string; tone: "neutral" | "info" | "warn" | "ok" }> = {
-  TODO: { label: "Cần làm", tone: "neutral" },
+  TODO: { label: "Chưa làm", tone: "neutral" },
   IN_PROGRESS: { label: "Đang làm", tone: "info" },
   REVIEW: { label: "Chờ kiểm tra", tone: "warn" },
   DONE: { label: "Hoàn thành", tone: "ok" },
@@ -95,6 +95,8 @@ export default function WorkspaceTasksPage() {
 
   const [onlyMine, setOnlyMine] = useState(false);
   const [statusModalTask, setStatusModalTask] = useState<WorkspaceTask | null>(null);
+  // Bấm một dòng mở chi tiết task; sửa / xoá / cập nhật tiến độ nằm trong hộp thoại chi tiết, không hiện ở dòng.
+  const [viewTask, setViewTask] = useState<WorkspaceTask | null>(null);
   const [modalStatus, setModalStatus] = useState<TaskStatus>("IN_PROGRESS");
   const [modalProgress, setModalProgress] = useState<number>(0);
   const [modalSaving, setModalSaving] = useState(false);
@@ -111,6 +113,8 @@ export default function WorkspaceTasksPage() {
 
   // null = đóng form; "new" = giao task mới; số = id task đang sửa.
   const [editing, setEditing] = useState<"new" | number | null>(null);
+  /** Quản lý / Admin: tab "Quản lý task" (danh sách, lọc, sửa) và "Giao task" (form tạo mới); thành viên chỉ có danh sách. */
+  const [tab, setTab] = useState<"manage" | "assign">("manage");
   const [form, setForm] = useState<WorkspaceTaskRequest>(EMPTY);
 
   const loadTasks = useCallback(async () => {
@@ -155,12 +159,14 @@ export default function WorkspaceTasksPage() {
   const startNew = () => {
     setForm(EMPTY);
     setEditing("new");
+    setTab("assign");
     setNotice(null);
     setError(null);
   };
   const startEdit = (t: WorkspaceTask) => {
     setForm(toRequest(t));
     setEditing(t.id);
+    setTab("manage");
     setNotice(null);
     setError(null);
   };
@@ -180,6 +186,7 @@ export default function WorkspaceTasksPage() {
         setNotice(`Đã cập nhật task “${t.title}”.`);
       }
       setEditing(null);
+      setTab("manage");
       await loadTasks();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Không lưu được task");
@@ -273,13 +280,7 @@ export default function WorkspaceTasksPage() {
       ]}
       title="Task"
       badges={ws && !active && <Tag tone="neutral">Workspace đã lưu trữ — chỉ xem</Tag>}
-      actions={
-        allowed && active && editing === null && isManagerOrAdmin ? (
-          <PillButton variant="dark" onClick={startNew}>
-            + Giao task
-          </PillButton>
-        ) : undefined
-      }
+      actions={undefined}
     >
       {!allowed ? (
         <EmptyState title="Chỉ Quản lý, Kỹ sư và Người duyệt trong workspace được vào màn này. Quản trị viên sử dụng mục Quản trị → Workspace." />
@@ -293,7 +294,31 @@ export default function WorkspaceTasksPage() {
             </div>
           )}
 
-          <div className="grid w-full grid-cols-2 gap-3 xl:grid-cols-5">
+          {isManagerOrAdmin && active && (
+            <div role="tablist" aria-label="Task của workspace" className="flex gap-1 border-b border-vehicsim-line">
+              {([["manage", "Quản lý task"], ["assign", "Giao task"]] as const).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === key}
+                  onClick={() => {
+                    if (key === tab) return;
+                    if (key === "assign") startNew();
+                    else { setEditing(null); setTab("manage"); }
+                  }}
+                  className={cx(
+                    "-mb-px border-b-2 px-4 py-2.5 text-[14px] font-bold transition-colors",
+                    tab === key ? "border-vehicsim-primary text-vehicsim-primary" : "border-transparent text-vehicsim-muted hover:text-vehicsim-ink",
+                  )}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {tab === "manage" && <div className="grid w-full grid-cols-2 gap-3 xl:grid-cols-5">
             <StatCard label="Đang mở" value={tasks ? open.length : "…"} note="chưa hoàn thành" />
             <StatCard
               label="Quá hạn"
@@ -305,7 +330,7 @@ export default function WorkspaceTasksPage() {
             <StatCard label="Chờ kiểm tra" value={tasks ? open.filter((t) => t.status === "REVIEW").length : "…"} tone="warn" />
             <StatCard label="Chưa giao ai" value={tasks ? open.filter((t) => !t.assignee).length : "…"} tone="info" />
             <StatCard label="Hoàn thành" value={tasks ? tasks.length - open.length : "…"} tone="ok" />
-          </div>
+          </div>}
 
           {editing !== null && (
             <Card className="p-5">
@@ -380,28 +405,6 @@ export default function WorkspaceTasksPage() {
                       ))}
                     </select>
                   </Field>
-                  <Field label="Trạng thái">
-                    <select value={form.status} onChange={(e) => set("status", e.target.value as TaskStatus)} className={inputCls}>
-                      {STATUSES.map((s) => (
-                        <option key={s} value={s}>
-                          {STATUS[s].label}
-                        </option>
-                      ))}
-                    </select>
-                  </Field>
-                  <Field label={`Tiến độ: ${form.status === "DONE" ? 100 : form.progress_pct}%`}>
-                    <input
-                      type="range"
-                      min={0}
-                      max={100}
-                      step={5}
-                      value={form.status === "DONE" ? 100 : form.progress_pct}
-                      disabled={form.status === "DONE"}
-                      onChange={(e) => set("progress_pct", Number(e.target.value))}
-                      className="mt-2 accent-vehicsim-primary"
-                      aria-label="Tiến độ"
-                    />
-                  </Field>
                 </div>
                 {editingTask && editingTask.report_count > 0 && (
                   <p className="text-[12px] text-vehicsim-faint">Task đã có báo cáo nên không đổi project được.</p>
@@ -410,7 +413,7 @@ export default function WorkspaceTasksPage() {
                   <PillButton type="submit" variant="dark" disabled={busy || !form.title.trim()}>
                     {busy ? "Đang lưu…" : editing === "new" ? "Giao task" : "Lưu thay đổi"}
                   </PillButton>
-                  <PillButton onClick={() => setEditing(null)} disabled={busy}>
+                  <PillButton onClick={() => { setEditing(null); setTab("manage"); }} disabled={busy}>
                     Huỷ
                   </PillButton>
                 </div>
@@ -418,6 +421,7 @@ export default function WorkspaceTasksPage() {
             </Card>
           )}
 
+          {tab === "manage" && <>
           <section className="overflow-hidden rounded-xl border border-solid border-vehicsim-line bg-vehicsim-surface">
             <div className="flex flex-wrap items-center gap-2 px-5 py-4">
               <span className="mr-2 whitespace-nowrap text-[15px] font-bold text-vehicsim-ink">{tasks ? `${visible.length} task` : "…"}</span>
@@ -449,11 +453,11 @@ export default function WorkspaceTasksPage() {
             </div>
             {tasks && visible.length === 0 && (
               <EmptyState title={tasks.length ? "Không có task nào khớp bộ lọc" : "Chưa có task"}>
-                {active && !tasks.length ? (isManagerOrAdmin ? "Bấm “Giao task” để giao việc đầu tiên cho thành viên." : "Chưa có task nào được giao cho bạn.") : undefined}
+                {active && !tasks.length ? (isManagerOrAdmin ? "Mở tab “Giao task” để giao việc đầu tiên cho thành viên." : "Chưa có task nào được giao cho bạn.") : undefined}
               </EmptyState>
             )}
             {visible.length > 0 && (
-              <TableScroll label="Bảng nhiệm vụ" minWidth={1080}>
+              <TableScroll label="Bảng nhiệm vụ" minWidth={1190}>
                 <div className="flex h-11 items-center border-y border-solid border-slate-700 bg-slate-800 px-5 text-[12.5px] font-black uppercase tracking-wider text-white">
                   <span className="w-[45px] shrink-0 pr-2 text-center font-bold">STT</span>
                   <span className="w-[265px] shrink-0 pr-4">Task</span>
@@ -462,7 +466,7 @@ export default function WorkspaceTasksPage() {
                   <span className="w-[145px] shrink-0 pr-3">Trạng thái</span>
                   <span className="w-[125px] shrink-0 pr-3">Tiến độ</span>
                   <span className="w-[95px] shrink-0">Hạn</span>
-                  <span className="w-[110px] shrink-0 text-right" />
+                  <span className="w-[110px] shrink-0 text-right">Thao tác</span>
                 </div>
                 {pagedTasks.map((t, idx) => (
                   <div
@@ -476,9 +480,9 @@ export default function WorkspaceTasksPage() {
                       {(page - 1) * PAGE_SIZE + idx + 1}
                     </span>
                     <span className="flex w-[265px] shrink-0 flex-col gap-[2px] pr-4">
-                      <span className={cx("truncate text-[13px] font-bold", t.status === "DONE" ? "text-vehicsim-faint line-through" : "text-vehicsim-ink")}>
+                      <button type="button" onClick={() => setViewTask(t)} aria-label={`Xem chi tiết task ${t.title}`} className={cx("truncate text-left text-[13px] font-bold underline underline-offset-4", t.status === "DONE" ? "text-vehicsim-faint" : "text-vehicsim-ink")}>
                         {t.title}
-                      </span>
+                      </button>
                       <span className="truncate text-[12px] text-vehicsim-faint">
                         {t.project ? `${t.project.name} · ` : ""}
                         {t.description || "Không có mô tả"}
@@ -497,6 +501,8 @@ export default function WorkspaceTasksPage() {
                           aria-label={`Trạng thái của ${t.title}`}
                           value={t.status}
                           disabled={busy}
+                          onClick={(e) => e.stopPropagation()}
+                          onKeyDown={(e) => e.stopPropagation()}
                           onChange={(e) => quickStatus(t, e.target.value as TaskStatus)}
                           className="w-full cursor-pointer rounded-full border border-solid border-vehicsim-line bg-vehicsim-surface px-3 py-[5px] text-[12px] font-semibold text-vehicsim-ink disabled:opacity-50"
                         >
@@ -573,7 +579,59 @@ export default function WorkspaceTasksPage() {
           <p className="text-[12px] text-vehicsim-faint">
             Kỹ sư và người được giao có thể chọn trạng thái và cập nhật tiến độ task của mình.
           </p>
+          </>}
 
+          {viewTask && (
+            <Modal title={`Task #${viewTask.id}`} onClose={() => setViewTask(null)} busy={busy}>
+              <div className="flex flex-col gap-4">
+                <div className="flex flex-col gap-1">
+                  <strong className="text-[16px] text-vehicsim-ink">{viewTask.title}</strong>
+                  <p className="whitespace-pre-line text-[13px] leading-[1.6] text-vehicsim-muted">{viewTask.description || "Không có mô tả"}</p>
+                </div>
+                <dl className="grid grid-cols-2 gap-x-6 gap-y-3 rounded-xl border border-solid border-vehicsim-line bg-vehicsim-soft p-4 text-[13px]">
+                  {([
+                    ["Người nhận", viewTask.assignee?.full_name ?? "Chưa giao"],
+                    ["Project", viewTask.project?.name ?? "—"],
+                    ["Ưu tiên", PRIORITY[viewTask.priority].label],
+                    ["Trạng thái", STATUS[viewTask.status].label],
+                    ["Tiến độ", `${viewTask.progress_pct}%`],
+                    ["Hạn", `${dateLabel(viewTask.due_date)}${viewTask.overdue ? " (quá hạn)" : ""}`],
+                    ["Người giao", viewTask.created_by?.full_name ?? "—"],
+                    ["Báo cáo", String(viewTask.report_count)],
+                  ] as const).map(([label, value]) => (
+                    <div key={label} className="flex flex-col gap-[2px]">
+                      <dt className="text-[12px] text-vehicsim-muted">{label}</dt>
+                      <dd className="font-semibold text-vehicsim-ink">{value}</dd>
+                    </div>
+                  ))}
+                </dl>
+                <div className="flex flex-wrap justify-end gap-2">
+                  <PillButton type="button" variant="light" onClick={() => setViewTask(null)}>Đóng</PillButton>
+                  {active && isManagerOrAdmin && (
+                    <>
+                      <PillButton
+                        type="button"
+                        variant="light"
+                        disabled={busy || viewTask.report_count > 0}
+                        title={viewTask.report_count > 0 ? "Task đã có báo cáo, không xoá được" : undefined}
+                        onClick={() => { const t = viewTask; setViewTask(null); void remove(t); }}
+                      >
+                        Xoá
+                      </PillButton>
+                      <PillButton type="button" variant="dark" disabled={busy} onClick={() => { const t = viewTask; setViewTask(null); startEdit(t); }}>
+                        Sửa
+                      </PillButton>
+                    </>
+                  )}
+                  {active && !isManagerOrAdmin && viewTask.assignee != null && userId != null && String(viewTask.assignee.id) === String(userId) && (
+                    <PillButton type="button" variant="dark" disabled={busy} onClick={() => { const t = viewTask; setViewTask(null); handleOpenStatusModal(t); }}>
+                      Cập nhật tiến độ
+                    </PillButton>
+                  )}
+                </div>
+              </div>
+            </Modal>
+          )}
           {statusModalTask && (
             <Modal title={`Cập nhật tiến độ task #${statusModalTask.id}`} onClose={() => setStatusModalTask(null)} busy={modalSaving}>
                 <form onSubmit={saveProgressModal} className="flex flex-col gap-4">

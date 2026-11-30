@@ -54,6 +54,11 @@ public class VehicSimAccess {
     }
 
     public static String roleOf(UserDetails user) {
+        return ((CustomUserDetails) user).roleCode().name();
+    }
+
+    /** Vai trò hệ thống của tài khoản, không tính vai EXPERIENCER tạm thời trong project cá nhân (ADR-075). */
+    public static String accountRoleOf(UserDetails user) {
         return ((CustomUserDetails) user).getUser().getRole().getCode().name();
     }
 

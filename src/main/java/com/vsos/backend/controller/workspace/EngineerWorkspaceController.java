@@ -117,4 +117,45 @@ public class EngineerWorkspaceController {
         access.limitChatMessages(uid);
         return ResponseEntity.status(HttpStatus.CREATED).body(workspaces.sendMessage(uid, workspaceId, body.message(), body.clientMessageId()));
     }
+
+    @Operation(summary = "FE-03 — Gửi ảnh / file vào chat workspace (multipart: file ≤ 5 MB, message tuỳ chọn, client_message_id tuỳ chọn)")
+    @PostMapping(path = "/workspaces/{workspaceId}/messages/attachments", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<ChatMessage> sendAttachment(@PathVariable long workspaceId,
+                                                      @RequestParam("file") org.springframework.web.multipart.MultipartFile file,
+                                                      @RequestParam(name = "message", required = false) String message,
+                                                      @RequestParam(name = "client_message_id", required = false) String clientMessageId,
+                                                      @AuthenticationPrincipal UserDetails user) throws java.io.IOException {
+        long uid = VehicSimAccess.requireWorkspaceRole(user);
+        access.limitChatMessages(uid);
+        if (file.getSize() > WorkspaceService.MAX_ATTACHMENT_BYTES) {
+            throw new com.vsos.backend.common.Vs.InvalidRequestException("File tối đa 5 MB");
+        }
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(workspaces.sendAttachment(uid, workspaceId, file.getOriginalFilename(), file.getBytes(), message, clientMessageId));
+    }
+
+    @Operation(summary = "FE-03 — File & ảnh đã gửi trong chat workspace (mới nhất trước)")
+    @GetMapping("/workspaces/{workspaceId}/attachments")
+    public List<com.vsos.backend.dto.workspace.WorkspaceDtos.ChatAttachmentItem> listAttachments(@PathVariable long workspaceId,
+                                                                                                @RequestParam(name = "limit", defaultValue = "100") int limit,
+                                                                                                @AuthenticationPrincipal UserDetails user) {
+        return workspaces.listAttachments(VehicSimAccess.requireWorkspaceRole(user), workspaceId, limit);
+    }
+
+    @Operation(summary = "FE-03 — Tải nội dung một file đính kèm chat (ảnh hiển thị inline, file khác tải về)")
+    @GetMapping("/workspaces/{workspaceId}/attachments/{attachmentId}")
+    public ResponseEntity<byte[]> attachment(@PathVariable long workspaceId, @PathVariable long attachmentId,
+                                             @AuthenticationPrincipal UserDetails user) {
+        var row = workspaces.attachmentContent(VehicSimAccess.requireWorkspaceRole(user), workspaceId, attachmentId);
+        String type = row.str("content_type");
+        var disposition = (type.startsWith("image/") ? org.springframework.http.ContentDisposition.inline()
+                : org.springframework.http.ContentDisposition.attachment())
+                .filename(row.str("file_name"), java.nio.charset.StandardCharsets.UTF_8).build();
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType(type))
+                .header(org.springframework.http.HttpHeaders.CONTENT_DISPOSITION, disposition.toString())
+                .header("X-Content-Type-Options", "nosniff")
+                .header(org.springframework.http.HttpHeaders.CACHE_CONTROL, "private, max-age=3600")
+                .body((byte[]) row.get("content"));
+    }
 }

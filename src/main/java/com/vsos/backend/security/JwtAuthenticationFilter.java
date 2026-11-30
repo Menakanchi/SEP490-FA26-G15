@@ -8,6 +8,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UserDetails;
@@ -25,6 +26,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private final JwtService jwtService;
     private final UserDetailsService userDetailsService;
+    /** ADR-075; vắng trong các test slice chỉ nạp tầng web (không có repository) thì bỏ qua. */
+    private final ObjectProvider<PersonalProjectPersona> personalProjectPersona;
 
     @Override
     protected void doFilterInternal(
@@ -47,6 +50,11 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             if (userEmail != null && SecurityContextHolder.getContext().getAuthentication() == null) {
                 UserDetails userDetails = this.userDetailsService.loadUserByUsername(userEmail);
                 if (jwtService.isTokenValid(jwt, userDetails)) {
+                    // ADR-075: trong project cá nhân của chính mình, Kỹ sư / Người duyệt hành động như EXPERIENCER.
+                    PersonalProjectPersona persona = personalProjectPersona.getIfAvailable();
+                    if (persona != null && userDetails instanceof CustomUserDetails custom) {
+                        userDetails = persona.apply(custom, request);
+                    }
                     UsernamePasswordAuthenticationToken authToken = new UsernamePasswordAuthenticationToken(
                             userDetails,
                             null,

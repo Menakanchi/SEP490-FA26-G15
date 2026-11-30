@@ -92,6 +92,8 @@ try{
    return reply(response);
   }
   if(p==="/vehicsim/admin/tech-references")return reply({items:[],total:0,page:1,page_size:20});
+  if(p==="/vehicsim/my-workspaces")return reply([]); // nút chat trên thanh trên cùng
+  if(req.method()==="GET"&&/^\/avatars\/\d+$/.test(p))return reply({},404);
   unexpected.push(p);return reply({detail:"Unhandled fixture "+p},404);
  });
  const page=await context.newPage();page.setDefaultTimeout(15000);page.on("pageerror",error=>errors.push(error.message));
@@ -119,7 +121,7 @@ try{
  const search=async q=>{await frame.getByLabel("Từ khóa tìm kiếm",{exact:true}).fill(q);await frame.getByRole("button",{name:"Tìm",exact:true}).click();await ready();};
  const managersReady=async(total=121,number=1)=>{if(total>0)await dialog().getByRole("radiogroup",{name:"Kết quả tìm Manager",exact:true}).waitFor();await dialog().getByText(total+" Manager · Trang "+number+"/"+Math.max(1,Math.ceil(total/20)),{exact:true}).waitFor();};
  const searchManager=async q=>{await dialog().getByLabel("Tìm Manager theo tên/email",{exact:true}).fill(q);await dialog().getByRole("button",{name:"Tìm Manager",exact:true}).click();};
- const open=async row=>{await frame.getByRole("button",{name:(row.status==="ARCHIVED"?"Xem chi tiết workspace ":"Chỉnh sửa workspace ")+row.name,exact:true}).click();await dialog().waitFor();if(row.status!=="ARCHIVED")await managersReady();};
+ const open=async row=>{await frame.getByRole("button",{name:"Xem chi tiết workspace "+row.name,exact:true}).click();await page.locator("dialog[open]").waitFor();if(row.status!=="ARCHIVED"){await page.locator("dialog[open]").getByRole("button",{name:"Chỉnh sửa",exact:true}).click();await dialog().waitFor();await managersReady();}};
  const add=async()=>{await frame.getByRole("button",{name:"Thêm mới",exact:true}).click();await dialog().waitFor();await managersReady();};
  const review=async()=>{await dialog().getByRole("button",{name:"Lưu thay đổi",exact:true}).click();await dialog().getByRole("heading",{name:"Xác nhận thay đổi workspace",exact:true}).waitFor();};
  const discard=async()=>{await dialog().getByRole("button",{name:"Hủy",exact:true}).click();await dialog().getByRole("button",{name:"Bỏ thay đổi",exact:true}).click();await dialog().waitFor({state:"hidden"});};
@@ -127,7 +129,7 @@ try{
  await page.goto(base+"/login");await page.getByLabel("Email",{exact:true}).fill(actor.email);await page.getByLabel("Mật khẩu",{exact:true}).fill("Fixture-only-123");await page.getByRole("button",{name:"Đăng nhập",exact:true}).click();await page.waitForURL(base+"/admin/users");await goto("");
  assert.equal(await region().locator("tbody tr").count(),20);assert.equal(readCount(),1);
  assert.equal(await frame.getByRole("columnheader",{name:"Manager phụ trách",exact:true}).count(),1);
- assert.deepEqual(await region().getByRole("columnheader").allTextContents(),["Workspace","Manager phụ trách","Thành viên / Project","Trạng thái","Thao tác"]);
+ assert.deepEqual(await region().getByRole("columnheader").allTextContents(),["Workspace","Manager phụ trách","Thành viên / Project","Trạng thái"]);
  const firstRow=region().locator("tbody tr").first(),firstId=Number((await firstRow.getByRole("rowheader").innerText()).match(/ID #(\d+)/)[1]),firstWorkspace=workspaces.find(item=>item.id===firstId);
  await firstRow.getByRole("cell").filter({hasText:firstWorkspace.member_count+" thành viên"}).filter({hasText:firstWorkspace.project_count+" project"}).waitFor();
  await open(firstWorkspace);const member=dialog().getByText("Thành viên kiểm thử",{exact:false});await member.waitFor();
@@ -138,16 +140,16 @@ try{
  }
  await page.setViewportSize({width:1366,height:768});await dialog().getByRole("button",{name:"Hủy",exact:true}).click();
  page.on("dialog",dialog=>dialog.accept());
- await frame.getByRole("button",{name:"Lưu trữ workspace "+firstWorkspace.name,exact:true}).click();await ready();
+ await frame.getByRole("button",{name:"Xem chi tiết workspace "+firstWorkspace.name,exact:true}).click();await page.locator("dialog[open]").getByRole("button",{name:"Lưu trữ",exact:true}).click();await ready();
  assert.equal(firstWorkspace.status,"ARCHIVED");
- await frame.getByRole("button",{name:"Mở lại workspace "+firstWorkspace.name,exact:true}).click();await ready();
+ await frame.getByRole("button",{name:"Xem chi tiết workspace "+firstWorkspace.name,exact:true}).click();await page.locator("dialog[open]").getByRole("button",{name:"Mở lại",exact:true}).click();await ready();
  assert.equal(firstWorkspace.status,"ACTIVE");
  assert.deepEqual(writes.map(item=>item.path),[`/vehicsim/admin/workspaces/${firstId}/archive`,`/vehicsim/admin/workspaces/${firstId}/restore`]);writes.length=0;
  for(const [width,height] of [[1920,1080],[1440,900],[1366,768],[1024,768],[768,1024],[375,812],[390,844]]){
   await page.setViewportSize({width,height});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);await shot("list-"+width);
  }
  await region().focus();await page.keyboard.press("ArrowRight");await page.waitForFunction(()=>document.querySelector('[aria-label="Bảng workspace, cuộn ngang"]').scrollLeft>0);
- const action=await region().getByRole("button").first().boundingBox();assert.ok(action.x>=0&&action.x+action.width<=390);
+ const action=await region().getByRole("rowheader").first().boundingBox();assert.ok(action.x>=0&&action.x<390);
  await page.setViewportSize({width:1366,height:768});
  await goto("?q=Lab&status=ACTIVE&sort=name&page=3&page_size=10");
  const sameQueryReads=readCount(),sameQueryUrl=page.url();
@@ -197,7 +199,7 @@ try{
  mode="slow";await frame.getByRole("button",{name:"Làm mới danh sách",exact:true}).click();await frame.getByRole("status").filter({hasText:"Đang tải dữ liệu workspace"}).waitFor();assert.equal(await region().count(),0);await shot("list-loading");mode="normal";release("list");await ready();
  for(const behavior of ["error","forbidden","network","malformed"]){mode=behavior;await frame.getByRole("button",{name:"Làm mới danh sách",exact:true}).click();await frame.getByRole("alert").waitFor();assert.equal(await region().count(),0);await shot("list-"+behavior);mode="normal";await frame.getByRole("button",{name:"Thử lại",exact:true}).click();await ready();}
  mode="empty";await goto("");await frame.getByText("Chưa có workspace",{exact:true}).waitFor();mode="normal";await goto("");
- const archived=workspaces.find(item=>item.status==="ARCHIVED");await goto("?status=ARCHIVED");const beforeArchived=managerReads();await open(archived);assert.equal(managerReads(),beforeArchived);assert.equal(await dialog().getByRole("textbox").count(),0);assert.equal(await dialog().getByRole("button",{name:"Lưu thay đổi",exact:true}).count(),0);await shot("archived-details");await page.keyboard.press("Escape");await dialog().waitFor({state:"hidden"});assert.equal(writes.length,0);
+ const archived=workspaces.find(item=>item.status==="ARCHIVED");await goto("?status=ARCHIVED");const beforeArchived=managerReads();await open(archived);assert.equal(managerReads(),beforeArchived);assert.equal(await page.locator("dialog[open]").getByRole("textbox").count(),0);assert.equal(await page.locator("dialog[open]").getByRole("button",{name:"Chỉnh sửa",exact:true}).count(),0);await shot("archived-details");await page.keyboard.press("Escape");await page.locator("dialog[open]").waitFor({state:"hidden"});assert.equal(writes.length,0);
  await goto("");await add();
  for(const [width,height] of [[1920,1080],[1366,768],[768,1024],[390,844]]){await page.setViewportSize({width,height});const box=await dialog().boundingBox();assert.ok(box.x>=0&&box.y>=0&&box.x+box.width<=width&&box.y+box.height<=height);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);await shot("create-"+width);}
  await dialog().getByRole("button",{name:"Tạo mới",exact:true}).click();await dialog().getByText("Vui lòng nhập tên workspace.",{exact:true}).waitFor();assert.equal(writes.length,0);
@@ -218,7 +220,7 @@ try{
  await page.setViewportSize({width:1366,height:768});const target=workspaces[0];await open(target);assert.equal(await dialog().getByRole("button",{name:"Lưu thay đổi",exact:true}).isDisabled(),true);await dialog().getByText(/^Ngày tạo:.*Cập nhật:/).waitFor();await shot("edit-details-1366");
  for(let i=0;i<30;i++){await page.keyboard.press("Tab");assert.equal(await dialog().evaluate(element=>element.contains(document.activeElement)),true);}await page.keyboard.press("Shift+Tab");assert.equal(await dialog().evaluate(element=>element.contains(document.activeElement)),true);
  await dialog().getByLabel("Tên workspace *",{exact:true}).fill("Tên đã đổi");await review();assert.equal(await dialog().getByLabel("Ảnh hưởng khi giao Manager",{exact:true}).count(),0);await dialog().getByText("Manager phụ trách giữ nguyên; thay đổi tên hoặc mô tả không gửi thông báo giao workspace.",{exact:true}).waitFor();
- await dialog().getByRole("button",{name:"Quay lại",exact:true}).click();await discard();assert.equal(await frame.getByRole("button",{name:"Chỉnh sửa workspace "+target.name,exact:true}).evaluate(element=>element===document.activeElement),true);
+ await dialog().getByRole("button",{name:"Quay lại",exact:true}).click();await discard();assert.equal(await frame.getByRole("button",{name:"Xem chi tiết workspace "+target.name,exact:true}).evaluate(element=>element===document.activeElement),true);
  await goto("?q=manager-000%40example.invalid&status=ACTIVE&sort=name&page_size=10");await open(target);const selected=await dialog().getByLabel("Manager đang chọn",{exact:true}).innerText();
  delayManager="old-managers";await searchManager("old-managers");await dialog().getByRole("status").filter({hasText:"Đang tải Manager"}).waitFor();await searchManager("120");await managersReady(1);
  const oldManager=page.waitForResponse(response=>new URL(response.url()).searchParams.get("q")==="old-managers");release("manager");await oldManager;assert.equal(await dialog().getByRole("alert").count(),0);assert.equal(await dialog().getByLabel("Manager đang chọn",{exact:true}).innerText(),selected);delayManager=null;
@@ -241,10 +243,10 @@ try{
  assert.equal(await savedNotice().evaluate(element=>element===document.activeElement),true);
  await shot("reassigned-filtered-feedback-390");await assertNoticeInViewport();
  await page.setViewportSize({width:1366,height:768});await shot("reassigned-filtered-feedback-1366");
- await goto("");await page.setViewportSize({width:1366,height:768});detailMode="error";await frame.getByRole("button",{name:"Chỉnh sửa workspace "+target.name,exact:true}).click();await frame.getByRole("alert").filter({hasText:"không mở được"}).waitFor();assert.equal(await dialog().count(),0);
- detailMode="mismatch";await frame.getByRole("button",{name:"Chỉnh sửa workspace "+target.name,exact:true}).click();await frame.getByRole("alert").filter({hasText:"không khớp"}).waitFor();assert.equal(await dialog().count(),0);
- detailMode="slow";await frame.getByRole("button",{name:"Chỉnh sửa workspace "+target.name,exact:true}).click();assert.equal(await frame.getByRole("button",{name:"Thêm mới",exact:true}).isDisabled(),true);await frame.getByLabel("Trạng thái",{exact:true}).selectOption("ARCHIVED");await ready();
- const lateDetail=page.waitForResponse(response=>new URL(response.url()).pathname.endsWith("/workspaces/"+target.id));release("detail");await lateDetail;assert.equal(await dialog().count(),0);detailMode="normal";
+ await goto("");await page.setViewportSize({width:1366,height:768});detailMode="error";await frame.getByRole("button",{name:"Xem chi tiết workspace "+target.name,exact:true}).click();await frame.getByRole("alert").filter({hasText:"không mở được"}).waitFor();assert.equal(await dialog().count(),0);
+ detailMode="mismatch";await frame.getByRole("button",{name:"Xem chi tiết workspace "+target.name,exact:true}).click();await frame.getByRole("alert").filter({hasText:"không khớp"}).waitFor();assert.equal(await dialog().count(),0);
+ detailMode="slow";await frame.getByRole("button",{name:"Xem chi tiết workspace "+target.name,exact:true}).click();assert.equal(await frame.getByRole("button",{name:"Thêm mới",exact:true}).isDisabled(),true);await frame.getByLabel("Trạng thái",{exact:true}).selectOption("ARCHIVED");await ready();
+ const lateDetail=page.waitForResponse(response=>new URL(response.url()).pathname.endsWith("/workspaces/"+target.id));release("detail");await lateDetail;assert.equal(await dialog().count(),0);assert.equal(await page.locator("dialog[open]").count(),0);detailMode="normal";
  for(const nextRole of ["MANAGER","ENGINEER","REVIEWER","EXPERIENCER"]){role=nextRole;const before=readCount();await page.goto(base+"/admin/workspaces");await page.getByRole("heading",{name:"Trang này yêu cầu quyền truy cập",exact:true}).waitFor();assert.equal(readCount(),before);}
  role="ADMIN";mode="expired";await page.goto(base+"/admin/workspaces");await page.waitForURL(base+"/login");assert.equal(await page.evaluate(()=>localStorage.getItem("vehicsim_access_token")),null);const beforeGuest=readCount();await page.goto(base+"/admin/workspaces");await page.waitForURL(base+"/login");assert.equal(readCount(),beforeGuest);
  assert.deepEqual(errors,[]);assert.deepEqual(unexpected,[]);

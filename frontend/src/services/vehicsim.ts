@@ -60,6 +60,7 @@ import type {
   SendChatMessageRequest,
   UpdateWorkspaceRequest,
   WorkspaceChatMessage,
+  WorkspaceChatAttachmentItem,
 } from "@/types/vehicsim";
 
 /** Backend gửi `:ping` mỗi 10 s (WorkspaceChatHub.HEARTBEAT_SECONDS); im lặng quá ba nhịp coi là mất mạng ngầm và nối lại. */
@@ -326,6 +327,21 @@ export const vehicsimApi = {
       signal,
       { idleTimeoutMs: CHAT_STREAM_IDLE_MS },
     ),
+  /** Gửi một ảnh / file (≤ 5 MB) kèm chú thích tuỳ chọn vào chat workspace. */
+  sendWorkspaceAttachment: (workspaceId: number, file: File, message: string, clientMessageId: string) => {
+    const form = new FormData();
+    form.append("file", file);
+    if (message) form.append("message", message);
+    form.append("client_message_id", clientMessageId);
+    return apiRequest<WorkspaceChatMessage>(`/vehicsim/workspaces/${workspaceId}/messages/attachments`, { method: "POST", body: form });
+  },
+  /** "File & ảnh đã gửi" của workspace, mới nhất trước. */
+  workspaceAttachments: (workspaceId: number, limit = 100) =>
+    apiRequest<WorkspaceChatAttachmentItem[]>(`/vehicsim/workspaces/${workspaceId}/attachments${query({ limit })}`),
+  workspaceAttachmentBlob: (workspaceId: number, attachmentId: number) =>
+    apiBlob(`/vehicsim/workspaces/${workspaceId}/attachments/${attachmentId}`),
+  downloadWorkspaceAttachment: (workspaceId: number, attachmentId: number, fileName: string) =>
+    apiDownload(`/vehicsim/workspaces/${workspaceId}/attachments/${attachmentId}`, fileName),
   sendWorkspaceMessage: (workspaceId: number, body: SendChatMessageRequest) =>
     apiRequest<WorkspaceChatMessage>(`/vehicsim/workspaces/${workspaceId}/messages`, {
       method: "POST",

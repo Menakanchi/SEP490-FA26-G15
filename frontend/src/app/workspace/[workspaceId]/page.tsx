@@ -3,9 +3,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { MessageCircle } from "lucide-react";
 import { VehicSimPage } from "@/components/VehicSimPage";
-import { openWorkspaceChat } from "@/components/workspace/WorkspaceChatButton";
 import { Card, CardTitle, EmptyState, ErrorNote, Pagination, PillButton, StatCard, TableScroll, Tag, fmt, initials } from "@/components/VehicSimUi";
 import { UserAvatar } from "@/components/UserAvatar";
 import { WORKSPACE_ROLES, WORKSPACE_MANAGER_ROLES } from "@/components/workspaceAccess";
@@ -330,8 +328,8 @@ export default function WorkspaceDetailPage() {
 
           <div className="grid w-full grid-cols-2 gap-3 xl:grid-cols-4">
             <StatCard label="Thành viên" value={members ? members.length : "…"} />
-            <StatCard label="Kỹ sư" value={members ? count("ENGINEER") : "…"} tone="info" note="tạo project, chạy mô phỏng" />
-            <StatCard label="Người duyệt" value={members ? count("REVIEWER") : "…"} tone="warn" note="Accept / Reject khuyến nghị" />
+            <StatCard label="Kỹ sư" value={members ? count("ENGINEER") : "…"} tone="info" />
+            <StatCard label="Người duyệt" value={members ? count("REVIEWER") : "…"} tone="warn" />
             <StatCard label="Project" value={detail ? detail.projects.length : "…"} />
           </div>
 
@@ -617,15 +615,6 @@ export default function WorkspaceDetailPage() {
                 </div>
               )}
             </div>
-          </Card>
-          <Card className="flex flex-wrap items-center justify-between gap-3 p-5">
-            <div>
-              <h2 className="text-[16px] font-bold text-vehicsim-ink">Trao đổi kỹ thuật</h2>
-              <p className="text-[13px] text-vehicsim-muted">Kênh chat của workspace nằm ở biểu tượng tin nhắn trên thanh trên cùng, mở được từ mọi trang.</p>
-            </div>
-            <PillButton variant="dark" onClick={() => openWorkspaceChat(id)}>
-              <MessageCircle aria-hidden className="size-4" /> Mở chat workspace
-            </PillButton>
           </Card>
 
         </>

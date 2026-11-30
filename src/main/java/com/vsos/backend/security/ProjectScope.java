@@ -71,6 +71,6 @@ public class ProjectScope {
     private static Long experiencerId() {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         return auth != null && auth.getPrincipal() instanceof CustomUserDetails user
-                && user.getUser().getRole().getCode() == RoleCode.EXPERIENCER ? user.getUser().getId() : null;
+                && user.roleCode() == RoleCode.EXPERIENCER ? user.getUser().getId() : null;
     }
 }

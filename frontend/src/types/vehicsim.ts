@@ -1063,6 +1063,23 @@ export interface WorkspaceChatMessage {
   message_text: string;
   created_date: string;
   edited_at: string | null;
+  /** File / ảnh kèm tin (migration 030); `null` = tin chỉ có chữ. */
+  attachment?: WorkspaceChatAttachment | null;
+}
+
+export interface WorkspaceChatAttachment {
+  id: number;
+  file_name: string;
+  content_type: string;
+  size_bytes: number;
+  is_image: boolean;
+}
+
+export interface WorkspaceChatAttachmentItem {
+  attachment: WorkspaceChatAttachment;
+  message_id: number;
+  sender: WorkspaceUserRef;
+  created_date: string;
 }
 
 export interface SendChatMessageRequest {

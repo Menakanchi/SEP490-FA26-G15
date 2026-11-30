@@ -3,8 +3,9 @@
 import React, { useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ChevronDown, Image as ImageIcon, KeyRound, LogOut, ShieldCheck, UserRound } from "lucide-react";
+import { ChevronDown, Image as ImageIcon, KeyRound, Languages, LogOut, Moon, ShieldCheck, Sun, UserRound } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
+import { usePreferences, useT, type Lang, type Theme } from "@/components/Preferences";
 import { ROLE_LABELS, cx, initials } from "@/components/VehicSimUi";
 import { UserAvatar } from "@/components/UserAvatar";
 
@@ -15,6 +16,8 @@ import { UserAvatar } from "@/components/UserAvatar";
 export function AccountMenu() {
   const router = useRouter();
   const { user, logout } = useAuth();
+  const { lang, theme, setLang, setTheme } = usePreferences();
+  const t = useT();
   const [open, setOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
   const [error, setError] = useState("");
@@ -22,7 +25,7 @@ export function AccountMenu() {
   const trigger = useRef<HTMLButtonElement>(null);
   const menuId = useId();
   const name = user?.full_name || user?.name || "";
-  const roleLabel = ROLE_LABELS[user?.roleCode ?? ""] ?? "";
+  const roleLabel = t(ROLE_LABELS[user?.roleCode ?? ""] ?? "");
 
   useEffect(() => {
     if (!open) return;
@@ -50,7 +53,7 @@ export function AccountMenu() {
       await logout();
       router.push("/login");
     } catch {
-      setError("Không thể đăng xuất. Hãy kiểm tra kết nối và thử lại.");
+      setError(t("Không thể đăng xuất. Hãy kiểm tra kết nối và thử lại."));
     } finally {
       setLoggingOut(false);
     }
@@ -61,7 +64,7 @@ export function AccountMenu() {
       <button
         ref={trigger}
         type="button"
-        aria-label="Tài khoản của tôi"
+        aria-label={t("Tài khoản của tôi")}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
@@ -74,7 +77,7 @@ export function AccountMenu() {
       </button>
 
       {open && (
-        <div id={menuId} role="menu" aria-label="Tài khoản" className="absolute right-0 top-full z-50 mt-2 w-[min(320px,calc(100vw-1.5rem))] rounded-xl border border-vehicsim-line bg-vehicsim-surface p-2 text-vehicsim-ink shadow-xl">
+        <div id={menuId} role="menu" aria-label={t("Tài khoản")} className="absolute right-0 top-full z-50 mt-2 w-[min(320px,calc(100vw-1.5rem))] rounded-xl border border-vehicsim-line bg-vehicsim-surface p-2 text-vehicsim-ink shadow-xl">
           <Link href="/profile" role="menuitem" onClick={() => setOpen(false)} className="flex items-center gap-3 rounded-lg p-2 hover:bg-vehicsim-soft focus-visible:outline-2 focus-visible:outline-vehicsim-primary">
             <UserAvatar userId={user.id ?? ""} src={user.avatar_url} fallback={<span aria-hidden className="grid size-12 shrink-0 place-items-center rounded-full bg-vehicsim-primary-bg text-[15px] font-bold text-vehicsim-primary">{initials(name)}</span>} className="size-12 shrink-0 rounded-full object-cover ring-1 ring-vehicsim-line" />
             <span className="flex min-w-0 flex-col">
@@ -84,17 +87,31 @@ export function AccountMenu() {
             </span>
           </Link>
           <div role="separator" className="my-1.5 h-px bg-vehicsim-line" />
-          <Link href="/profile" role="menuitem" onClick={() => setOpen(false)} className={itemClass}><UserRound aria-hidden className="size-4 text-vehicsim-primary" />Hồ sơ cá nhân</Link>
-          <Link href="/profile#profile-avatar" role="menuitem" onClick={() => setOpen(false)} className={itemClass}><ImageIcon aria-hidden className="size-4 text-vehicsim-primary" />Đổi ảnh đại diện</Link>
-          <Link href="/profile#profile-password" role="menuitem" onClick={() => setOpen(false)} className={itemClass}><KeyRound aria-hidden className="size-4 text-vehicsim-primary" />Đổi mật khẩu</Link>
-          <Link href="/profile#profile-mfa" role="menuitem" onClick={() => setOpen(false)} className={itemClass}><ShieldCheck aria-hidden className="size-4 text-vehicsim-primary" />Xác thực hai bước</Link>
+          <Link href="/profile" role="menuitem" onClick={() => setOpen(false)} className={itemClass}><UserRound aria-hidden className="size-4 text-vehicsim-primary" />{t("Hồ sơ cá nhân")}</Link>
+          <Link href="/profile#profile-avatar" role="menuitem" onClick={() => setOpen(false)} className={itemClass}><ImageIcon aria-hidden className="size-4 text-vehicsim-primary" />{t("Đổi ảnh đại diện")}</Link>
+          <Link href="/profile#profile-password" role="menuitem" onClick={() => setOpen(false)} className={itemClass}><KeyRound aria-hidden className="size-4 text-vehicsim-primary" />{t("Đổi mật khẩu")}</Link>
+          <Link href="/profile#profile-mfa" role="menuitem" onClick={() => setOpen(false)} className={itemClass}><ShieldCheck aria-hidden className="size-4 text-vehicsim-primary" />{t("Xác thực hai bước")}</Link>
+          <div role="separator" className="my-1.5 h-px bg-vehicsim-line" />
+          <PreferenceRow icon={<Languages aria-hidden className="size-4" />} label={t("Ngôn ngữ")} value={lang} options={[["vi", "Tiếng Việt"], ["en", "English"]] as [Lang, string][]} onChange={setLang} />
+          <PreferenceRow icon={theme === "dark" ? <Moon aria-hidden className="size-4" /> : <Sun aria-hidden className="size-4" />} label={t("Giao diện")} value={theme} options={[["light", t("Sáng")], ["dark", t("Tối")]] as [Theme, string][]} onChange={setTheme} />
           <div role="separator" className="my-1.5 h-px bg-vehicsim-line" />
           <button type="button" role="menuitem" disabled={loggingOut} onClick={() => void signOut()} className={cx(itemClass, "text-vehicsim-danger hover:bg-vehicsim-danger-bg disabled:opacity-60")}>
-            <LogOut aria-hidden className="size-4" />{loggingOut ? "Đang đăng xuất…" : "Đăng xuất"}
+            <LogOut aria-hidden className="size-4" />{loggingOut ? t("Đang đăng xuất…") : t("Đăng xuất")}
           </button>
           {error && <p role="alert" className="px-3 pb-1 pt-2 text-[12px] text-vehicsim-danger">{error}</p>}
         </div>
       )}
     </div>
   );
+}
+
+function PreferenceRow<T extends string>({ icon, label, value, options, onChange }: {
+  icon: React.ReactNode; label: string; value: T; options: [T, string][]; onChange: (value: T) => void;
+}) {
+  return <div role="group" aria-label={label} className="flex min-h-10 items-center justify-between gap-2 px-3 text-[13px] font-semibold">
+    <span className="flex items-center gap-2">{icon}{label}</span>
+    <span className="flex rounded-lg border border-vehicsim-line p-0.5">
+      {options.map(([key, text]) => <button key={key} type="button" role="menuitemradio" aria-checked={value === key} onClick={() => onChange(key)} className={cx("whitespace-nowrap rounded-md px-2 py-1 text-[12px]", value === key ? "bg-vehicsim-primary font-bold text-white" : "text-vehicsim-muted hover:bg-vehicsim-soft")}>{text}</button>)}
+    </span>
+  </div>;
 }

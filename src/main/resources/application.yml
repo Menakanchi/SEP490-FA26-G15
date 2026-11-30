@@ -6,6 +6,11 @@ server:
   forward-headers-strategy: ${FORWARD_HEADERS_STRATEGY:none}
 
 spring:
+  # Đính kèm chat workspace tối đa 5 MB (WorkspaceService.MAX_ATTACHMENT_BYTES); thêm 1 MB cho chú thích và multipart.
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 6MB
   application:
     name: vehicsim-backend
   # .env của repo (cùng file backend Python từng đọc) nạp thêm khi chạy từ thư mục gốc repo;

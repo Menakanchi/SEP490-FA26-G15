@@ -38,6 +38,8 @@
 .identity > span:last-child { min-width: 0; }
 .avatar { display: grid; flex-shrink: 0; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--admin-accent-bg); color: var(--admin-accent); font-size: var(--admin-font-caption); font-weight: 700; }
 .name { display: block; color: var(--admin-ink); font-size: var(--admin-font-body); font-weight: 600; line-height: 1.7; overflow-wrap: anywhere; }
+button.name { cursor: pointer; text-align: left; text-decoration: underline; text-underline-offset: 3px; }
+button.name:focus-visible { outline: 2px solid var(--admin-focus); outline-offset: 2px; }
 .email { display: block; margin-top: var(--admin-space-1); color: var(--admin-muted); font-size: var(--admin-font-caption); line-height: 1.6; overflow-wrap: anywhere; }
 .you { display: inline-block; margin-left: var(--admin-space-2); padding: 1px var(--admin-space-2); border: 1px solid var(--admin-input-line); border-radius: var(--admin-radius-small); color: var(--admin-muted); font-size: var(--admin-font-caption); font-weight: 500; }
 .role { display: inline-block; white-space: nowrap; }
@@ -75,3 +77,6 @@
   .pagination > div { width: 100%; justify-content: space-between; gap: var(--admin-space-3); }
   .pagination label { flex-wrap: wrap; }
 }
+/* Dòng bấm được để mở chi tiết; thao tác sửa / xoá nằm trong hộp thoại chi tiết. */
+.clickable { cursor: pointer; }
+.clickable:focus-visible { outline: 2px solid var(--admin-focus); outline-offset: -2px; }

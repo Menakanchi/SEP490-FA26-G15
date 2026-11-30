@@ -196,7 +196,8 @@ async function send<T>(
   const res = await fetch(`${BASE_URL}${path}`, {
     ...options,
     headers: {
-      "Content-Type": "application/json",
+      // FormData (đính kèm chat): để trình duyệt tự đặt multipart kèm boundary.
+      ...(options?.body instanceof FormData ? {} : { "Content-Type": "application/json" }),
       ...authHeaders(path),
       ...(options?.headers ?? {}),
     },

@@ -432,4 +432,49 @@ class WorkspaceServiceTest {
         assertThatThrownBy(() -> service.memberProfile(MANAGER, "MANAGER", WS, 77L)).isInstanceOf(NotFoundException.class);
         verify(repo, never()).memberProjects(anyLong(), anyLong());
     }
+
+    private static final byte[] PNG = {(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0};
+
+    @Test
+    void chatAttachmentStoresAllowedFileWithServerSideTypeAndPushesIt() {
+        when(repo.isMember(WS, ENGINEER)).thenReturn(true);
+        when(repo.insertMessage(WS, ENGINEER, "Ảnh va chạm", null)).thenReturn(80L);
+        when(repo.insertAttachment(eq(80L), eq(WS), eq("crash.png"), eq("image/png"), any())).thenReturn(5L);
+
+        var sent = service.sendAttachment(ENGINEER, WS, "C:\\fakepath\\crash.png", PNG, " Ảnh va chạm ", null);
+
+        org.assertj.core.api.Assertions.assertThat(sent.attachment().image()).isTrue();
+        org.assertj.core.api.Assertions.assertThat(sent.attachment().fileName()).isEqualTo("crash.png");
+        verify(chat).publish(org.mockito.ArgumentMatchers.argThat(m -> m.id() == 80L && m.attachment() != null && m.attachment().id() == 5L));
+    }
+
+    @Test
+    void chatAttachmentRejectsOutsidersBadTypesFakeImagesEmptyAndOversizedFiles() {
+        when(repo.isMember(WS, ENGINEER)).thenReturn(true);
+        assertThatThrownBy(() -> service.sendAttachment(1L, WS, "a.png", PNG, "", null)).isInstanceOf(NotFoundException.class);
+        assertThatThrownBy(() -> service.sendAttachment(ENGINEER, WS, "virus.exe", new byte[]{1}, "", null)).isInstanceOf(InvalidRequestException.class);
+        assertThatThrownBy(() -> service.sendAttachment(ENGINEER, WS, "page.svg", new byte[]{1}, "", null)).isInstanceOf(InvalidRequestException.class);
+        assertThatThrownBy(() -> service.sendAttachment(ENGINEER, WS, "fake.png", "<html>".getBytes(), "", null))
+                .isInstanceOf(InvalidRequestException.class).hasMessageContaining("định dạng ảnh");
+        assertThatThrownBy(() -> service.sendAttachment(ENGINEER, WS, "empty.pdf", new byte[0], "", null)).isInstanceOf(InvalidRequestException.class);
+        assertThatThrownBy(() -> service.sendAttachment(ENGINEER, WS, "big.pdf", new byte[WorkspaceService.MAX_ATTACHMENT_BYTES + 1], "", null))
+                .isInstanceOf(InvalidRequestException.class).hasMessageContaining("5 MB");
+        verify(repo, never()).insertAttachment(anyLong(), anyLong(), any(), any(), any());
+        verify(chat, never()).publish(any());
+    }
+
+    @Test
+    void chatAttachmentContentIsOnlyReadableInsideItsWorkspace() {
+        when(repo.isMember(WS, ENGINEER)).thenReturn(true);
+        assertThatThrownBy(() -> service.attachmentContent(ENGINEER, WS, 3L)).isInstanceOf(NotFoundException.class);
+        assertThatThrownBy(() -> service.attachmentContent(1L, WS, 3L)).isInstanceOf(NotFoundException.class);
+        assertThatThrownBy(() -> service.listAttachments(1L, WS, 50)).isInstanceOf(NotFoundException.class);
+    }
+
+    @Test
+    void fileNamesDropPathsAndUnsafeCharacters() {
+        org.assertj.core.api.Assertions.assertThat(WorkspaceService.cleanFileName("../../etc/pa\"ss<.txt")).isEqualTo("pa_ss_.txt");
+        org.assertj.core.api.Assertions.assertThat(WorkspaceService.cleanFileName("  ")).isEqualTo("file");
+        org.assertj.core.api.Assertions.assertThat(WorkspaceService.extension("Báo cáo.PDF")).isEqualTo("pdf");
+    }
 }

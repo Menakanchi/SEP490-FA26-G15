@@ -9,6 +9,7 @@ const sections = [
   { href: "/admin/users", title: "Tài khoản" },
   { href: "/admin/workspaces", title: "Workspace" },
   { href: "/admin/tech-references", title: "Tài liệu kỹ thuật" },
+  { href: "/admin/vehicles", title: "Model xe" },
 ];
 
 /** Shared presentation only; CRUD and its permission gate remain in AdminManagement. */

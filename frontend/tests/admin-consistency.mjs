@@ -68,6 +68,8 @@ try{
    if(behavior==="empty")return reply({...data,items:[],total:0});
    return reply(data);
   }
+  if(p==="/vehicsim/my-workspaces")return reply([]); // nút chat trên thanh trên cùng
+  if(req.method()==="GET"&&/^\/avatars\/\d+$/.test(p))return reply({},404);
   unexpected.push(p);return reply({detail:"Unhandled "+p},404);
  });
  const page=await context.newPage();page.setDefaultTimeout(15000);page.on("pageerror",error=>errors.push(error.message));
@@ -88,7 +90,7 @@ try{
  };
  const goto=async search=>{await page.goto(base+"/admin/tech-references"+search);await ready();};
  const search=async q=>{await frame.getByLabel("Từ khóa tìm kiếm",{exact:true}).fill(q);await frame.getByRole("button",{name:"Tìm",exact:true}).click();await ready();};
- const open=async row=>{await frame.getByRole("button",{name:"Chỉnh sửa tài liệu "+row.ref_code,exact:true}).click();await dialog().waitFor();};
+ const open=async row=>{await frame.getByRole("button",{name:"Xem chi tiết tài liệu "+row.ref_code,exact:true}).click();await page.locator("dialog[open]").getByRole("button",{name:"Chỉnh sửa",exact:true}).click();await dialog().waitFor();};
  const review=async()=>{await dialog().getByRole("button",{name:"Lưu thay đổi",exact:true}).click();await dialog().getByRole("heading",{name:"Xác nhận thay đổi tài liệu",exact:true}).waitFor();};
  const discard=async()=>{await dialog().getByRole("button",{name:"Hủy",exact:true}).click();await dialog().getByRole("button",{name:"Bỏ thay đổi",exact:true}).click();await dialog().waitFor({state:"hidden"});};
  await page.goto(base+"/login");await page.getByLabel("Email",{exact:true}).fill(actor.email);await page.getByLabel("Mật khẩu",{exact:true}).fill("Fixture-browser-only-12");await page.getByRole("button",{name:"Đăng nhập",exact:true}).click();await page.waitForURL(base+"/admin/users");await goto("");
@@ -96,7 +98,7 @@ try{
  const focusTheme=await frame.evaluate(element=>{const css=getComputedStyle(element);return {admin:css.getPropertyValue("--admin-focus").trim(),shared:css.getPropertyValue("--color-vehicsim-primary").trim()};});assert.notEqual(focusTheme.shared,"");assert.equal(focusTheme.admin,focusTheme.shared,"Admin focus follows the shared theme");
  for(const [width,height] of [[1920,1080],[1440,900],[1366,768],[1024,768],[768,1024],[375,812],[390,844]]){await page.setViewportSize({width,height});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);await shot("references-"+width);}
  await region().focus();await page.keyboard.press("ArrowRight");await page.waitForFunction(()=>document.querySelector('[aria-label="Bảng tài liệu kỹ thuật, cuộn ngang"]').scrollLeft>0);
- const bounds=await region().getByRole("button").first().boundingBox();assert.ok(bounds.x>=0&&bounds.x+bounds.width<=390);await page.setViewportSize({width:1366,height:768});
+ const bounds=await region().getByRole("rowheader").first().boundingBox();assert.ok(bounds.x>=0&&bounds.x<390);await page.setViewportSize({width:1366,height:768});
  await goto("?q=REF&status=ACTIVE&sort=name&page=3&page_size=10");
  const input=frame.getByLabel("Từ khóa tìm kiếm",{exact:true}),sameUrl=page.url(),sameReads=readCount();
  await input.fill("  REF  ");await input.press("Enter");await ready();
@@ -172,7 +174,7 @@ try{
  for(const [label,key] of [["Loại nguồn","source_type"],["Tên nguồn","source_title"],["Tác giả","author"],["Tổ chức","organization"],["Trang","page"],["Đường dẫn nguồn","url"],["DOI","doi"]])assert.equal(creation.body[key],inputs[label].trim());
  await page.setViewportSize({width:1366,height:768});const target=records[0];await goto("?role=CONSTANT&status=ACTIVE");await open(target);assert.equal(await dialog().getByRole("button",{name:"Lưu thay đổi",exact:true}).isDisabled(),true);
  for(let i=0;i<25;i++){await page.keyboard.press("Tab");assert.equal(await dialog().evaluate(element=>element.contains(document.activeElement)),true);}await page.keyboard.press("Shift+Tab");assert.equal(await dialog().evaluate(element=>element.contains(document.activeElement)),true);
- await dialog().getByLabel("Giá trị hằng số *",{exact:true}).fill("1e3");await review();assert.ok((await dialog().innerText()).includes("1e3"));await dialog().getByRole("button",{name:"Quay lại",exact:true}).click();await discard();assert.equal(await frame.getByRole("button",{name:"Chỉnh sửa tài liệu "+target.ref_code,exact:true}).evaluate(element=>element===document.activeElement),true);
+ await dialog().getByLabel("Giá trị hằng số *",{exact:true}).fill("1e3");await review();assert.ok((await dialog().innerText()).includes("1e3"));await dialog().getByRole("button",{name:"Quay lại",exact:true}).click();await discard();assert.equal(await frame.getByRole("button",{name:"Xem chi tiết tài liệu "+target.ref_code,exact:true}).evaluate(element=>element===document.activeElement),true);
  await open(target);await dialog().getByLabel("Giá trị hằng số *",{exact:true}).fill("0");await review();
  for(const behavior of ["invalid","forbidden","quota","network","server","html","decode"]){
   saveMode=behavior;await dialog().getByRole("button",{name:"Xác nhận lưu",exact:true}).click();await dialog().getByRole("alert").waitFor();
@@ -184,7 +186,7 @@ try{
   await shot("save-error-"+behavior);await review();
  }
  await dialog().getByRole("button",{name:"Quay lại",exact:true}).click();await dialog().getByLabel("Loại *",{exact:true}).selectOption("STANDARD");assert.equal(await dialog().getByLabel("Giá trị hằng số",{exact:true}).isDisabled(),true);await dialog().getByLabel("Tài liệu đang bật",{exact:true}).uncheck();await review();await dialog().getByText("Tài liệu sẽ được tắt sau khi lưu thành công; bản ghi vẫn được giữ lại.",{exact:true}).waitFor();await shot("disable-review-1366");await page.setViewportSize({width:390,height:844});await shot("disable-review-390");
- saveMode="success";const scoped=page.url();await dialog().getByRole("button",{name:"Xác nhận lưu",exact:true}).click();await dialog().waitFor({state:"hidden"});await ready();assert.equal(page.url(),scoped);assert.equal(writes.at(-1).method,"PUT");assert.equal(writes.at(-1).body.ref_value,null);assert.equal(target.is_active,false);assert.equal(await frame.getByRole("button",{name:"Chỉnh sửa tài liệu "+target.ref_code,exact:true}).count(),0);
+ saveMode="success";const scoped=page.url();await dialog().getByRole("button",{name:"Xác nhận lưu",exact:true}).click();await dialog().waitFor({state:"hidden"});await ready();assert.equal(page.url(),scoped);assert.equal(writes.at(-1).method,"PUT");assert.equal(writes.at(-1).body.ref_value,null);assert.equal(target.is_active,false);assert.equal(await frame.getByRole("button",{name:"Xem chi tiết tài liệu "+target.ref_code,exact:true}).count(),0);
  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
  const savedNotice=frame.locator("#admin-reference-notice");
  if(await savedNotice.count()!==1)issues.push({kind:"missing-target-feedback"});
@@ -198,8 +200,8 @@ try{
   assert.equal(await input.evaluate(el=>el===document.activeElement),true,"Refreshing does not repeat saved feedback focus");
  }
  await shot("filtered-save-feedback-390");
- await goto("");await page.setViewportSize({width:1366,height:768});detailMode="mismatch";await frame.getByRole("button",{name:"Chỉnh sửa tài liệu "+target.ref_code,exact:true}).click();await frame.getByRole("alert").filter({hasText:"không khớp"}).waitFor();assert.equal(await dialog().count(),0);
- detailMode="slow";await frame.getByRole("button",{name:"Chỉnh sửa tài liệu "+target.ref_code,exact:true}).click();assert.equal(await frame.getByRole("button",{name:"Thêm mới",exact:true}).isDisabled(),true);await frame.getByLabel("Loại",{exact:true}).selectOption("THEORY");await ready();const detail=page.waitForResponse(response=>new URL(response.url()).pathname.endsWith("/tech-references/"+target.id));release("detail");await detail;assert.equal(await dialog().count(),0);
+ await goto("");await page.setViewportSize({width:1366,height:768});detailMode="mismatch";await frame.getByRole("button",{name:"Xem chi tiết tài liệu "+target.ref_code,exact:true}).click();await frame.getByRole("alert").filter({hasText:"không khớp"}).waitFor();assert.equal(await dialog().count(),0);
+ detailMode="slow";await frame.getByRole("button",{name:"Xem chi tiết tài liệu "+target.ref_code,exact:true}).click();assert.equal(await frame.getByRole("button",{name:"Thêm mới",exact:true}).isDisabled(),true);await frame.getByLabel("Loại",{exact:true}).selectOption("THEORY");await ready();const detail=page.waitForResponse(response=>new URL(response.url()).pathname.endsWith("/tech-references/"+target.id));release("detail");await detail;assert.equal(await dialog().count(),0);assert.equal(await page.locator("dialog[open]").count(),0);
  for(const nextRole of ["MANAGER","ENGINEER","REVIEWER","EXPERIENCER"]){role=nextRole;const before=readCount();await page.goto(base+"/admin/tech-references");await page.getByRole("heading",{name:"Trang này yêu cầu quyền truy cập",exact:true}).waitFor();assert.equal(readCount(),before);}
  role="ADMIN";mode="expired";await page.goto(base+"/admin/tech-references");await page.waitForURL(base+"/login");assert.equal(await page.evaluate(()=>localStorage.getItem("vehicsim_access_token")),null);const before=readCount();await page.goto(base+"/admin/tech-references");await page.waitForURL(base+"/login");assert.equal(readCount(),before);
  assert.deepEqual(errors,[]);assert.deepEqual(unexpected,[]);

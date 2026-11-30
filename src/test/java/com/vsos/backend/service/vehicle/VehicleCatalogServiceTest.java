@@ -70,6 +70,15 @@ class VehicleCatalogServiceTest {
     }
 
     @Test
+    void listQueriesOnlyVisibleModels() {
+        // ADR-077: mẫu xe ADMIN ẩn (is_supported = FALSE) không hiện cho các role khác.
+        catalog.list(null);
+        catalog.list(1L);
+        org.mockito.Mockito.verify(db).list(eq("SELECT m.* FROM carla_vehicle_models m WHERE m.is_supported = TRUE ORDER BY m.id"));
+        org.mockito.Mockito.verify(db).list(org.mockito.ArgumentMatchers.contains("WHERE m.is_supported = TRUE"), eq(1L));
+    }
+
+    @Test
     void detailSumsRunsPerSimulatorAndLeavesUnsetPhysicsEmpty() {
         when(queries.vehicleById(2)).thenReturn(vehicle(2, "vehicle.tesla.model3", "Tesla Model 3", 3.56, true));
         when(db.list(startsWith("SELECT * FROM sensors"), any(Object[].class))).thenReturn(List.of());
@@ -101,7 +110,7 @@ class VehicleCatalogServiceTest {
     void listWithoutProjectStillReturnsTheWholeCatalog() {
         Row etron = vehicle(1, "vehicle.audi.etron", "Audi e-tron", null, true);
         Row tesla = vehicle(2, "vehicle.tesla.model3", "Tesla Model 3", 3.56, true);
-        when(db.list("SELECT m.* FROM carla_vehicle_models m ORDER BY m.id")).thenReturn(List.of(etron, tesla));
+        when(db.list("SELECT m.* FROM carla_vehicle_models m WHERE m.is_supported = TRUE ORDER BY m.id")).thenReturn(List.of(etron, tesla));
 
         List<Map<String, Object>> out = catalog.list(null);
 

@@ -58,7 +58,9 @@ try {
       const items=mode==="empty"?[]:resource==="users"?Array.from({length:4},(_,i)=>({...row,id:row.id+i+(page-1)*20,full_name:i===1?"Tên tài khoản dài để kiểm tra bố cục và khoảng cách trong bảng":row.full_name,email:i===1?"email-very-long-for-layout-checks-ui-fixture-only@example.invalid":row.email})):resource==="workspaces"?[row,{...row,id:202,name:"Workspace lưu trữ",status:"ARCHIVED"}]:[row,{...row,id:402,ref_code:"UI-REF-002",ref_name:"Tiêu chuẩn kiểm thử",ref_type:"STANDARD",ref_value:null,is_active:false}];
       return reply({items,total:mode==="empty"?0:resource==="users"?24:items.length,page,page_size:20});
     }
-    unexpected.push(p);return reply({detail:`Unhandled fixture ${p}`},404);
+    if(p==="/vehicsim/my-workspaces")return reply([]); // nút chat trên thanh trên cùng
+    if(req.method()==="GET"&&/^\/avatars\/\d+$/.test(p))return reply({},404);
+  unexpected.push(p);return reply({detail:`Unhandled fixture ${p}`},404);
   });
   const page=await context.newPage();page.setDefaultTimeout(15000);page.on("pageerror",err=>errors.push(err.message));
   const frame=page.locator("[data-admin-frame]");
@@ -121,17 +123,17 @@ try {
       const nav=visibleNav();assert.equal(await nav.count(),1);
       const add=frame.getByRole("button",{name:"Thêm mới",exact:true});
       assert.equal(await add.evaluate(el=>getComputedStyle(el).fontSize),"13px");
-      assert.equal(await add.evaluate(el=>getComputedStyle(el).backgroundColor),"rgb(49, 87, 68)","Admin actions use the shared theme while retaining chuvv sizing");
+      assert.equal(await add.evaluate(el=>getComputedStyle(el).backgroundColor),"rgb(4, 120, 87)","Admin actions use the shared theme while retaining chuvv sizing");
       assert.equal(await page.locator(".vehicsim-shell").evaluate(el=>getComputedStyle(el).backgroundColor),"rgb(245, 243, 237)","Admin canvas follows DESIGN.md");
       assert(await add.evaluate(el=>el.getBoundingClientRect().height)>=(width<640?44:40),"Shared control height");
       assert.equal(await frame.locator("h2").first().evaluate(el=>getComputedStyle(el).fontSize),"16px");
       await nav.locator('[aria-current="page"]').focus();
       assert(await nav.locator('[aria-current="page"]').evaluate(el=>parseFloat(getComputedStyle(el).outlineWidth)>0),"Visible keyboard focus");
 
-      assert.equal(await nav.locator('a[href^="/admin/"]').count(),3);
+      assert.equal(await nav.locator('a[href^="/admin/"]').count(),4);
       assert.equal(await nav.locator('[aria-current="page"]').innerText(),title);
       assert.equal(await page.locator("header").getByRole("link",{name:"VehicSim",exact:true}).filter({visible:true}).count(),1);
-      assert.equal(await page.getByRole("button",{name:"Đăng xuất",exact:true}).filter({visible:true}).count(),1);
+      assert.equal(await page.getByRole("button",{name:"Tài khoản của tôi",exact:true}).filter({visible:true}).count(),1);
       assert.equal(await page.getByRole("link",{name:"Workspace cộng tác",exact:true}).count(),0);
       if(width<1024){
         await shot(`${resource}-${width}-menu`);
@@ -263,7 +265,7 @@ try {
 
   // PUT confirmation is still required; a rejected fixture save keeps editor values and shows no success.
   await page.setViewportSize({width:320,height:256});
-  await frame.getByRole("button",{name:/^Chỉnh sửa tài khoản /}).first().click();
+  await frame.getByRole("button",{name:/^Xem chi tiết tài khoản /}).first().click();await page.locator("dialog[open]").getByRole("button",{name:"Chỉnh sửa",exact:true}).click();
   const editor=page.getByRole("dialog",{name:"Chỉnh sửa · Tài khoản",exact:true});await editor.waitFor();
   const editorScroll=await page.evaluate(()=>scrollY);assert(editorScroll>0,"Edit opens from a scrolled table");
   await editor.getByLabel("Tên *",{exact:true}).fill("Giữ dữ liệu nhập");
@@ -306,7 +308,8 @@ try {
   // Leaving Admin restores the existing global shell; no Admin styling/container persists.
   const unlockedStyles=await page.evaluate(()=>["overflow","padding-right","scrollbar-gutter"].map(name=>[document.documentElement.style.getPropertyValue(name),document.documentElement.style.getPropertyPriority(name)]));
   await frame.getByRole("button",{name:"Thêm mới",exact:true}).click();await page.locator("dialog[open]").waitFor();
-  await page.getByRole("button",{name:"Tài khoản của tôi",exact:true}).click();await page.getByRole("menuitem",{name:"Hồ sơ cá nhân",exact:true}).click();await page.waitForURL(base+"/profile");
+  // Simulate a navigation while the modal is open to verify unmount cleanup without clicking through its backdrop.
+  await page.goto(base+"/profile");
   await page.getByRole("button",{name:/Lưu/}).first().waitFor();
   assert.equal(await frame.count(),0);assert.equal(await page.locator("#vehicsim-navigation").count(),1);
   assert.equal(await page.locator("dialog[open]").count(),0);
@@ -335,7 +338,7 @@ try {
   await page.getByLabel("Email",{exact:true}).fill(actor.email);await page.getByLabel("Mật khẩu",{exact:true}).fill("Browser-fixture-only-12");
   await page.getByRole("button",{name:"Đăng nhập",exact:true}).click();await ready("Tài khoản");
   await page.setViewportSize({width:768,height:1024});await page.getByRole("button",{name:"Menu",exact:true}).click();
-  await page.getByRole("button",{name:"Đăng xuất",exact:true}).filter({visible:true}).click();await page.waitForURL(base+"/login");
+  await page.getByRole("button",{name:"Đăng xuất",exact:true}).click();await page.waitForURL(base+"/login");
   assert.equal(await page.evaluate(()=>localStorage.getItem("vehicsim_access_token")),null);
   assert.deepEqual(unexpected,[]);assert.deepEqual(errors,[]);
   await fs.writeFile(path.join(output,"result.json"),JSON.stringify({status:"PASS",kind:"BROWSER_FIXTURE_ONLY",viewports,shortViewports,screenshots,checks:["fixture login and legacy /admin entry both lead to /admin/users","three routes, unique h1, breadcrumbs, metadata, active nav","shared typography/control dimensions, visible focus, dialog token inheritance","desktop/tablet/mobile and no document overflow","native menu keyboard/Escape/client navigation/history","three editors at short heights: unclipped fields/actions, Tab wrap, review/discard/Escape/draft/return focus; rejected PUT remains usable","skip link focus and notification popup bounds","existing editor open/cancel, PUT confirmation/error preserves values","server search/pagination remains connected","loading/empty/503/403/retry","profile exit restores global shell","four non-Admin roles denied on all resources without Admin API reads","expired token, unauthenticated redirect, mobile logout"],adminWrites:writes.length,liveBackendVerified:false,figmaVerified:false},null,2));

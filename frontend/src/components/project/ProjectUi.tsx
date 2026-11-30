@@ -1,5 +1,6 @@
 "use client";
 
+import { useT } from "@/components/Preferences";
 import React, { useCallback, useEffect, useId, useRef, useState, type RefObject } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -40,12 +41,13 @@ export function ProjectIdentity({ project, label, fallback }: {
   label: string;
   fallback: string;
 }) {
+  const t = useT();
   return (
     <>
       {project && <ProjectAvatar name={project.name} />}
       <span className="flex min-w-0 flex-1 flex-col">
-        <span className="text-[11.5px] font-extrabold tracking-wider text-emerald-400 uppercase">{label}</span>
-        <span className="line-clamp-2 break-words text-[14.5px] font-black text-white" title={project?.name}>{project?.name ?? fallback}</span>
+        <span className="text-[11.5px] font-extrabold tracking-wider text-emerald-400 uppercase">{t(label)}</span>
+        <span className="line-clamp-2 break-words text-[14.5px] font-black text-white" title={project?.name}>{project?.name ?? t(fallback)}</span>
       </span>
     </>
   );
@@ -249,8 +251,9 @@ export function Term({ children, tip }: { children: React.ReactNode; tip: string
 }
 
 export function OpenProjectCard({ project, purpose }: { project: ProjectItem; purpose: string }) {
-  const { openProject, isExperiencer } = useVehicSimContext();
-  if (!isExperiencer) {
+  const { openProject } = useVehicSimContext();
+  // ADR-075: chủ project cá nhân vẫn mở được dù tài khoản đã được nâng role; chỉ project của workspace mới đi luồng khác.
+  if (project.workspace_id != null) {
     return <Card className="p-5"><p className="text-[14px] text-vehicsim-muted">Project cá nhân chỉ có thể xem thông tin tổng quan với vai trò hiện tại.</p></Card>;
   }
   // Project lưu trữ không mở được; trang đã báo "đang lưu trữ", không mời mở thêm.

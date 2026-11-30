@@ -26,7 +26,7 @@ class JwtAuthenticationFilterTest {
         var request = new MockHttpServletRequest();
         request.addHeader("Authorization", "Bearer token");
         var response = new MockHttpServletResponse();
-        new JwtAuthenticationFilter(jwt, users).doFilter(request, response, chain);
+        new JwtAuthenticationFilter(jwt, users, mock(org.springframework.beans.factory.ObjectProvider.class)).doFilter(request, response, chain);
         assertThat(response.getStatus()).isEqualTo(503);
         assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
         verifyNoInteractions(chain);

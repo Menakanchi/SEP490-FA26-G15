@@ -1,5 +1,8 @@
 # 31/10/2026 — Project cá nhân cho EXPERIENCER
 
+> **Cập nhật 29/11/2026 ([ADR-076](../../adr/ADR-076-chu-project-ca-nhan-van-lam-nhu-experiencer.md)):** thay Q7 và mục 1 phần đổi role — chủ project
+> được nâng thành Kỹ sư / Người duyệt vẫn mở và làm việc trong project cá nhân của mình với quyền EXPERIENCER, không còn chỉ xem.
+
 **Trạng thái:** Luồng 1–2 **đã code và kiểm chứng** (31/10/2026). Luồng 3 và phần đổi role của Luồng 5 đã code (01/11/2026, chưa
 chạy app thật); Luồng 4 đã rà code, còn kiểm bằng hai tài khoản; thông báo của Luồng 5 chờ quyết định (mục 8).
 Phần TD-30 dành riêng cho role EXPERIENCER ([tech-debt-tracker](../tech-debt-tracker.md)). Người làm, deadline theo GitHub Issues/Project.

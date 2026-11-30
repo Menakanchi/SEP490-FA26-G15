@@ -102,7 +102,8 @@ public class RunService {
                 """, userId, projectId);
         if (p == null || !("ADMIN".equals(p.str("user_role")) && !p.isNull("workspace_id")
                 || "ENGINEER".equals(p.str("user_role")) && !p.isNull("member_id")
-                || "EXPERIENCER".equals(p.str("user_role")) && p.isNull("workspace_id")
+                // ADR-075: chủ project cá nhân ghi được dù đã được nâng thành Kỹ sư / Người duyệt.
+                || !"MANAGER".equals(p.str("user_role")) && p.isNull("workspace_id")
                    && Long.valueOf(userId).equals(p.getLong("created_by_user_id")))) {
             throw new NotFoundException("project");
         }

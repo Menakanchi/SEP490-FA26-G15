@@ -4,12 +4,13 @@ import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { ChevronRight, Loader2, Menu, X } from "lucide-react";
+import { ChevronRight, CircleHelp, Loader2, Menu, X } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { VehicSimContextProvider } from "@/components/VehicSimContext";
 import { NotificationBell } from "@/components/NotificationBell";
 import { WorkspaceChatButton } from "@/components/workspace/WorkspaceChatButton";
 import { VehicSimSidebar } from "@/components/VehicSimSidebar";
+import { useT } from "@/components/Preferences";
 import { ProjectGate } from "@/components/project/ProjectShell";
 import { ProjectJourneyProvider } from "@/components/project/ProjectJourneyContext";
 import { AccountMenu } from "@/components/AccountMenu";
@@ -54,6 +55,7 @@ export function VehicSimShell({ children }: { children: React.ReactNode }) {
 
 function WorkspaceFrame({ children }: { children: React.ReactNode }) {
   const { user } = useAuth();
+  const t = useT();
   const pathname = usePathname();
   const [openMenuPath, setOpenMenuPath] = useState<string | null>(null);
   const menuButton = useRef<HTMLButtonElement>(null);
@@ -87,6 +89,10 @@ function WorkspaceFrame({ children }: { children: React.ReactNode }) {
           <ChevronRight aria-hidden data-nav-indicator className="size-3 shrink-0 text-slate-300" />
         </Link>
         <div className="ml-auto flex items-center gap-1 sm:gap-2">
+          <Link href="/huong-dan" aria-label={t("Hướng dẫn sử dụng")} title={t("Hướng dẫn sử dụng")}
+            className="grid size-10 place-items-center rounded-lg border border-slate-700 bg-slate-900 text-slate-200 transition-colors hover:bg-slate-800">
+            <CircleHelp aria-hidden className="size-[18px]" />
+          </Link>
           <WorkspaceChatButton />
           <NotificationBell />
           <AccountMenu />
@@ -95,6 +101,7 @@ function WorkspaceFrame({ children }: { children: React.ReactNode }) {
             onClick={() => setOpenMenuPath(menuOpen ? null : pathname)}
             className="inline-flex min-h-10 min-w-10 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-2.5 text-[13px] font-semibold text-slate-200 hover:bg-slate-800 lg:hidden">
             {menuOpen ? <X aria-hidden className="size-4" /> : <Menu aria-hidden className="size-4" />}
+            {/* Màn rất hẹp chỉ hiện icon để thanh trên cùng không tràn ngang (tên "Menu" giữ ở aria-label). */}
             <span className="hidden sm:inline">Menu</span>
           </button>
         </div>

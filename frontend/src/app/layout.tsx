@@ -3,6 +3,7 @@ import { JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 import { AppLayoutWrapper } from "@/components/AppLayoutWrapper";
 import { AuthProvider } from "@/context/AuthContext";
+import { PreferencesProvider, preferencesBootScript } from "@/components/Preferences";
 
 const jetbrainsMono = JetBrains_Mono({
   variable: "--font-mono",
@@ -49,11 +50,14 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           dangerouslySetInnerHTML={{ __html: stripExtensionAttributesScript }}
           suppressHydrationWarning
         />
+        <script dangerouslySetInnerHTML={{ __html: preferencesBootScript }} suppressHydrationWarning />
       </head>
       <body className="flex min-h-dvh bg-vehicsim-bg text-vehicsim-ink">
-        <AuthProvider>
-          <AppLayoutWrapper>{children}</AppLayoutWrapper>
-        </AuthProvider>
+        <PreferencesProvider>
+          <AuthProvider>
+            <AppLayoutWrapper>{children}</AppLayoutWrapper>
+          </AuthProvider>
+        </PreferencesProvider>
       </body>
     </html>
   );

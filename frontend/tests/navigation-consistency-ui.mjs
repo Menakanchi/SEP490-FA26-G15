@@ -22,6 +22,14 @@ async function assertLinks(nav, role) {
   }
 }
 
+async function assertManagementBeforeFlow(nav, role) {
+  if (!["ENGINEER", "REVIEWER", "EXPERIENCER"].includes(role)) return;
+  const management = nav.getByText("Quản lý", { exact: true });
+  const flow = nav.getByText("Quy trình 5 bước", { exact: true });
+  await management.waitFor();
+  assert(await management.evaluate((element, flowElement) => Boolean(element.compareDocumentPosition(flowElement) & Node.DOCUMENT_POSITION_FOLLOWING), await flow.elementHandle()), `${role}: Quản lý phải đứng trước quy trình`);
+}
+
 try {
   for (const role of roles) {
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" });
@@ -37,6 +45,7 @@ try {
       if (req.method() === "OPTIONS") return route.fulfill({ status: 204, headers });
       if (req.method() !== "GET") return route.abort();
       const reply = json => route.fulfill({ status: 200, headers, json });
+      if (/^\/avatars\/\d+$/.test(p)) return route.fulfill({ status: 404, headers });
       if (p === "/auth/me") return reply({ id: 1, email: "nav@example.invalid", full_name: "Kiểm thử", role, is_active: true });
       if (p === "/auth/mfa/status") return reply({ enabled: false });
       if (p === "/vehicsim/context") return reply({ project: { id: 1, name: "Fixture" }, workspace: role === "EXPERIENCER" ? null : { id: 1, name: "Fixture" }, vehicle: { id: 1, name: "Fixture" }, system: { id: 1, name: "AEB", baseline: null }, versions: [], families: [], parameters: [], reviewer_projects: [], reviewer_can_decide: true, project_writable: true });
@@ -49,6 +58,22 @@ try {
     const nav = page.getByRole("navigation", { name: "Điều hướng VehicSim" });
     await nav.waitFor();
     await assertLinks(nav, role);
+    await assertManagementBeforeFlow(nav, role);
+    assert(await page.getByRole("button", { name: "Đăng xuất", exact: true }).isVisible());
+    if (role === "ENGINEER") {
+      await page.getByRole("button", { name: "Tài khoản của tôi" }).click();
+      const menu = page.getByRole("menu");
+      await menu.getByRole("menuitem", { name: "Hồ sơ cá nhân" }).waitFor();
+      await menu.getByRole("menuitemradio", { name: "English" }).click();
+      assert.equal(await page.evaluate(() => document.documentElement.lang), "en");
+      await menu.getByRole("menuitem", { name: "Profile", exact: true }).waitFor();
+      await menu.getByRole("menuitem", { name: "Sign out", exact: true }).waitFor();
+      await menu.getByRole("menuitemradio", { name: "Tiếng Việt" }).click();
+      await menu.getByRole("menuitemradio", { name: "Tối" }).click();
+      assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), "dark");
+      await menu.getByRole("menuitemradio", { name: "Sáng" }).click();
+      await page.keyboard.press("Escape");
+    }
     if (process.env.NAV_UI_SHOTS && role === "ENGINEER") {
       await fs.mkdir(process.env.NAV_UI_SHOTS, { recursive: true });
       await page.screenshot({ path: path.join(process.env.NAV_UI_SHOTS, "navigation-desktop.png") });
@@ -67,6 +92,7 @@ try {
     await page.setViewportSize({ width: 320, height: 800 });
     await page.getByRole("button", { name: "Menu", exact: true }).click();
     await assertLinks(nav, `${role} mobile`);
+    await assertManagementBeforeFlow(nav, role);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `${role}: 320px overflow`);
     if (process.env.NAV_UI_SHOTS && role === "ENGINEER") await page.screenshot({ path: path.join(process.env.NAV_UI_SHOTS, "navigation-mobile.png") });
     await context.close();

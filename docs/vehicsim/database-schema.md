@@ -1,4 +1,4 @@
-# Từ điển dữ liệu VehicSim (MySQL, 39 bảng)
+# Từ điển dữ liệu VehicSim (MySQL, 41 bảng)
 
 `user_avatars` (migration 031) lưu ảnh mới cùng transaction với `users.avatar_url`; ảnh cũ trên đĩa vẫn được đọc nếu chưa có bản trong bảng.
 `user_id` BIGINT UNSIGNED là khóa chính và FK đến `users.id` (ON DELETE CASCADE); `image_bytes` MEDIUMBLOB NOT NULL giữ nội dung ảnh.
@@ -42,7 +42,7 @@ ghi/đọc, và bảng nào phục vụ chức năng nào (13 FE theo tài liệ
 | # | Nhóm | Bảng | Code đang dùng |
 |---|---|---|---|
 | 1 | Tài khoản | `roles`, `users` | Có |
-| 2 | Workspace, cộng tác, task | `workspaces`, `workspace_members`, `workspace_messages`, `notifications`, `workspace_tasks`, `task_reports` | Có: Admin workspace, Manager membership/task/report, chat và notifications |
+| 2 | Workspace, cộng tác, task | `workspaces`, `workspace_members`, `workspace_messages`, `workspace_message_attachments`, `notifications`, `workspace_tasks`, `task_reports` | Có: Admin workspace, Manager membership/task/report, chat và notifications |
 | 3 | Project & xe | `projects`, `project_members`, `carla_vehicle_models`, `sensors` | Có, trừ `project_members`, `sensors` |
 | 4 | AEB | `aeb_parameters`, `aeb_versions`, `aeb_parameter_values` | Có |
 | 5 | Kịch bản | `scenarios`, `scenario_versions` | Có |
@@ -212,6 +212,7 @@ erDiagram
     users ||--o{ workspaces : manages
     workspaces ||--o{ workspace_members : members
     workspaces ||--o{ workspace_messages : chat
+    workspace_messages ||--o| workspace_message_attachments : "đính kèm"
     workspaces ||--o{ workspace_tasks : tasks
     projects ||--o{ task_reports : reports
     workspace_tasks |o--o{ task_reports : "task (tuỳ chọn, cùng project)"
@@ -394,7 +395,7 @@ Engineer / Reviewer thuộc workspace nào, do Manager thêm. **Code dùng:** `W
 
 #### `workspace_messages` — FE-03-06
 
-Kênh chat của workspace. Chưa có code.
+Kênh chat của workspace. `message_text` rỗng khi tin chỉ có file đính kèm (`workspace_message_attachments`).
 
 | Cột | Kiểu | Bắt buộc | Mặc định | Khoá | Nghĩa |
 |---|---|---|---|---|---|
@@ -405,6 +406,24 @@ Kênh chat của workspace. Chưa có code.
 | `created_date` | DATETIME | ✓ | `CURRENT_TIMESTAMP` |  | Lúc gửi. |
 | `edited_at` | DATETIME |  |  |  | Lúc sửa gần nhất; `NULL` = chưa sửa. |
 | `client_message_id` | VARCHAR(64) ascii |  |  | UNIQUE (`workspace_id`, `sender_id`, `client_message_id`) | Mã chống gửi trùng do client sinh cho mỗi lần soạn tin (migration 029, TD-73): gửi lại cùng mã và nội dung thì backend trả tin đã lưu, không tạo tin mới. `NULL` = client không gửi mã (nhiều dòng `NULL` được phép). |
+
+#### `workspace_message_attachments` — FE-03-06
+
+File / ảnh đính kèm của tin chat (migration 030). **Code dùng:** `WorkspaceService.sendAttachment`, `WorkspaceRepository`
+(`/api/v1/vehicsim/workspaces/{id}/messages/attachments`, `/attachments`, `/attachments/{attachmentId}`). Chỉ Manager được gán và
+thành viên workspace đọc / gửi; tối đa 5 MB, chỉ các đuôi trong danh sách cho phép (ảnh png/jpg/gif/webp, pdf, txt, csv, docx,
+xlsx, pptx, zip).
+
+| Cột | Kiểu | Bắt buộc | Mặc định | Khoá | Nghĩa |
+|---|---|---|---|---|---|
+| `id` | BIGINT UNSIGNED | ✓ |  | PK; AI | Khoá chính. |
+| `message_id` | BIGINT UNSIGNED | ✓ |  | FK → `workspace_messages` (CASCADE); UNIQUE | Tin chat mang file; mỗi tin tối đa một file. |
+| `workspace_id` | BIGINT UNSIGNED | ✓ |  | FK → `workspaces` (CASCADE) | Workspace của tin, để liệt kê "File & ảnh đã gửi" và kiểm quyền khi tải. |
+| `file_name` | VARCHAR(255) | ✓ |  |  | Tên file người gửi chọn, đã bỏ đường dẫn. |
+| `content_type` | VARCHAR(100) | ✓ |  |  | Kiểu MIME do backend suy từ đuôi file (không tin client). |
+| `size_bytes` | INT UNSIGNED | ✓ |  | CHECK 1…5 242 880 | Dung lượng. |
+| `content` | MEDIUMBLOB | ✓ |  |  | Nội dung file. |
+| `created_date` | DATETIME | ✓ | `CURRENT_TIMESTAMP` |  | Lúc gửi. |
 
 #### `notifications` — FE-03-08
 
