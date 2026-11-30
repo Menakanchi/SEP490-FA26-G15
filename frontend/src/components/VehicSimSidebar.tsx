@@ -90,6 +90,12 @@ const taskIcon = (
 
 const SOON = "Chưa hỗ trợ";
 
+/** Tên nhóm dùng chung cho mọi vai trò: project đang mở → 5 bước → quản lý → cài đặt. */
+const SECTION_PROJECT = "Project đang mở";
+const SECTION_FLOW = "Quy trình 5 bước";
+const SECTION_MANAGE = "Quản lý";
+const SECTION_SETTINGS = "Cài đặt";
+
 const GROUPS: Group[] = [
   { key: "dashboard", label: "Tổng quan", icon: gridIcon, href: "/", prefix: "/", exact: true },
   { key: "vehicles", label: "Phương tiện & Cấu hình", icon: svgIcon("/vehicsim/icon-car.svg"), href: "/vehicles", prefix: "/vehicles" },
@@ -342,7 +348,7 @@ function NavGroups({ groups, sections }: NavGroupsProps) {
                       <span className={`text-[14.5px] leading-snug ${!hasChildren && g.href && !g.note ? "underline underline-offset-4" : ""} ${isHighlighted ? "font-black text-white" : "font-bold text-slate-100"}`}>
                         {g.label}
                       </span>
-                      <span className="truncate text-[12px] font-medium text-slate-400">{g.hint}</span>
+                      <span className="line-clamp-2 break-words text-[12px] font-medium leading-snug text-slate-400" title={g.hint}>{g.hint}</span>
                     </span>
                   ) : (
                     <span className={`flex-1 leading-snug ${!hasChildren && g.href && !g.note ? "underline underline-offset-4" : ""} ${isDirectActive ? "font-black text-emerald-300" : isChildActive ? "font-extrabold text-white" : "font-bold text-slate-100"}`}>
@@ -469,73 +475,59 @@ function TeamNav({ role }: { role: string }) {
 
   const personalGroup: Group = {
     key: "personal",
-    label: `${role === "ENGINEER" ? "Project của tôi" : "Project cá nhân"} (${personal ?? "…"})`,
+    label: `Project của tôi (${personal ?? "…"})`,
     icon: lucideIcon(FolderOpen),
     href: "/projects",
     prefix: "/projects",
   };
 
+  const dashboard = GROUPS.filter((g) => g.key === "dashboard");
   const sections: NavSection[] = role === "ADMIN"
     ? [{
-        id: "admin",
-        title: "Hệ thống & Quản trị",
+        id: "settings",
+        title: SECTION_SETTINGS,
         groups: GROUPS.filter((g) => g.key === "admin"),
       }]
     : role === "MANAGER"
     ? [
         {
-          id: "general",
-          title: "Tổng quan & Thiết bị",
-          groups: GROUPS.filter((g) => g.key === "vehicles"),
-        },
-        {
-          id: "workspace",
-          title: "Hệ thống & Quản trị",
-          groups: GROUPS.filter((g) => g.key === "workspace"),
+          id: "manage",
+          title: SECTION_MANAGE,
+          groups: GROUPS.filter((g) => ["workspace", "vehicles"].includes(g.key)),
         },
       ]
     : team
     ? [
+        { id: "home", groups: dashboard },
         {
-          id: "general",
-          title: "Tổng quan & Thiết bị",
-          groups: [
-            { key: "dashboard", label: "Tổng quan", icon: gridIcon, href: "/", prefix: "/", exact: true },
-            { key: "vehicles", label: "Phương tiện & Cấu hình", icon: svgIcon("/vehicsim/icon-car.svg"), href: "/vehicles", prefix: "/vehicles" },
-          ],
-        },
-        {
-          id: "workflow",
-          title: "Quy trình kiểm thử (5 bước)",
+          id: "flow",
+          title: SECTION_FLOW,
           groups: steps,
         },
         {
-          id: "workspace",
-          title: "Không gian làm việc",
+          id: "manage",
+          title: SECTION_MANAGE,
           groups: [
+            { key: "vehicles", label: "Phương tiện & Cấu hình", icon: svgIcon("/vehicsim/icon-car.svg"), href: "/vehicles", prefix: "/vehicles" },
+            ...(role === "ENGINEER" || (personal !== null && personal > 0) ? [personalGroup] : []),
             { key: "workspace", label: "Workspace nhóm", icon: peopleIcon, href: "/workspace", prefix: "/workspace" },
             { key: "my-work", label: "Nhiệm vụ & Báo cáo", icon: taskIcon, href: "/my-work", prefix: "/my-work" },
-            ...(role === "ENGINEER" || (personal !== null && personal > 0) ? [personalGroup] : []),
           ],
         },
       ]
     : [
+        { id: "home", groups: dashboard },
         {
-          id: "general",
-          title: "Tổng quan & Thiết bị",
-          groups: GROUPS.filter((g) => ["dashboard", "vehicles"].includes(g.key)),
-        },
-        {
-          id: "simulation",
-          title: "Chức năng mô phỏng & AEB",
+          id: "flow",
+          title: SECTION_FLOW,
           groups: GROUPS.filter((g) =>
             ["scenarios", "simulation", "aeb", "analysis", "optimization", "validation"].includes(g.key)
           ),
         },
         {
-          id: "workspace",
-          title: "Hệ thống & Quản trị",
-          groups: GROUPS.filter((g) => ["workspace", "my-work", "admin"].includes(g.key)),
+          id: "manage",
+          title: SECTION_MANAGE,
+          groups: GROUPS.filter((g) => ["vehicles", "workspace", "my-work"].includes(g.key)),
         },
       ];
 
@@ -579,8 +571,8 @@ function ExperiencerNav() {
 
   if (id === null) {
     const common: Group[] = [
-      { key: "vehicles", label: "Phương tiện & Cấu hình", icon: svgIcon("/vehicsim/icon-car.svg"), href: "/vehicles", prefix: "/vehicles" },
       { key: "projects", label: "Project của tôi", icon: lucideIcon(FolderOpen), href: "/projects", active: pathname === "/projects" || pathname === "/projects/new" },
+      { key: "vehicles", label: "Phương tiện & Cấu hình", icon: svgIcon("/vehicsim/icon-car.svg"), href: "/vehicles", prefix: "/vehicles" },
     ];
     return <NavGroups groups={common} />;
   }
@@ -597,16 +589,15 @@ function ExperiencerNav() {
   });
   const sections: NavSection[] = [
     {
-      id: "overview",
-      title: "Tổng quan Project",
+      id: "project",
+      title: SECTION_PROJECT,
       groups: [
         { key: "home", label: "Trang chủ project", icon: lucideIcon(House), href: home, active: pathname === home },
-        { key: "vehicles", label: "Phương tiện & Cấu hình", icon: svgIcon("/vehicsim/icon-car.svg"), href: "/vehicles", prefix: "/vehicles" },
       ],
     },
     {
-      id: "journey",
-      title: "Hành trình kiểm thử (5 bước)",
+      id: "flow",
+      title: SECTION_FLOW,
       groups: [
         step("SCENARIO", 1, "Thiết kế kịch bản", [
           { label: "Kịch bản mẫu", href: `${home}/start` },
@@ -643,10 +634,17 @@ function ExperiencerNav() {
       ],
     },
     {
-      id: "system",
-      title: "Hệ thống & Cài đặt",
+      id: "manage",
+      title: SECTION_MANAGE,
       groups: [
+        { key: "vehicles", label: "Phương tiện & Cấu hình", icon: svgIcon("/vehicsim/icon-car.svg"), href: "/vehicles", prefix: "/vehicles" },
         { key: "projects", label: "Project của tôi", icon: lucideIcon(FolderOpen), href: "/projects", active: pathname === "/projects" || pathname === "/projects/new" },
+      ],
+    },
+    {
+      id: "settings",
+      title: SECTION_SETTINGS,
+      groups: [
         { key: "settings", label: "Cài đặt project", icon: lucideIcon(Settings), href: `${home}/settings`, active: pathname === `${home}/settings` },
       ],
     },
