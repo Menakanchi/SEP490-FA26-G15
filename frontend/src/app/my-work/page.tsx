@@ -364,7 +364,7 @@ function MyWorkContent() {
                             ))}
                           </select>
                         ) : (
-                          <Tag withIcon tone={STATUS[t.task.status].tone}>{STATUS[t.task.status].label}</Tag>
+                          <Tag tone={STATUS[t.task.status].tone}>{STATUS[t.task.status].label}</Tag>
                         )}
                       </span>
                       <span className="flex w-[140px] shrink-0 items-center gap-2 pr-3">

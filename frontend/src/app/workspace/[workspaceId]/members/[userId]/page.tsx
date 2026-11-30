@@ -99,7 +99,7 @@ export default function WorkspaceMemberProfilePage() {
                     <li key={t.id} className="flex flex-col gap-1.5 py-2.5 text-[13px]">
                       <span className="font-semibold text-vehicsim-ink">{t.title}</span>
                       <span className="flex flex-wrap items-center gap-2">
-                        <Tag withIcon tone={TASK_STATUS_LABEL[t.status].tone}>{TASK_STATUS_LABEL[t.status].label}</Tag>
+                        <Tag tone={TASK_STATUS_LABEL[t.status].tone}>{TASK_STATUS_LABEL[t.status].label}</Tag>
                         <Tag tone={TASK_PRIORITY_LABEL[t.priority].tone}>{TASK_PRIORITY_LABEL[t.priority].label}</Tag>
                         <span className="text-[12px] text-vehicsim-muted">{t.progress_pct}%</span>
                         {t.due_date && <span className={t.overdue ? "text-[12px] font-semibold text-vehicsim-danger" : "text-[12px] text-vehicsim-faint"}>Hạn {dueDateLabel(t.due_date)}{t.overdue ? " · quá hạn" : ""}</span>}
