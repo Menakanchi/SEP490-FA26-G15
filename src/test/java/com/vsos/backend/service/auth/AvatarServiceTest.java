@@ -7,7 +7,11 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.vsos.backend.config.VehicSimProperties;
+import com.vsos.backend.entity.enums.RoleCode;
 import com.vsos.backend.entity.user.User;
+import com.vsos.backend.repository.common.Db;
+import com.vsos.backend.repository.common.Row;
+import com.vsos.backend.common.Json;
 import com.vsos.backend.repository.user.UserRepository;
 import java.nio.file.Path;
 import java.util.Optional;
@@ -21,10 +25,13 @@ class AvatarServiceTest {
     @TempDir Path directory;
     private AvatarService avatars;
     private User user;
+    private Db db;
+    private UserRepository users;
 
     @BeforeEach
     void setUp() {
-        UserRepository users = mock(UserRepository.class);
+        users = mock(UserRepository.class);
+        db = mock(Db.class);
         VehicSimProperties props = mock(VehicSimProperties.class);
         when(props.dataRoot()).thenReturn(directory.toString());
         user = new User();
@@ -32,7 +39,7 @@ class AvatarServiceTest {
         user.setEmail("a@example.com");
         when(users.findByEmail("a@example.com")).thenReturn(Optional.of(user));
         when(users.save(any(User.class))).thenAnswer(call -> call.getArgument(0));
-        avatars = new AvatarService(users, props);
+        avatars = new AvatarService(users, db, props);
     }
 
     private static byte[] jpeg(int size) {
@@ -68,5 +75,35 @@ class AvatarServiceTest {
         avatars.remove("a@example.com");
         assertThat(avatars.read(31L)).isEmpty();
         assertThat(user.getAvatarUrl()).isNull();
+    }
+
+    private User other(long id, RoleCode role) {
+        User u = new User();
+        u.setId(id);
+        u.setEmail("u" + id + "@example.com");
+        if (role != null) {
+            com.vsos.backend.entity.user.Role r = new com.vsos.backend.entity.user.Role();
+            r.setCode(role);
+            u.setRole(r);
+        }
+        when(users.findByEmail(u.getEmail())).thenReturn(Optional.of(u));
+        return u;
+    }
+
+    @Test
+    void ownerAndAdminCanViewWithoutAWorkspaceQuery() {
+        assertThat(avatars.canView("a@example.com", 31L)).isTrue();
+        User admin = other(1L, RoleCode.ADMIN);
+        assertThat(avatars.canView(admin.getEmail(), 31L)).isTrue();
+    }
+
+    @Test
+    void otherUsersNeedASharedWorkspace() {
+        User peer = other(2L, null);
+        when(db.first(org.mockito.ArgumentMatchers.anyString(), any(Object[].class))).thenReturn(null);
+        assertThat(avatars.canView(peer.getEmail(), 31L)).isFalse();
+        when(db.first(org.mockito.ArgumentMatchers.anyString(), any(Object[].class))).thenReturn(new Row(Json.obj("x", 1L)));
+        assertThat(avatars.canView(peer.getEmail(), 31L)).isTrue();
+        assertThat(avatars.canView("nobody@example.com", 31L)).isFalse();
     }
 }

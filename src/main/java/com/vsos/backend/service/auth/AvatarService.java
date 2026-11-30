@@ -2,7 +2,9 @@ package com.vsos.backend.service.auth;
 
 import com.vsos.backend.config.VehicSimProperties;
 import com.vsos.backend.dto.auth.UserDto;
+import com.vsos.backend.entity.enums.RoleCode;
 import com.vsos.backend.entity.user.User;
+import com.vsos.backend.repository.common.Db;
 import com.vsos.backend.repository.user.UserRepository;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -19,16 +21,19 @@ import org.springframework.web.server.ResponseStatusException;
 /**
  * Ảnh đại diện lưu trên máy chủ ({@code <dataRoot>/avatars/<userId>}), để mọi nơi (thanh trên, chat, thành viên, hồ sơ)
  * và mọi thiết bị đọc cùng một ảnh. {@code users.avatar_url} giữ đường dẫn tương đối kèm mã băm nội dung để trình duyệt tải lại khi ảnh đổi.
+ * Chỉ chính chủ, ADMIN và người cùng workspace (thành viên hoặc Manager của workspace) được xem ảnh của nhau.
  */
 @Service
 public class AvatarService {
     public static final int MAX_BYTES = 300 * 1024;
 
     private final UserRepository users;
+    private final Db db;
     private final Path root;
 
-    public AvatarService(UserRepository users, VehicSimProperties props) {
+    public AvatarService(UserRepository users, Db db, VehicSimProperties props) {
         this.users = users;
+        this.db = db;
         this.root = Path.of(props.dataRoot()).resolve("avatars");
     }
 
@@ -63,6 +68,23 @@ public class AvatarService {
         }
         user.setAvatarUrl(null);
         return UserDto.fromEntity(users.save(user));
+    }
+
+    /** Người xem được ảnh của {@code targetId} nếu là chính họ, là ADMIN, hoặc chung ít nhất một workspace (thành viên hay Manager). */
+    @Transactional(readOnly = true)
+    public boolean canView(String viewerEmail, long targetId) {
+        User viewer = users.findByEmail(viewerEmail).orElse(null);
+        if (viewer == null) return false;
+        if (viewer.getId() == targetId) return true;
+        if (viewer.getRole() != null && viewer.getRole().getCode() == RoleCode.ADMIN) return true;
+        return db.first("""
+                SELECT 1 AS x
+                  FROM (SELECT workspace_id, user_id FROM workspace_members
+                        UNION SELECT id AS workspace_id, manager_id AS user_id FROM workspaces) a
+                  JOIN (SELECT workspace_id, user_id FROM workspace_members
+                        UNION SELECT id AS workspace_id, manager_id AS user_id FROM workspaces) b ON b.workspace_id = a.workspace_id
+                 WHERE a.user_id = ? AND b.user_id = ? LIMIT 1
+                """, viewer.getId(), targetId) != null;
     }
 
     public Optional<Image> read(long userId) {

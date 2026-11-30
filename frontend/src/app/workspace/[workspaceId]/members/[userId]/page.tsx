@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { CalendarClock, Mail, Phone, UserRound } from "lucide-react";
 import { VehicSimPage } from "@/components/VehicSimPage";
-import { resolveAvatarUrl } from "@/services/api";
+import { UserAvatar } from "@/components/UserAvatar";
 import { Card, CardTitle, EmptyState, ErrorNote, PillButton, StatCard, Tag, fmt, initials } from "@/components/VehicSimUi";
 import { GENDER_LABEL, MEMBER_ROLE_LABEL, REPORT_STATUS_LABEL, TASK_PRIORITY_LABEL, TASK_STATUS_LABEL, dueDateLabel } from "@/components/workspace/memberLabels";
 import { vehicsimApi } from "@/services/vehicsim";
@@ -40,12 +40,11 @@ export default function WorkspaceMemberProfilePage() {
       {p && role && (
         <>
           <Card className="flex flex-col gap-5 p-5 md:flex-row md:items-start">
-            {p.avatar_url ? (
-              // eslint-disable-next-line @next/next/no-img-element -- ảnh đại diện người dùng
-              <img src={resolveAvatarUrl(p.avatar_url)} alt="" className="size-20 shrink-0 rounded-full object-cover ring-1 ring-vehicsim-line" />
-            ) : (
-              <span aria-hidden className="grid size-20 shrink-0 place-items-center rounded-full bg-vehicsim-primary-bg text-[24px] font-black text-vehicsim-primary">{initials(p.full_name)}</span>
-            )}
+            <UserAvatar
+              userId={Number(userId)}
+              className="size-20 shrink-0 rounded-full object-cover ring-1 ring-vehicsim-line"
+              fallback={<span aria-hidden className="grid size-20 shrink-0 place-items-center rounded-full bg-vehicsim-primary-bg text-[24px] font-black text-vehicsim-primary">{initials(p.full_name)}</span>}
+            />
             <div className="flex min-w-0 flex-1 flex-col gap-3">
               <div className="flex flex-wrap items-center gap-2">
                 <h1 className="text-[22px] font-black text-vehicsim-ink">{p.full_name}</h1>

@@ -88,7 +88,6 @@ public class SecurityConfig {
                         .requestMatchers(
                                 "/",
                                 "/api/v1/auth/**",
-                                "/api/v1/avatars/*",
                                 "/api/health",
                                 "/health",
                                 "/error"

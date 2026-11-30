@@ -1,11 +1,12 @@
 "use client";
 
-import React, { useState } from "react";
-import { resolveAvatarUrl, userAvatarUrl } from "@/services/api";
+import React, { useEffect, useState } from "react";
+import { loadAvatar, resolveAvatarUrl, userAvatarUrl } from "@/services/api";
 
 /**
- * Ảnh đại diện đọc từ máy chủ. `src` (đã kèm `?v=` đổi khi ảnh đổi) dùng cho chính mình; người khác đọc theo id.
- * Tài khoản chưa có ảnh (404) hoặc lỗi tải thì hiện `fallback` (chữ cái đầu).
+ * Ảnh đại diện đọc từ máy chủ kèm token: chỉ chính chủ, ADMIN và người cùng workspace xem được.
+ * `src` (đã kèm `?v=` đổi khi ảnh đổi) dùng cho chính mình; người khác đọc theo id.
+ * Chưa có ảnh, không đủ quyền xem hoặc đang tải thì hiện `fallback` (chữ cái đầu).
  */
 export function UserAvatar({ userId, src, className, fallback }: {
   userId: number | string;
@@ -14,8 +15,15 @@ export function UserAvatar({ userId, src, className, fallback }: {
   fallback: React.ReactNode;
 }) {
   const url = resolveAvatarUrl(src) ?? userAvatarUrl(userId);
-  const [failed, setFailed] = useState<string | null>(null);
-  if (failed === url) return <>{fallback}</>;
-  // eslint-disable-next-line @next/next/no-img-element -- ảnh đại diện từ máy chủ API, không qua trình tối ưu ảnh của Next
-  return <img src={url} alt="" className={className} onError={() => setFailed(url)} />;
+  const [loaded, setLoaded] = useState<{ url: string; blob: string | null } | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    void loadAvatar(url).then((blob) => { if (live) setLoaded({ url, blob }); });
+    return () => { live = false; };
+  }, [url]);
+
+  if (loaded?.url !== url || !loaded.blob) return <>{fallback}</>;
+  // eslint-disable-next-line @next/next/no-img-element -- blob URL từ API có xác thực, không qua trình tối ưu ảnh của Next
+  return <img src={loaded.blob} alt="" className={className} />;
 }

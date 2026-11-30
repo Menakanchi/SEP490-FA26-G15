@@ -33,5 +33,5 @@ Tài liệu tham chiếu: [RFC 6238](https://www.rfc-editor.org/info/rfc6238/), 
 
 - Ảnh lưu trên máy chủ tại `<dataRoot>/avatars/<userId>`; `users.avatar_url` giữ `/api/v1/avatars/<id>?v=<mã băm>`. Không còn lưu trong `localStorage`.
 - `PUT`/`DELETE /api/v1/auth/me/avatar` cần đăng nhập; chỉ nhận PNG, JPEG, WebP tối đa 300 KB, kiểu ảnh suy từ chữ ký file chứ không tin Content-Type.
-- `GET /api/v1/avatars/{userId}` **công khai** (thẻ `img` không gửi được Bearer), có ETag; trả 404 khi chưa có ảnh nên giao diện phải có chữ cái đầu dự phòng. Ảnh chỉ lộ cho ai biết id tài khoản.
+- `GET /api/v1/avatars/{userId}` cần đăng nhập; chỉ chính chủ, ADMIN và người chung workspace (thành viên hoặc Manager) xem được, người khác nhận 404 như khi chưa có ảnh. Có ETag. Thẻ `img` không gửi được Bearer nên frontend tải ảnh bằng `fetch` kèm token rồi dùng blob URL (`UserAvatar`); chưa có ảnh hoặc không đủ quyền thì hiện chữ cái đầu.
 - Ảnh cũ chỉ nằm trong trình duyệt của từng người không tự chuyển lên máy chủ; cần chọn lại ảnh một lần.

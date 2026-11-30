@@ -56,6 +56,7 @@ export function getStoredToken(): string | null {
 export function storeToken(token: string | null, preserveProject = false): void {
   if (typeof window === "undefined") return;
   try {
+    if (token !== getStoredToken()) avatarCache.clear(); // ảnh đã tải thuộc quyền xem của phiên cũ
     if (!token || (!preserveProject && token !== getStoredToken())) selectReviewerProject(null);
     if (token) localStorage.setItem(ACCESS_TOKEN_KEY, token);
     else localStorage.removeItem(ACCESS_TOKEN_KEY);
@@ -449,9 +450,26 @@ export function resolveAvatarUrl(url: string | null | undefined): string | undef
   return url.startsWith("/api/") ? `${BASE_URL.replace(/\/api\/v1$/, "")}${url}` : url;
 }
 
-/** Ảnh đại diện của một tài khoản bất kỳ; trả 404 nếu họ chưa có ảnh (người dùng thẻ img phải có hình dự phòng). */
+/** Địa chỉ ảnh đại diện của một tài khoản bất kỳ; backend chỉ trả cho chính chủ, ADMIN và người cùng workspace (404 nếu không). */
 export function userAvatarUrl(userId: number | string): string {
   return `${BASE_URL}/avatars/${userId}`;
+}
+
+const avatarCache = new Map<string, Promise<string | null>>();
+
+/**
+ * Tải ảnh đại diện kèm token (thẻ img không gửi được Bearer) và trả blob URL dùng chung theo địa chỉ; null nếu không có ảnh
+ * hoặc không đủ quyền xem. Địa chỉ của chính mình có `?v=` đổi theo nội dung nên ảnh mới được tải lại.
+ */
+export function loadAvatar(url: string): Promise<string | null> {
+  let hit = avatarCache.get(url);
+  if (!hit) {
+    hit = fetch(url, { headers: authHeaders("/avatars") })
+      .then(async (res) => (res.ok ? URL.createObjectURL(await res.blob()) : null))
+      .catch(() => null);
+    avatarCache.set(url, hit);
+  }
+  return hit;
 }
 
 async function avatarRequest(method: "PUT" | "DELETE", body?: Blob): Promise<ApiUser> {

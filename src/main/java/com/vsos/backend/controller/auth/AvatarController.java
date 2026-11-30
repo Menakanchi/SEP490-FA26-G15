@@ -32,17 +32,18 @@ public class AvatarController {
         return ResponseEntity.ok(avatars.remove(user.getUsername()));
     }
 
-    /** Công khai để thẻ img đọc được (không gửi được Bearer); ETag để lần sau chỉ tốn một yêu cầu 304. */
+    /** Cần đăng nhập; chỉ chính chủ, ADMIN và người cùng workspace xem được. Người không đủ quyền nhận 404 như khi chưa có ảnh. */
     @Operation(summary = "Đọc ảnh đại diện của một tài khoản")
     @GetMapping("/avatars/{userId}")
-    public ResponseEntity<byte[]> read(@PathVariable long userId,
+    public ResponseEntity<byte[]> read(@PathVariable long userId, @AuthenticationPrincipal UserDetails viewer,
                                        @RequestHeader(value = HttpHeaders.IF_NONE_MATCH, required = false) String ifNoneMatch) {
+        if (!avatars.canView(viewer.getUsername(), userId)) return ResponseEntity.notFound().build();
         return avatars.read(userId).map(image -> {
             if (image.etag().equals(ifNoneMatch)) {
                 return ResponseEntity.status(304).eTag(image.etag()).<byte[]>build();
             }
             return ResponseEntity.ok().contentType(MediaType.parseMediaType(image.contentType()))
-                    .cacheControl(CacheControl.noCache()).eTag(image.etag())
+                    .cacheControl(CacheControl.noCache().cachePrivate()).eTag(image.etag())
                     .header("X-Content-Type-Options", "nosniff").body(image.bytes());
         }).orElseGet(() -> ResponseEntity.notFound().build());
     }
