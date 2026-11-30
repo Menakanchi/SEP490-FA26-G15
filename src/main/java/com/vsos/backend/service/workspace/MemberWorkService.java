@@ -132,6 +132,12 @@ public class MemberWorkService {
             if (task.project() == null || task.project().id() != project.id()) {
                 throw new InvalidRequestException("Task này không thuộc project đã chọn; chọn đúng project của task hoặc bỏ gắn task");
             }
+            if ("DONE".equals(task.status())) {
+                throw new InvalidRequestException("Task đã hoàn thành, không thể nộp thêm báo cáo cho task này");
+            }
+            if (!tasks.lockReportableTask(workspaceId, taskId, project.id(), userId)) {
+                throw new InvalidRequestException("Task đã hoàn thành hoặc thay đổi; tải lại trang trước khi nộp báo cáo");
+            }
         }
         String title = trimToNull(body.title());
         String content = trimToNull(body.content());

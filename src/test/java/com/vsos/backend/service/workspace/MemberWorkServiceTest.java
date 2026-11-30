@@ -66,6 +66,7 @@ class MemberWorkServiceTest {
         when(tasks.workspaceOf(TASK)).thenReturn(WS);
         when(tasks.projectStatusInWorkspace(WS, PROJECT)).thenReturn("ACTIVE");
         when(tasks.find(WS, TASK)).thenReturn(task(ME, "IN_PROGRESS", PROJECT));
+        when(tasks.lockReportableTask(WS, TASK, PROJECT, ME)).thenReturn(true);
         when(tasks.updateProgress(anyLong(), anyLong(), anyString(), anyInt())).thenReturn(true);
         when(reports.insert(anyLong(), any(), anyLong(), anyString(), anyString(), any())).thenReturn(50L);
         when(reports.find(WS, 50L)).thenReturn(new ReportItem(50L, new ProjectRef(PROJECT, "VF9"), null, new UserRef(ME, "Người Duyệt", "r@example.com"),
@@ -94,6 +95,26 @@ class MemberWorkServiceTest {
         when(reports.findById(50L)).thenReturn(saved);
         service.submitReportWithFile(ME, report(PROJECT, TASK, null), "C:\\fakepath\\proof.txt", bytes);
         verify(reports).insertAttachment(50L, "proof.txt", "text/plain", bytes);
+    }
+
+    @Test
+    void cannotSubmitReportForCompletedTaskIncludingFileUpload() {
+        when(tasks.find(WS, TASK)).thenReturn(task(ME, "DONE", PROJECT));
+        assertThatThrownBy(() -> service.submitReport(ME, report(PROJECT, TASK, null)))
+                .isInstanceOf(InvalidRequestException.class).hasMessageContaining("đã hoàn thành");
+        assertThatThrownBy(() -> service.submitReportWithFile(ME, report(PROJECT, TASK, null), "report.txt", new byte[]{1}))
+                .isInstanceOf(InvalidRequestException.class).hasMessageContaining("đã hoàn thành");
+        verify(reports, never()).insert(anyLong(), any(), anyLong(), anyString(), anyString(), any());
+        verify(reports, never()).insertAttachment(anyLong(), anyString(), anyString(), any());
+        verify(notifications, never()).notify(anyLong(), anyLong(), any(), anyString(), anyString(), anyString(), any(), any());
+    }
+
+    @Test
+    void completionOrReassignmentBeforeLockPreventsSubmittingReport() {
+        when(tasks.lockReportableTask(WS, TASK, PROJECT, ME)).thenReturn(false);
+        assertThatThrownBy(() -> service.submitReport(ME, report(PROJECT, TASK, null)))
+                .isInstanceOf(InvalidRequestException.class).hasMessageContaining("tải lại trang");
+        verify(reports, never()).insert(anyLong(), any(), anyLong(), anyString(), anyString(), any());
     }
 
     @Test

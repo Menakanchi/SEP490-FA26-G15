@@ -7,6 +7,7 @@ const workspace = { id: 8, name: "Nhóm thử", status: "ACTIVE", manager: { id:
 const project = { id: 3, name: "Dự án thử", status: "ACTIVE", workspace };
 const task = { id: 51, title: "Việc đã xong", description: "Nội dung chi tiết của task", priority: "HIGH", status: "DONE", progress_pct: 100,
   assignee: { id: 101, full_name: "Thành viên" }, project, created_by: { id: 103, full_name: "Quản lý" }, due_date: "2026-12-20", overdue: false, report_count: 1 };
+const openTask = { ...task, id: 52, title: "Việc đang làm", status: "IN_PROGRESS", progress_pct: 50 };
 const errors = [], writes = [];
 const browser = await chromium.launch(browserOptions());
 try {
@@ -25,10 +26,11 @@ try {
       if (path.startsWith("/avatars/")) return reply({}, 404);
       if (path === "/vehicsim/projects") return reply({ items: [], total: 0, page: 1, page_size: 20 });
       if (path === "/vehicsim/context") return reply({ project: null, workspace: null, vehicle: null, system: null, versions: [], families: [], parameters: [], reviewer_projects: [], reviewer_can_decide: false });
-      if (path === "/vehicsim/my/work") return reply({ tasks: [{ workspace, task }], reports: [], projects: [project] });
+      if (path === "/vehicsim/my/work") return reply({ tasks: [{ workspace, task }, { workspace, task: openTask }], reports: [], projects: [project] });
       if (path === "/vehicsim/workspaces/8") return reply({ workspace, projects: [project] });
       if (path === "/vehicsim/workspaces/8/members") return reply([]);
-      if (path === "/vehicsim/workspaces/8/tasks") return reply([task]);
+      if (path === "/vehicsim/workspaces/8/tasks") return reply([task, openTask]);
+      if (path === "/vehicsim/workspaces/8/reports") return reply([]);
       errors.push(`${request.method()} ${path}`); return reply({}, 404);
     });
     const page = await context.newPage();
@@ -42,6 +44,23 @@ try {
     else assert.equal(await dialog.getByRole("button", { name: /Cập nhật tiến độ/ }).count(), 0);
     await dialog.getByRole("button", { name: "Đóng" }).click();
     assert.equal(await page.getByLabel("Trạng thái của Việc đã xong").count(), 0);
+    if (role !== "MANAGER") {
+      const actions = page.getByRole("button", { name: "Chi tiết task Việc đã xong", exact: true }).locator("..");
+      assert.equal(await actions.getByRole("button", { name: "Báo cáo", exact: true }).isDisabled(), true);
+      const openActions = page.getByRole("button", { name: "Chi tiết task Việc đang làm", exact: true }).locator("..");
+      assert.equal(await openActions.getByRole("button", { name: "Báo cáo", exact: true }).isEnabled(), true);
+      await page.getByRole("button", { name: "Nộp báo cáo", exact: true }).first().click();
+      await page.getByLabel("Project *").selectOption("3");
+      const options = page.getByLabel("Gắn với task (không bắt buộc)");
+      assert.equal(await options.locator('option[value="51"]').count(), 0);
+      assert.equal(await options.locator('option[value="52"]').count(), 1);
+      await page.goto(`${base}/workspace/8/reports`);
+      await page.getByRole("button", { name: "+ Nộp báo cáo" }).click();
+      const reportDialog = page.getByRole("dialog", { name: "Nộp báo cáo công việc" });
+      const taskOptions = reportDialog.getByLabel("Task liên quan (tuỳ chọn)");
+      assert.equal(await taskOptions.locator('option[value="51"]').count(), 0);
+      assert.equal(await taskOptions.locator('option[value="52"]').count(), 1);
+    }
     await context.close();
   }
   assert.deepEqual(writes, []);

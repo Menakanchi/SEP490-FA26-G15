@@ -120,6 +120,15 @@ public class WorkspaceTaskRepository {
                 """, workspaceId, taskId, status, assigneeId) != null;
     }
 
+    /** Serialize report submission with task completion and reassignment. */
+    public boolean lockReportableTask(long workspaceId, long taskId, long projectId, long assigneeId) {
+        return db.first("""
+                SELECT id FROM workspace_tasks
+                 WHERE workspace_id = ? AND id = ? AND project_id = ? AND assigned_to_user_id = ? AND status <> 'DONE'
+                 FOR UPDATE
+                """, workspaceId, taskId, projectId, assigneeId) != null;
+    }
+
     public long insert(long workspaceId, Long projectId, String title, String description, String priority, String status, int progressPct,
                        Long assigneeId, long createdBy, LocalDate dueDate) {
         return db.insert("""

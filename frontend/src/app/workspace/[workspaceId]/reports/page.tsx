@@ -89,7 +89,7 @@ export default function WorkspaceReportsPage() {
   const ws = detail?.workspace;
   const active = ws?.status === "ACTIVE";
   const activeProjects = (detail?.projects ?? []).filter((p) => p.status === "ACTIVE");
-  const reportTasks = tasks.filter((t) => t.project && activeProjects.some((p) => p.id === t.project?.id));
+  const reportTasks = tasks.filter((t) => t.status !== "DONE" && t.project && activeProjects.some((p) => p.id === t.project?.id));
   const visible = useMemo(
     () => (reports ?? []).filter((r) => (!selectedStatus || r.status === selectedStatus) && (!project || String(r.project.id) === project)
       && (!onlyMine || (userId != null && String(r.submitted_by.id) === String(userId)))),
@@ -100,6 +100,10 @@ export default function WorkspaceReportsPage() {
   const handleSubmitReport = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!repTitle.trim() || !repContent.trim() || !repProjectId || submittingLoading) return;
+    if (repTaskId && !reportTasks.some((t) => t.id === repTaskId && t.project?.id === repProjectId)) {
+      setSubmitError("Task đã hoàn thành hoặc thay đổi; hãy chọn lại task.");
+      return;
+    }
     if (repFile && (repFile.size === 0 || repFile.size > REPORT_ATTACHMENT_MAX_BYTES)) {
       setSubmitError("Tệp phải có nội dung và không vượt quá 5 MiB.");
       return;
