@@ -61,6 +61,8 @@ class EngineerWorkspaceSecurityTest {
     @MockitoBean
     private WorkspaceReportService reports;
     @MockitoBean
+    private com.vsos.backend.service.workspace.ReportAttachmentService reportAttachments;
+    @MockitoBean
     private SystemViewService views;
     @MockitoBean
     private OtpService otp;
@@ -86,6 +88,7 @@ class EngineerWorkspaceSecurityTest {
     void unauthenticatedRequestsReturn401() throws Exception {
         assertThat(statusOf(request(HttpMethod.GET, BASE + "/my-tasks"), null)).isEqualTo(401);
         assertThat(statusOf(request(HttpMethod.GET, BASE + "/my-reports"), null)).isEqualTo(401);
+        assertThat(statusOf(request(HttpMethod.GET, BASE + "/reports/1/attachment"), null)).isEqualTo(401);
         assertThat(statusOf(request(HttpMethod.GET, BASE + "/workspaces/1/messages"), null)).isEqualTo(401);
         assertThat(statusOf(request(HttpMethod.GET, BASE + "/workspaces/1/messages/stream"), null)).isEqualTo(401);
     }

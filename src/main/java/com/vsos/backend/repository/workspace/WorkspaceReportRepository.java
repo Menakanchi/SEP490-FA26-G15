@@ -2,6 +2,7 @@ package com.vsos.backend.repository.workspace;
 
 import com.vsos.backend.dto.workspace.WorkspaceDtos.ProjectRef;
 import com.vsos.backend.dto.workspace.WorkspaceDtos.ReportItem;
+import com.vsos.backend.dto.workspace.WorkspaceDtos.ReportAttachment;
 import com.vsos.backend.dto.workspace.WorkspaceDtos.TaskRef;
 import com.vsos.backend.dto.workspace.WorkspaceDtos.UserRef;
 import com.vsos.backend.repository.common.Db;
@@ -21,6 +22,7 @@ public class WorkspaceReportRepository {
 
     private static final String SELECT = """
             SELECT r.id, r.report_title, r.report_content, r.attachment_url, r.status, r.reviewed_at, r.review_note, r.created_date,
+                   a.file_name AS attachment_file_name, a.size_bytes AS attachment_size_bytes,
                    p.id AS project_id, p.name AS project_name,
                    t.id AS task_id, t.title AS task_title,
                    s.id AS submitter_id, CONCAT_WS(' ', s.last_name, s.middle_name, s.first_name) AS submitter_name, s.email AS submitter_email,
@@ -29,6 +31,7 @@ public class WorkspaceReportRepository {
               JOIN projects p ON p.id = r.project_id
               JOIN users s ON s.id = r.submitted_by_user_id
               LEFT JOIN workspace_tasks t ON t.id = r.task_id
+              LEFT JOIN task_report_attachments a ON a.report_id = r.id
               LEFT JOIN users v ON v.id = r.reviewed_by_user_id
             """;
 
@@ -78,6 +81,32 @@ public class WorkspaceReportRepository {
                 """, status, reviewerId, at, note, reportId) == 1;
     }
 
+    /** Hoàn tất đúng task gắn với báo cáo đã duyệt trong workspace, cùng transaction với quyết định. */
+    public boolean completeTaskForApprovedReport(long workspaceId, long reportId) {
+        // Lock the task while verifying the assignee: a report from a previous assignee
+        // must not complete the work subsequently given to someone else.
+        Object taskId = db.scalar("""
+                SELECT t.id FROM workspace_tasks t
+                  JOIN task_reports r ON r.task_id = t.id AND r.project_id = t.project_id
+                  JOIN projects p ON p.id = r.project_id AND p.workspace_id = t.workspace_id
+                 WHERE r.id = ? AND r.status = 'APPROVED' AND p.workspace_id = ?
+                   AND t.assigned_to_user_id = r.submitted_by_user_id
+                 FOR UPDATE
+                """, reportId, workspaceId);
+        if (taskId == null) {
+            return false;
+        }
+        db.update("""
+                UPDATE workspace_tasks t
+                  JOIN task_reports r ON r.task_id = t.id AND r.project_id = t.project_id
+                  JOIN projects p ON p.id = r.project_id AND p.workspace_id = t.workspace_id
+                   SET t.status = 'DONE', t.progress_pct = 100
+                 WHERE r.id = ? AND r.status = 'APPROVED' AND p.workspace_id = ?
+                   AND t.assigned_to_user_id = r.submitted_by_user_id
+                """, reportId, workspaceId);
+        return true;
+    }
+
     private static ReportItem toItem(Row r) {
         return new ReportItem(r.lng("id"),
                 new ProjectRef(r.lng("project_id"), r.str("project_name")),
@@ -85,7 +114,8 @@ public class WorkspaceReportRepository {
                 new UserRef(r.lng("submitter_id"), r.str("submitter_name"), r.str("submitter_email")),
                 r.str("report_title"), r.str("report_content"), r.str("attachment_url"), r.str("status"),
                 r.isNull("reviewer_id") ? null : new UserRef(r.lng("reviewer_id"), r.str("reviewer_name"), r.str("reviewer_email")),
-                r.ts("reviewed_at"), r.str("review_note"), r.ts("created_date"));
+                r.ts("reviewed_at"), r.str("review_note"), r.ts("created_date"),
+                r.isNull("attachment_file_name") ? null : new ReportAttachment(r.str("attachment_file_name"), r.lng("attachment_size_bytes")));
     }
     /** Nộp báo cáo công việc mới. */
     public long insert(long projectId, Long taskId, long submitterId, String title, String content, String attachmentUrl) {
@@ -93,6 +123,15 @@ public class WorkspaceReportRepository {
                 INSERT INTO task_reports (project_id, task_id, submitted_by_user_id, report_title, report_content, attachment_url, status)
                 VALUES (?, ?, ?, ?, ?, ?, 'SUBMITTED')
                 """, projectId, taskId, submitterId, title, content, attachmentUrl);
+    }
+
+    public void insertAttachment(long reportId, String name, String contentType, byte[] content) {
+        db.update("INSERT INTO task_report_attachments (report_id, file_name, content_type, size_bytes, content) VALUES (?, ?, ?, ?, ?)",
+                reportId, name, contentType, content.length, content);
+    }
+
+    public Row attachment(long reportId) {
+        return db.first("SELECT file_name, content_type, content FROM task_report_attachments WHERE report_id = ?", reportId);
     }
 
     /** Workspace chứa báo cáo (qua project), hoặc null. */

@@ -1,4 +1,4 @@
-# Từ điển dữ liệu VehicSim (MySQL, 44 bảng)
+# Từ điển dữ liệu VehicSim (MySQL, 45 bảng)
 
 `account_requests` và `account_request_items` (migration 035) lưu yêu cầu Manager đề nghị Admin cấp tài khoản hệ thống; không gắn workspace/project. File Excel gốc và các dòng được lưu cùng transaction. Migration 036 bổ sung lease để xử lý email sau khi cấp tài khoản commit. `pending_personal_email` là khóa giữ email của ticket đang chờ: khi từ chối hoặc duyệt phải xóa giá trị này trong cùng transaction chuyển trạng thái; unique giúp chặn gửi trùng đồng thời. Hai cột mới của `users` mặc định NULL/FALSE đối với dữ liệu cũ; không lưu mật khẩu rõ.
 
@@ -91,14 +91,14 @@ ghi/đọc, và bảng nào phục vụ chức năng nào (13 FE theo tài liệ
 
 | | Số lượng |
 |---|---|
-| Bảng | 44 (schema source; DB đang dùng cần kiểm migration riêng) |
+| Bảng | 45 (schema source; DB đang dùng cần kiểm migration riêng) |
 | Cột, khoá ngoại và CHECK | Xem schema source; gồm nhiều khoá ghép |
 | Engine / charset | InnoDB · `utf8mb4` / `utf8mb4_0900_ai_ci` · MySQL ≥ 8.0.16 (cần CHECK) |
 
 | # | Nhóm | Bảng | Code đang dùng |
 |---|---|---|---|
 | 1 | Tài khoản | `roles`, `users`, `account_requests`, `account_request_items` | Có; yêu cầu tài khoản Phase 01 chưa tạo tài khoản |
-| 2 | Workspace, cộng tác, task | `workspaces`, `workspace_members`, `workspace_role_requests`, `workspace_messages`, `workspace_message_attachments`, `notifications`, `workspace_tasks`, `task_reports` | Có: Admin workspace, Manager membership/task/report, chat và notifications |
+| 2 | Workspace, cộng tác, task | `workspaces`, `workspace_members`, `workspace_role_requests`, `workspace_messages`, `workspace_message_attachments`, `notifications`, `workspace_tasks`, `task_reports`, `task_report_attachments` | Có: Admin workspace, Manager membership/task/report, chat và notifications |
 | 3 | Project & xe | `projects`, `project_members`, `carla_vehicle_models`, `sensors` | Có, trừ `project_members`, `sensors` |
 | 4 | AEB | `aeb_parameters`, `aeb_versions`, `aeb_parameter_values` | Có |
 | 5 | Kịch bản | `scenarios`, `scenario_versions` | Có |
@@ -544,6 +544,18 @@ thì tuỳ chọn, nhưng task đó phải thuộc đúng project của báo cá
 | `created_date` | DATETIME | ✓ | `CURRENT_TIMESTAMP` |  | Lúc nộp. |
 
 CHECK: `ck_tr_review`.
+
+#### `task_report_attachments` — tệp báo cáo công việc
+
+Tối đa một tệp mỗi báo cáo, lưu nội dung trong MySQL cùng transaction khi nộp. `report_id` là khóa chính và FK tới `task_reports` (xóa báo cáo thì xóa tệp); `file_name`, `content_type`, `size_bytes` và `content` lưu tên đã làm sạch, loại do server xác định, kích thước và bytes. Giới hạn 1–5 MiB, tải xuống chỉ sau khi kiểm quyền báo cáo. DB hiện có cần migration 036; DB mới dùng `01_schema.sql` không chạy lại.
+
+| Cột | Ý nghĩa |
+|---|---|
+| `report_id` | Báo cáo chứa tệp; khóa chính và khóa ngoại. |
+| `file_name` | Tên tệp đã làm sạch. |
+| `content_type` | Loại tệp được xác định từ phần mở rộng được phép. |
+| `size_bytes` | Kích thước nội dung theo byte, tối đa 5 MiB. |
+| `content` | Dữ liệu tệp được lưu trong database. |
 
 ### 6.3 Project và xe
 
@@ -1210,6 +1222,7 @@ Cùng một PR (luật mềm ở `AGENTS.md`):
 | `035_2026-12-01_account_requests.sql` | Thêm `users.personal_email`, `users.must_change_password`, bảng `account_requests` và `account_request_items` (ADR-081), 42 → 44 bảng. Số cũ 033 trên nhánh trước khi gộp main. |
 | `036_2026-12-01_account_request_delivery.sql` | Thêm lease / số lần thử gửi email cho `account_request_items`; chạy sau 035. Số cũ 034. |
 | `037_2026-12-01_simulation_run_repetition_index.sql` | Thêm chỉ mục `idx_sr_repetition` cho `simulation_runs`; không đổi dữ liệu. Số cũ 035. |
+| `038_2026-12-01_task_report_attachments.sql` | Thêm bảng `task_report_attachments` (một tệp kèm mỗi báo cáo công việc), 44 → 45 bảng. Số cũ 036 trên nhánh. |
 
 Hai nhánh có migration trùng số **019 và 020**. Xác định bằng **tên file đầy đủ**, không bỏ một file vì số đã có. DB đang ở mốc 018 cần cả sáu file 019–022 ở trên và 023 trước verification từ dataset nhiều seed; DB mới từ schema hiện tại đã chứa chúng. Không tự chạy lại migration ALTER TABLE trên DB đã nâng. Migration 023 chỉ đổi thành phần của một UNIQUE, giữ 445 cột, 86 FK, 37 CHECK và 48 UNIQUE; chưa tự áp vào DB nhóm.
 

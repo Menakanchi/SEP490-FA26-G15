@@ -56,10 +56,32 @@ public class MemberWorkController {
     }
 
     @Operation(summary = "Nộp báo cáo công việc cho một project trong workspace của tôi")
-    @PostMapping("/reports")
+    @PostMapping(path = "/reports", consumes = org.springframework.http.MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<ReportItem> submitReport(@Valid @RequestBody ReportSubmitRequest body, @AuthenticationPrincipal UserDetails user) {
         long uid = VehicSimAccess.requireWorkspaceRole(user);
         access.limitWrites(uid, "workspace_report");
         return ResponseEntity.status(HttpStatus.CREATED).body(work.submitReport(uid, body));
+    }
+
+    @PostMapping(path = "/reports", consumes = org.springframework.http.MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<ReportItem> submitReportMultipart(
+            @org.springframework.web.bind.annotation.RequestParam("project_id") Long projectId,
+            @org.springframework.web.bind.annotation.RequestParam(name = "task_id", required = false) Long taskId,
+            @org.springframework.web.bind.annotation.RequestParam("title") String title,
+            @org.springframework.web.bind.annotation.RequestParam("content") String content,
+            @org.springframework.web.bind.annotation.RequestParam(name = "attachment_url", required = false) String attachmentUrl,
+            @org.springframework.web.bind.annotation.RequestParam(name = "file", required = false) org.springframework.web.multipart.MultipartFile file,
+            @AuthenticationPrincipal UserDetails user) throws java.io.IOException {
+        long uid = VehicSimAccess.requireWorkspaceRole(user);
+        access.limitWrites(uid, "workspace_report");
+        if (title.length() > 255 || content.length() > 10000 || (attachmentUrl != null && attachmentUrl.length() > 1024)) {
+            throw new com.vsos.backend.common.Vs.InvalidRequestException("Tiêu đề, nội dung hoặc đường dẫn vượt quá độ dài cho phép");
+        }
+        var body = new ReportSubmitRequest(projectId, taskId, title, content, attachmentUrl);
+        if (file == null) return ResponseEntity.status(HttpStatus.CREATED).body(work.submitReport(uid, body));
+        if (file.getSize() > com.vsos.backend.service.workspace.WorkspaceService.MAX_ATTACHMENT_BYTES) {
+            throw new com.vsos.backend.common.Vs.InvalidRequestException("File tối đa 5 MB");
+        }
+        return ResponseEntity.status(HttpStatus.CREATED).body(work.submitReportWithFile(uid, body, file.getOriginalFilename(), file.getBytes()));
     }
 }

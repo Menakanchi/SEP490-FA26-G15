@@ -76,6 +76,9 @@ public class WorkspaceReportService {
         if (!reports.decide(reportId, d, userId, n, Vs.now())) {
             throw new InvalidRequestException("Báo cáo vừa được người khác duyệt; tải lại trang để xem kết quả");
         }
+        if ("APPROVED".equals(d) && current.task() != null && !reports.completeTaskForApprovedReport(workspaceId, reportId)) {
+            throw new InvalidRequestException("Task đã đổi người nhận hoặc không còn hợp lệ; hãy kiểm tra lại trước khi duyệt báo cáo");
+        }
         AuditLog.event("workspace.report_decide", "success", "workspace_id", workspaceId, "report_id", reportId, "by", userId,
                 "decision", d);
         // Bảng không có loại "kết quả duyệt báo cáo" riêng nên dùng SYSTEM.

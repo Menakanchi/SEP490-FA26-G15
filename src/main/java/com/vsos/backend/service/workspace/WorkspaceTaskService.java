@@ -88,9 +88,12 @@ public class WorkspaceTaskService {
         if (current == null) {
             throw new NotFoundException("task");
         }
+        Long previousAssignee = current.assignee() == null ? null : current.assignee().id();
+        if (!tasks.lockIfUnchanged(workspaceId, taskId, current.status(), previousAssignee)) {
+            throw new InvalidRequestException("Task vừa thay đổi; tải lại trang trước khi sửa");
+        }
         Fields f = validate(workspaceId, body, current);
         tasks.update(workspaceId, taskId, f.projectId, f.title, f.description, f.priority, f.status, f.progress, f.assigneeId, f.dueDate);
-        Long previousAssignee = current.assignee() == null ? null : current.assignee().id();
         if (!Objects.equals(previousAssignee, f.assigneeId)) {
             notifyAssigned(ws, userId, taskId, f);
         }

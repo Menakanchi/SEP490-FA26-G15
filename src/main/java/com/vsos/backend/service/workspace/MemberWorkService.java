@@ -97,6 +97,24 @@ public class MemberWorkService {
 
     /** Nộp báo cáo công việc cho Manager của workspace chứa project. */
     @Transactional
+    public ReportItem submitReportWithFile(long userId, ReportSubmitRequest body, String originalName, byte[] content) {
+        String name = WorkspaceService.cleanFileName(originalName);
+        String type = WorkspaceService.ATTACHMENT_TYPES.get(WorkspaceService.extension(name));
+        if (type == null) {
+            throw new InvalidRequestException("Chỉ nhận ảnh hoặc file pdf, txt, csv, docx, xlsx, pptx, zip");
+        }
+        if (content == null || content.length == 0 || content.length > WorkspaceService.MAX_ATTACHMENT_BYTES) {
+            throw new InvalidRequestException("File phải có nội dung và tối đa 5 MB");
+        }
+        if (type.startsWith("image/") && !WorkspaceService.looksLikeImage(type, content)) {
+            throw new InvalidRequestException("Nội dung file không đúng định dạng ảnh");
+        }
+        ReportItem report = submitReport(userId, body);
+        reports.insertAttachment(report.id(), name, type, content);
+        return reports.findById(report.id());
+    }
+
+    @Transactional
     public ReportItem submitReport(long userId, ReportSubmitRequest body) {
         MyProject project = workspaces.memberProjects(userId).stream()
                 .filter(p -> body.projectId() != null && p.id() == body.projectId())
