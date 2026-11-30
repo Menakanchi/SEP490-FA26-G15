@@ -42,7 +42,9 @@ try {
       try { await name.waitFor({ timeout: 12000 }); }
       catch (error) { throw new Error(`${role}: member link unavailable at ${page.url()}: ${(await page.locator("body").innerText()).slice(0, 600)}; errors: ${pageErrors.join("; ")}`, { cause: error }); }
       assert.equal(await name.getAttribute("href"), "/workspace/8/members/9");
-      assert((await name.evaluate(el => getComputedStyle(el).textDecorationLine)).includes("underline"), `${role}: member navigation is recognizable`);
+      // Tên thành viên là link: nhận ra nhờ màu link khác chữ trong bảng (gạch chân chỉ khi rê chuột).
+      assert(await name.evaluate(el => getComputedStyle(el).textDecorationLine.includes("underline")
+        || (!!el.parentElement && getComputedStyle(el).color !== getComputedStyle(el.parentElement).color)), `${role}: member navigation is recognizable`);
       const row = name.locator("xpath=ancestor::tr");
       await row.locator("td").nth(3).click();
       assert.equal(new URL(page.url()).pathname, "/workspace/8/members", `${role}: non-link cells do not navigate`);

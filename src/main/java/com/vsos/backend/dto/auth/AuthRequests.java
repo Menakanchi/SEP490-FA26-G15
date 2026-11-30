@@ -24,6 +24,14 @@ public final class AuthRequests {
             String email) {
     }
 
+    /**
+     * Họ tên chỉ gồm chữ cái (mọi ngôn ngữ, kể cả tiếng Việt có dấu), khoảng trắng, dấu nháy đơn, gạch nối và dấu chấm.
+     * Không cho số hay ký tự đặc biệt khác. Chuỗi rỗng khớp để trường không bắt buộc (tên đệm) vẫn bỏ trống được;
+     * trường bắt buộc đã có @NotBlank. Frontend dùng cùng quy tắc ở `components/auth/nameRule.ts`.
+     */
+    public static final String NAME_PATTERN = "^[\\p{L}\\p{M}\\s'.\\-]*$";
+    public static final String NAME_RULE = "Họ và tên chỉ được chứa chữ cái, không được có số hoặc ký tự đặc biệt";
+
     public record RegisterVerifyRequest(
             @NotBlank(message = "Email không được để trống")
             @Email(message = "Email không đúng định dạng")
@@ -33,6 +41,7 @@ public final class AuthRequests {
             @JsonProperty("full_name")
             @NotBlank(message = "Họ và tên không được để trống")
             @Size(max = 150, message = "Họ và tên tối đa 150 ký tự")
+            @Pattern(regexp = NAME_PATTERN, message = NAME_RULE)
             String fullName,
             @Size(min = 8, max = 72, message = PASSWORD_RULE)
             String password) {
@@ -63,6 +72,7 @@ public final class AuthRequests {
             @JsonProperty("full_name")
             @NotBlank(message = "Họ và tên không được để trống")
             @Size(max = 150, message = "Họ và tên tối đa 150 ký tự")
+            @Pattern(regexp = NAME_PATTERN, message = NAME_RULE)
             String fullName) {
     }
 

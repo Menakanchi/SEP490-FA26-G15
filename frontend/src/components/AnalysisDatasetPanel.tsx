@@ -68,7 +68,7 @@ export function AnalysisDatasetPanel({ dataset }: { dataset: AnalysisDataset }) 
                   </td>
                   <td className="max-w-72 px-3 py-2" title={viSummary(variant.summary)}>
                     <span>{dataset.scenario.code}-{String(variant.version_no).padStart(3, "0")}</span>
-                    {variant.run_id && <Link className="ml-2 text-vehicsim-decision underline" href={`/analysis/failures/${variant.run_id}`}>Run #{variant.run_id}</Link>}
+                    {variant.run_id && <Link className="ml-2 text-vehicsim-decision hover:underline" href={`/analysis/failures/${variant.run_id}`}>Run #{variant.run_id}</Link>}
                   </td>
                   <td className="px-3 py-2">{cells[2]}</td>
                   <td className="px-3 py-2">{cells[3]}</td>

@@ -62,6 +62,8 @@ class FailureAnalysisDatabaseAdapterTest {
         assertThat(at(result,"/rows/brake_command/on/status")).isEqualTo("OBSERVED");
         assertThat(at(result,"/rows/brake_command/off/status")).isEqualTo("NOT_APPLICABLE");
         assertThat(at(result,"/rows/stopping_distance/on/value")).isNull();
+        assertThat(at(result,"/rows/stopping_distance/on/status")).isEqualTo("NOT_APPLICABLE");
+        assertThat(at(result,"/rows/stopping_distance/off/status")).isEqualTo("NOT_APPLICABLE");
         assertThat(((Number)at(result,"/rows/distance_to_contact/on/value")).doubleValue()).isBetween(49.0,51.0);
         assertThat(((Number)at(result,"/rows/distance_to_contact/off/value")).doubleValue()).isBetween(49.0,51.0);
         assertThat(service.download(Kind.REPORT,4,report)).isEqualTo(before);
@@ -84,6 +86,118 @@ class FailureAnalysisDatabaseAdapterTest {
         var retry = new LinkedHashMap<>(row.asMap()); retry.put("attempt",2L);
         when(repo.run(4,2499)).thenReturn(new Row(retry));
         assertThat(adapter.onOffComparison(4,report)).containsEntry("reason_code","REPORT_IDENTITY_CHANGED");
+    }
+
+    private byte[] collectionMember(String resource, String runId) throws Exception {
+        byte[] collection = FailureAnalysisServiceTest.input(resource);
+        List<?> members = (List<?>) at(FailureAnalysisJson.object(collection), "/runs");
+        Object doc = members.stream().map(m -> at(m, "/result"))
+                .filter(m -> runId.equals(Objects.toString(at(m, "/dataset/identity/run_id")))).findFirst().orElseThrow();
+        return FailureAnalysisJson.bytes(doc);
+    }
+
+    @Test void onOffComparisonDistinguishesNoContactNoBrakingAndObservedStop() throws Exception {
+        // Case A: neither run collided and AEB did not issue a brake command (variant 1032: 2498 ON vs 2510 OFF).
+        byte[] on1032 = collectionMember("vsos-collections-2026-11-24/vehicsim-variant-1032-collection.json", "2498");
+        byte[] off1032 = collectionMember("vsos-collections-2026-11-24/vehicsim-variant-1032-collection.json", "2510");
+        Row onRow1032 = identity(on1032), offRow1032 = identity(off1032);
+        service.persistProducerResult(onRow1032, on1032);
+        service.persistProducerResult(offRow1032, off1032);
+        when(repo.run(4, 2498)).thenReturn(onRow1032);
+        when(repo.run(4, 2510)).thenReturn(offRow1032);
+        when(repo.oppositeModeCandidates(4, onRow1032, "OFF")).thenReturn(List.of(offRow1032));
+        var exec1032 = adapter.analyze(4, 7, 2498, false, null);
+        String rep1032 = service.list(Kind.REPORT, 4, exec1032.get("id").toString(), 20, 0).getFirst().get("id").toString();
+        var cmp1032 = adapter.onOffComparison(4, rep1032);
+        assertThat(cmp1032).containsEntry("status", "MATCHED").containsEntry("on_run_id", 2498L).containsEntry("off_run_id", 2510L);
+        assertThat(at(cmp1032, "/rows/outcome/on/value")).isEqualTo(false);
+        assertThat(at(cmp1032, "/rows/outcome/on/status")).isEqualTo("CONDITIONAL");
+        assertThat(at(cmp1032, "/rows/outcome/off/value")).isEqualTo(false);
+        assertThat(at(cmp1032, "/rows/outcome/off/status")).isEqualTo("CONDITIONAL");
+        assertThat(at(cmp1032, "/rows/impact_speed/on/status")).isEqualTo("NOT_APPLICABLE");
+        assertThat(at(cmp1032, "/rows/impact_speed/off/status")).isEqualTo("NOT_APPLICABLE");
+        assertThat(at(cmp1032, "/rows/brake_command/on/value")).isEqualTo(false);
+        assertThat(at(cmp1032, "/rows/brake_command/on/status")).isEqualTo("CONDITIONAL");
+        assertThat(com.vsos.backend.common.Json.asList(at(cmp1032, "/rows/brake_command/on/reason_codes"))).containsExactly("NO_RECORDED_AEB_COMMAND");
+        assertThat(at(cmp1032, "/rows/brake_command/off/status")).isEqualTo("NOT_APPLICABLE");
+        assertThat(at(cmp1032, "/rows/stopping_distance/on/status")).isEqualTo("NOT_APPLICABLE");
+        assertThat(com.vsos.backend.common.Json.asList(at(cmp1032, "/rows/stopping_distance/on/reason_codes"))).containsExactly("NO_AEB_BRAKING_COMMAND");
+        assertThat(at(cmp1032, "/rows/stopping_distance/off/status")).isEqualTo("NOT_APPLICABLE");
+        assertThat(at(cmp1032, "/rows/distance_to_contact/on/status")).isEqualTo("NOT_APPLICABLE");
+        assertThat(at(cmp1032, "/rows/distance_to_contact/off/status")).isEqualTo("NOT_APPLICABLE");
+
+        // Case B: ON braked and stopped cleanly without collision (variant 1034: 2500 ON vs 2512 OFF).
+        byte[] on1034 = collectionMember("vsos-collections-2026-11-24/vehicsim-variant-1034-collection.json", "2500");
+        byte[] off1034 = collectionMember("vsos-collections-2026-11-24/vehicsim-variant-1034-collection.json", "2512");
+        Row onRow1034 = identity(on1034), offRow1034 = identity(off1034);
+        service.persistProducerResult(onRow1034, on1034);
+        service.persistProducerResult(offRow1034, off1034);
+        when(repo.run(4, 2500)).thenReturn(onRow1034);
+        when(repo.run(4, 2512)).thenReturn(offRow1034);
+        when(repo.oppositeModeCandidates(4, onRow1034, "OFF")).thenReturn(List.of(offRow1034));
+        var exec1034 = adapter.analyze(4, 7, 2500, false, null);
+        String rep1034 = service.list(Kind.REPORT, 4, exec1034.get("id").toString(), 20, 0).getFirst().get("id").toString();
+        var cmp1034 = adapter.onOffComparison(4, rep1034);
+        assertThat(cmp1034).containsEntry("status", "MATCHED").containsEntry("on_run_id", 2500L).containsEntry("off_run_id", 2512L);
+        assertThat(at(cmp1034, "/rows/outcome/on/value")).isEqualTo(false);
+        assertThat(at(cmp1034, "/rows/outcome/on/status")).isEqualTo("CONDITIONAL");
+        assertThat(at(cmp1034, "/rows/brake_command/on/value")).isEqualTo(true);
+        assertThat(at(cmp1034, "/rows/brake_command/on/status")).isEqualTo("OBSERVED");
+        Map<String, Object> onDoc1034 = FailureAnalysisJson.object(on1034);
+        double onsetT = ((Number) at(onDoc1034, "/outcome/metrics/brake_onset_t")).doubleValue();
+        Double startX = null, expectedStop = null;
+        for (Object f : (List<?>) at(onDoc1034, "/outcome/frames")) {
+            double t = ((Number) at(f, "/t")).doubleValue(), v = ((Number) at(f, "/ego_v")).doubleValue(), x = ((Number) at(f, "/ego_x")).doubleValue();
+            if (startX == null && Math.abs(t - onsetT) < 1e-8) startX = x;
+            if (startX != null && v <= 0.1) { expectedStop = x - startX; break; }
+        }
+        assertThat(expectedStop).isNotNull();
+        assertThat(at(cmp1034, "/rows/stopping_distance/on/status")).isEqualTo("DERIVED");
+        assertThat(at(cmp1034, "/rows/stopping_distance/on/basis")).isEqualTo("CORE_FRAMES_BRAKE_ONSET_TO_STOP");
+        assertThat(((Number) at(cmp1034, "/rows/stopping_distance/on/value")).doubleValue()).isCloseTo(expectedStop, within(1e-9));
+        assertThat((List<?>) at(cmp1034, "/rows/stopping_distance/on/source_refs")).hasSize(2);
+        assertThat(at(cmp1034, "/rows/stopping_distance/off/status")).isEqualTo("NOT_APPLICABLE");
+
+        // Case C: ON braked without collision, but frames end while still moving — no extrapolation allowed.
+        @SuppressWarnings("unchecked")
+        Map<String, Object> movingDoc = FailureAnalysisJson.object(on1034);
+        ((Map<String, Object>) movingDoc.get("source")).put("run_id", 2599L);
+        ((Map<String, Object>) at(movingDoc, "/dataset/identity")).put("run_id", 2599L);
+        List<?> allFrames = (List<?>) at(movingDoc, "/outcome/frames");
+        List<Object> truncated = new ArrayList<>();
+        for (Object f : allFrames) if (((Number) at(f, "/ego_v")).doubleValue() > 1.0) truncated.add(f);
+        ((Map<String, Object>) movingDoc.get("outcome")).put("frames", truncated);
+        byte[] movingBytes = FailureAnalysisJson.bytes(movingDoc);
+        Row movingRow = identity(movingBytes);
+        service.persistProducerResult(movingRow, movingBytes);
+        when(repo.run(4, 2599)).thenReturn(movingRow);
+        when(repo.oppositeModeCandidates(4, movingRow, "OFF")).thenReturn(List.of(offRow1034));
+        var execMoving = adapter.analyze(4, 7, 2599, false, null);
+        String repMoving = service.list(Kind.REPORT, 4, execMoving.get("id").toString(), 20, 0).getFirst().get("id").toString();
+        var cmpMoving = adapter.onOffComparison(4, repMoving);
+        assertThat(at(cmpMoving, "/rows/stopping_distance/on/value")).isNull();
+        assertThat(at(cmpMoving, "/rows/stopping_distance/on/status")).isEqualTo("UNKNOWN");
+        assertThat(com.vsos.backend.common.Json.asList(at(cmpMoving, "/rows/stopping_distance/on/reason_codes")))
+                .containsExactly("OBSERVED_STOP_NOT_REACHED_IN_RECORDED_FRAMES");
+
+        // Case D: conflicting collision flag keeps outcome and stopping_distance UNKNOWN (never promotes false).
+        @SuppressWarnings("unchecked")
+        Map<String, Object> conflictDoc = FailureAnalysisJson.object(on1034);
+        ((Map<String, Object>) conflictDoc.get("source")).put("run_id", 2598L);
+        ((Map<String, Object>) at(conflictDoc, "/dataset/identity")).put("run_id", 2598L);
+        ((Map<String, Object>) at(conflictDoc, "/dataset/collisions")).put("flag_in_result", true);
+        byte[] conflictBytes = FailureAnalysisJson.bytes(conflictDoc);
+        Row conflictRow = identity(conflictBytes);
+        service.persistProducerResult(conflictRow, conflictBytes);
+        when(repo.run(4, 2598)).thenReturn(conflictRow);
+        when(repo.oppositeModeCandidates(4, conflictRow, "OFF")).thenReturn(List.of(offRow1034));
+        var execConflict = adapter.analyze(4, 7, 2598, false, null);
+        String repConflict = service.list(Kind.REPORT, 4, execConflict.get("id").toString(), 20, 0).getFirst().get("id").toString();
+        var cmpConflict = adapter.onOffComparison(4, repConflict);
+        assertThat(at(cmpConflict, "/rows/outcome/on/value")).isNull();
+        assertThat(at(cmpConflict, "/rows/outcome/on/status")).isEqualTo("UNKNOWN");
+        assertThat(at(cmpConflict, "/rows/stopping_distance/on/value")).isNull();
+        assertThat(at(cmpConflict, "/rows/stopping_distance/on/status")).isEqualTo("UNKNOWN");
     }
     @Test void playbackLinkPinsOriginalAttemptAndRefusesChangedProjectionOrForeignProject() throws Exception {
         var execution=adapter.analyze(4,7,2499,false,null);

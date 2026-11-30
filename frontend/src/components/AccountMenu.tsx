@@ -8,9 +8,11 @@ import { useAuth } from "@/context/AuthContext";
 import { usePreferences, useT, type Lang, type Theme } from "@/components/Preferences";
 import { ROLE_LABELS, cx, initials } from "@/components/VehicSimUi";
 import { UserAvatar } from "@/components/UserAvatar";
+import { createPortal } from "react-dom";
+import { AccountDialog, type AccountDialogKind } from "@/components/account/AccountDialogs";
 
 /**
- * Menu thả xuống ở góc phải trên cùng: bấm ảnh đại diện để mở hồ sơ, đổi ảnh, đổi mật khẩu, bật xác thực hai bước hoặc đăng xuất.
+ * Menu thả xuống ở góc phải trên cùng: mở trang hồ sơ, hoặc mở popup đổi ảnh / đổi mật khẩu / xác thực hai bước ngay tại trang đang xem, hoặc đăng xuất.
  * Đóng khi bấm ra ngoài, nhấn Esc hoặc chọn một mục.
  */
 export function AccountMenu() {
@@ -21,6 +23,8 @@ export function AccountMenu() {
   const [open, setOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
   const [error, setError] = useState("");
+  const [dialog, setDialog] = useState<AccountDialogKind | null>(null);
+  const openDialog = (kind: AccountDialogKind) => { setOpen(false); setDialog(kind); };
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const menuId = useId();
@@ -88,9 +92,10 @@ export function AccountMenu() {
           </Link>
           <div role="separator" className="my-1.5 h-px bg-vehicsim-line" />
           <Link href="/profile" role="menuitem" onClick={() => setOpen(false)} className={itemClass}><UserRound aria-hidden className="size-4 text-vehicsim-primary" />{t("Hồ sơ cá nhân")}</Link>
-          <Link href="/profile#profile-avatar" role="menuitem" onClick={() => setOpen(false)} className={itemClass}><ImageIcon aria-hidden className="size-4 text-vehicsim-primary" />{t("Đổi ảnh đại diện")}</Link>
-          <Link href="/profile#profile-password" role="menuitem" onClick={() => setOpen(false)} className={itemClass}><KeyRound aria-hidden className="size-4 text-vehicsim-primary" />{t("Đổi mật khẩu")}</Link>
-          <Link href="/profile#profile-mfa" role="menuitem" onClick={() => setOpen(false)} className={itemClass}><ShieldCheck aria-hidden className="size-4 text-vehicsim-primary" />{t("Xác thực hai bước")}</Link>
+          {/* Ba mục dưới mở popup riêng ngay tại trang đang xem, không chuyển sang trang hồ sơ. */}
+          <button type="button" role="menuitem" aria-haspopup="dialog" onClick={() => openDialog("avatar")} className={itemClass}><ImageIcon aria-hidden className="size-4 text-vehicsim-primary" />{t("Đổi ảnh đại diện")}</button>
+          <button type="button" role="menuitem" aria-haspopup="dialog" onClick={() => openDialog("password")} className={itemClass}><KeyRound aria-hidden className="size-4 text-vehicsim-primary" />{t("Đổi mật khẩu")}</button>
+          <button type="button" role="menuitem" aria-haspopup="dialog" onClick={() => openDialog("mfa")} className={itemClass}><ShieldCheck aria-hidden className="size-4 text-vehicsim-primary" />{t("Xác thực hai bước")}</button>
           <div role="separator" className="my-1.5 h-px bg-vehicsim-line" />
           <PreferenceRow icon={<Languages aria-hidden className="size-4" />} label={t("Ngôn ngữ")} value={lang} options={[["vi", "Tiếng Việt"], ["en", "English"]] as [Lang, string][]} onChange={setLang} />
           <PreferenceRow icon={theme === "dark" ? <Moon aria-hidden className="size-4" /> : <Sun aria-hidden className="size-4" />} label={t("Giao diện")} value={theme} options={[["light", t("Sáng")], ["dark", t("Tối")]] as [Theme, string][]} onChange={setTheme} />
@@ -101,6 +106,7 @@ export function AccountMenu() {
           {error && <p role="alert" className="px-3 pb-1 pt-2 text-[12px] text-vehicsim-danger">{error}</p>}
         </div>
       )}
+      {dialog && createPortal(<AccountDialog kind={dialog} onClose={() => { setDialog(null); trigger.current?.focus(); }} />, document.body)}
     </div>
   );
 }

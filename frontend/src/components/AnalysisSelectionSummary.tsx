@@ -43,7 +43,7 @@ export function AnalysisSelectionSummary({dataset,returnTo}: {dataset: SavedSele
      /></span></th>)}</tr></thead>
      <tbody>{filtered.length === 0 && <tr><td colSpan={columns.length} className="p-5 text-center text-vehicsim-muted">Không có run phù hợp với bộ lọc.</td></tr>}{filtered.slice((page-1)*20,page*20).map(({run,cells})=><tr key={run.run_id} className="border-t border-vehicsim-line">
        <td className="p-3 font-mono font-bold text-vehicsim-faint tabular-nums text-center">{cells[0]}</td>
-       <td className="p-3"><Link className="text-vehicsim-decision underline" href={`/analysis/failures/${run.run_id}${returnTo?`?returnTo=${encodeURIComponent(returnTo)}`:""}`}>#{run.run_id} · {run.variant}</Link></td>
+       <td className="p-3"><Link className="text-vehicsim-decision hover:underline" href={`/analysis/failures/${run.run_id}${returnTo?`?returnTo=${encodeURIComponent(returnTo)}`:""}`}>#{run.run_id} · {run.variant}</Link></td>
        <td className="p-3 tabular-nums">{run.seed}</td><td className="p-3">{dataset.optimization_run_ids.includes(run.run_id)?"Tối ưu":"Xác minh"}</td><td className="p-3"><AnalysisBadge value={run.outcome}/></td>
      </tr>)}</tbody>
    </table></AnalysisTableRegion>

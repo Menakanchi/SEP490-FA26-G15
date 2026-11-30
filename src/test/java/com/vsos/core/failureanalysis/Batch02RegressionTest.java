@@ -117,6 +117,80 @@ class Batch02RegressionTest {
         assertThat(MiniJson.write(at(d,"/report/objectives/rms_jerk_mps3/explanation"))).doesNotContain("CARLA","T_AEB");
         assertThat(at(d,"/report/objectives/stopping_distance_m/decomposition/position_after_step/value")).isEqualTo(true);
         for(String key:CanonicalObjectiveReader.KEYS)assertThat(at(d,"/report/objectives/"+key+"/canonical_value/value")).isEqualTo(r.get("result","/outcome/metrics/"+key));}
+    @Test void observedStoppingDistanceUsesRecordedFramesFromTheSameReference(){Run r=kinematic();var d=new DiagnosticReport().analyze(r);
+        String p="/report/prediction_comparison/";
+        assertThat(r.get("result","/outcome/metrics/collision")).isEqualTo(false);
+        Object ref=at(d,p+"reference_time_s");assertThat(ref).as("reference time").isNotNull();
+        // Independent recomputation: ego_x at the reference frame to the first frame at or below the stopped speed.
+        List<?> frames=(List<?>)r.get("result","/outcome/frames");Double start=null,expected=null;
+        for(Object f:frames){double t=((Number)at(f,"/t")).doubleValue(),v=((Number)at(f,"/ego_v")).doubleValue(),x=((Number)at(f,"/ego_x")).doubleValue();
+            if(start==null&&Math.abs(t-((Number)ref).doubleValue())<1e-8)start=x;
+            if(start!=null&&v<=PredictionComparison.STOPPED_MPS){expected=x-start;break;}}
+        assertThat(expected).as("vehicle stops in the recorded frames").isNotNull();
+        assertThat(at(d,p+"stopping_distance_m/observed/status")).isEqualTo("DERIVED");
+        assertThat(((Number)at(d,p+"stopping_distance_m/observed/value")).doubleValue()).isCloseTo(expected,within(1e-9));
+        assertThat((List<?>)at(d,p+"stopping_distance_m/observed/source_refs")).hasSize(2);
+        assertThat(at(d,p+"stopping_distance_m/comparison_status")).isEqualTo("NOT_COMPARABLE");
+        if(((List<?>)at(d,"/report/impact_analysis/reason_codes")).contains("NO_RECORDED_CONTACT")) {
+            assertThat(at(d,p+"collision/observed/value")).isEqualTo(false);
+            assertThat(at(d,p+"collision/observed/status")).isEqualTo("CONDITIONAL");
+            assertThat(at(d,p+"collision_time_s/observed/status")).isEqualTo("NOT_APPLICABLE");
+            assertThat(at(d,p+"impact_speed_mps/observed/status")).isEqualTo("NOT_APPLICABLE");
+        }
+        // The diagnosis itself is unchanged: no verified no-contact verdict without the coverage package.
+        assertThat(at(d,"/report/physical_outcome/value")).isNotEqualTo("SAFE");}
+    @Test void emptyCollisionRecorderShowsNoContactRecordedButStaysUnverified(){Run base=kinematic();var all=new LinkedHashMap<>(base.artifacts());
+        List<Object> none=List.of();var result=base.artifact("result");
+        all.put("collisions",new Artifact(result.id()+"-collisions",base.runKey(),"SYNTHETIC_PROFILE_FIXTURE",sha256(MiniJson.write(none)),"application/json",Integrity.VERIFIED,none,List.of()));
+        var d=new DiagnosticReport().analyze(new Run(base.runKey(),base.caseKey(),base.directory(),all,List.of()));String p="/report/prediction_comparison/";
+        assertThat(list(at(d,"/report/impact_analysis/reason_codes"))).contains("NO_RECORDED_CONTACT");
+        assertThat(at(d,p+"collision/observed/value")).isEqualTo(false);
+        assertThat(at(d,p+"collision/observed/status")).isEqualTo("CONDITIONAL");
+        assertThat(list(at(d,p+"collision/observed/reason_codes"))).containsExactly("NO_CONTACT_RECORDED_COVERAGE_UNVERIFIED");
+        assertThat(at(d,p+"collision_time_s/observed/status")).isEqualTo("NOT_APPLICABLE");
+        assertThat(at(d,p+"impact_speed_mps/observed/status")).isEqualTo("NOT_APPLICABLE");
+        // Diagnosis is unchanged: without an approved coverage package the physical outcome is still not SAFE.
+        assertThat(at(d,"/report/physical_outcome/value")).isNotEqualTo("SAFE");}
+    @Test void noStoppingDistanceIsDerivedWhenTheCoreReportsACollision(){Run base=kinematic();var result=M1CFixture.mutable(base.get("result",""));
+        M1CFixture.set(result,"/outcome/metrics/collision",true);var d=new DiagnosticReport().analyze(replace(base,result));
+        assertThat(at(d,"/report/prediction_comparison/stopping_distance_m/observed/value")).isNull();
+        assertThat(at(d,"/report/prediction_comparison/stopping_distance_m/observed/status")).isEqualTo("NOT_APPLICABLE");
+        assertThat(list(at(d,"/report/prediction_comparison/stopping_distance_m/observed/reason_codes"))).containsExactly("RUN_ENDED_BY_CONTACT");
+        assertThat(at(d,"/report/prediction_comparison/collision/observed/value")).isNotEqualTo(false);}
+    @Test void predictionComparisonFallsBackToDetectionAndMarksUnbrakedAndOffNotApplicable(){Run base=kinematic();
+        var result=M1CFixture.mutable(base.get("result",""));
+        M1CFixture.set(result,"/outcome/metrics/aeb_decision_t",null);
+        M1CFixture.set(result,"/outcome/metrics/brake_onset_t",null);
+        M1CFixture.set(result,"/outcome/metrics/collision",false);
+        M1CFixture.mapMutable(at(result,"/outcome/case")).put("carla",obj("full_brake_decel",9.0));
+        // Move pedestrian far outside corridor at detection so constant-velocity projection predicts no collision.
+        M1CFixture.set(result,"/outcome/frames/0/ped_y",-20.0);
+        M1CFixture.set(result,"/outcome/frames/0/ped_vy",0.0);
+        var all=new LinkedHashMap<>(replace(base,result).artifacts());
+        List<Object> none=List.of();var resArt=base.artifact("result");
+        var bundle=M1CFixture.mutable(base.get("bundle",""));
+        M1CFixture.set(bundle,"/vehicle/max_brake_decel_mps2",9.5);
+        var bundleArt=base.artifact("bundle");
+        all.put("bundle",new Artifact(bundleArt.id(),base.runKey(),"SYNTHETIC_PROFILE_FIXTURE",sha256(MiniJson.write(bundle)),"application/json",Integrity.VERIFIED,bundle,List.of()));
+        all.put("collisions",new Artifact(resArt.id()+"-collisions",base.runKey(),"SYNTHETIC_PROFILE_FIXTURE",sha256(MiniJson.write(none)),"application/json",Integrity.VERIFIED,none,List.of()));
+        var d=new DiagnosticReport().analyze(new Run(base.runKey(),base.caseKey(),base.directory(),all,List.of()));
+        String p="/report/prediction_comparison/";
+        assertThat(at(d,p+"reference_time_s")).isEqualTo(0.0);
+        assertThat(at(d,p+"reference_basis")).isEqualTo("ACTUAL_CORE_DETECTION_NOT_DECISION");
+        assertThat(at(d,p+"collision/predicted/value")).isEqualTo(false);
+        assertThat(at(d,p+"collision_time_s/predicted/status")).isEqualTo("NOT_APPLICABLE");
+        assertThat(at(d,p+"impact_speed_mps/predicted/status")).isEqualTo("NOT_APPLICABLE");
+        assertThat(at(d,p+"stopping_distance_m/predicted/value")).isNotNull();
+        assertThat(at(d,p+"stopping_distance_m/observed/status")).isEqualTo("NOT_APPLICABLE");
+        assertThat(list(at(d,p+"stopping_distance_m/observed/reason_codes"))).containsExactly("NO_AEB_BRAKING_COMMAND");
+
+        // AEB OFF run with no collision marks observed stopping distance as NOT_APPLICABLE (AEB_OFF_NO_BRAKING).
+        var offResult=M1CFixture.mutable(result);
+        M1CFixture.set(offResult,"/outcome/case/aeb_mode","OFF");
+        var offRun=replace(new Run(base.runKey(),base.caseKey(),base.directory(),all,List.of()),offResult);
+        var dOff=new DiagnosticReport().analyze(offRun);
+        assertThat(at(dOff,p+"stopping_distance_m/observed/status")).isEqualTo("NOT_APPLICABLE");
+        assertThat(list(at(dOff,p+"stopping_distance_m/observed/reason_codes"))).containsExactly("AEB_OFF_NO_BRAKING");}
     @ParameterizedTest @ValueSource(strings={"UNKNOWN_SIM","UNKNOWN_ENGINE","MISSING_SIM","CONFLICTING_METADATA"})
     void unsupportedOrConflictingProfileCannotDescribeKnownAlgorithm(String kind){Run base=kinematic();var result=M1CFixture.mutable(base.get("result",""));switch(kind){
         case "UNKNOWN_SIM"->result.put("simulator","vehicsim-kinematic-9.9");

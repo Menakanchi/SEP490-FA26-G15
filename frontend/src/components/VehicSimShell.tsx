@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { ChevronRight, CircleHelp, Loader2, Menu, X } from "lucide-react";
+import { CircleHelp, Loader2, Menu, X } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { VehicSimContextProvider } from "@/components/VehicSimContext";
 import { NotificationBell } from "@/components/NotificationBell";
@@ -85,8 +85,7 @@ function WorkspaceFrame({ children }: { children: React.ReactNode }) {
         </a>
         <Link aria-label="VehicSim" href={user?.roleCode === "MANAGER" ? "/workspace" : user?.roleCode === "ADMIN" ? "/admin/users" : "/"} className={`inline-flex min-h-11 shrink-0 items-center gap-1 font-bold transition-[width] sm:gap-2.5 ${collapsed ? "lg:w-[72px] lg:px-[23px]" : "lg:w-[272px] lg:px-6"}`}>
           <Image src="/vehicsim/logo.svg" alt="" width={26} height={26} />
-          <span className={`hidden min-[400px]:inline text-[18px] font-black tracking-tight text-white underline underline-offset-4 ${collapsed ? "lg:sr-only" : ""}`}>VehicSim</span>
-          <ChevronRight aria-hidden data-nav-indicator className="size-3 shrink-0 text-slate-300" />
+          <span className={`hidden min-[400px]:inline text-[18px] font-black tracking-tight text-white ${collapsed ? "lg:sr-only" : ""}`}>VehicSim</span>
         </Link>
         <div className="ml-auto flex items-center gap-1 sm:gap-2">
           <Link href="/huong-dan" aria-label={t("Hướng dẫn sử dụng")} title={t("Hướng dẫn sử dụng")}

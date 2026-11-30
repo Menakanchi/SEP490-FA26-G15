@@ -60,8 +60,10 @@ async function session(role, { writable = true, reviewerCanDecide = role !== "EX
   page.setDefaultTimeout(15000);
   await page.goto(base + "/login");
   const resetLink = page.getByRole("link", { name: "Quên mật khẩu?", exact: true });
-  const resetAppearance = await resetLink.evaluate(element => ({ decoration: getComputedStyle(element).textDecorationLine, text: element.textContent || "" }));
-  assert(resetAppearance.decoration.includes("underline") || /[←→↗›]/.test(resetAppearance.text), "Liên kết khôi phục mật khẩu cần gạch chân hoặc mũi tên");
+  // "Quên mật khẩu?" nằm dưới nút Đăng nhập như Facebook: nhận ra nhờ màu link (không gạch chân thường trực).
+  const resetAppearance = await resetLink.evaluate(element => ({ decoration: getComputedStyle(element).textDecorationLine, text: element.textContent || "",
+    colored: !!element.parentElement && getComputedStyle(element).color !== getComputedStyle(element.parentElement).color }));
+  assert(resetAppearance.decoration.includes("underline") || /[←→↗›]/.test(resetAppearance.text) || resetAppearance.colored, "Liên kết khôi phục mật khẩu cần nhận ra được là link");
   await page.getByLabel("Email", { exact: true }).fill(actor(role).email);
   await page.getByLabel("Mật khẩu", { exact: true }).fill("Fixture-password-15");
   await page.getByRole("button", { name: "Đăng nhập", exact: true }).click();
@@ -73,30 +75,61 @@ async function session(role, { writable = true, reviewerCanDecide = role !== "EX
   return { context, page, errors };
 }
 
+/** Mở hộp thoại chi tiết của một dòng họ kịch bản (nơi chứa Sửa / Xóa). */
+async function openDetail(page, row) {
+  await row.getByRole("button", { name: /^Xem chi tiết họ kịch bản/ }).click();
+  const modal = page.getByRole("dialog");
+  await modal.waitFor();
+  return modal;
+}
+
+/**
+ * Số nút ghi (Xóa, Sửa v…) trong hộp thoại chi tiết của họ 41; đóng hộp thoại trước khi trả về.
+ * `expectWrite` chờ nút Xóa xuất hiện (context nạp xong) trước khi đếm.
+ */
+async function writeActions(page, expectWrite = false) {
+  const row = page.locator("#family-41");
+  if (await row.getByRole("button", { name: /^Xem chi tiết họ kịch bản/ }).count() === 0) return 0;
+  const modal = await openDetail(page, row);
+  if (expectWrite) await modal.getByRole("button", { name: "Xóa", exact: true }).waitFor();
+  const count = await modal.getByRole("button", { name: /^(Xóa|Sửa v\d+)$/ }).count();
+  await modal.getByRole("button", { name: "Đóng", exact: true }).last().click();
+  await modal.waitFor({ state: "hidden" });
+  return count;
+}
+
 try {
   const { context, page, errors } = await session("ENGINEER");
   const first = page.locator("#family-41");
   const blocked = page.locator("#family-42");
   assert.equal(await first.locator("img").count(), 0, "Tên do người dùng đặt phải hiển thị dưới dạng văn bản");
   assert.equal(await page.evaluate(() => window.__injected), undefined);
-  assert.equal(await first.getByRole("button", { name: "Sửa v2" }).count(), 1);
+  // Sửa / Xóa nằm trong hộp thoại chi tiết họ kịch bản, không đặt ở từng dòng.
+  assert.equal(await first.getByRole("button", { name: /^(Xóa|Sửa v)/ }).count(), 0);
+  let modal = await openDetail(page, first);
+  assert.equal(await modal.getByRole("button", { name: "Sửa v2" }).count(), 1);
 
   page.once("dialog", dialog => dialog.dismiss());
-  await first.getByRole("button", { name: /Xóa họ kịch bản/ }).click();
+  await modal.getByRole("button", { name: "Xóa", exact: true }).click();
   assert.equal(writes.length, 0, "Hủy xác nhận không được gửi DELETE");
   assert.equal(await first.count(), 1);
 
   page.once("dialog", dialog => dialog.accept());
-  await blocked.getByRole("button", { name: /Xóa họ kịch bản/ }).click();
+  modal = await openDetail(page, blocked);
+  await modal.getByRole("button", { name: "Xóa", exact: true }).click();
   await page.getByText(/Không thể xóa họ kịch bản vì đã có lượt chạy/).waitFor();
   assert.equal(await blocked.count(), 1, "Họ phải được giữ khi backend trả 409");
 
   const started = new Promise(resolve => { deleteStarted = resolve; });
   page.once("dialog", dialog => dialog.accept());
-  await first.getByRole("button", { name: /Xóa họ kịch bản/ }).click();
+  modal = await openDetail(page, first);
+  await modal.getByRole("button", { name: "Xóa", exact: true }).click();
   await started;
-  assert.equal(await first.getByRole("button", { name: /Xóa họ kịch bản/ }).isDisabled(), true, "Không gửi xóa hai lần khi đang chờ");
-  assert.equal(await blocked.getByRole("button", { name: /Xóa họ kịch bản/ }).isDisabled(), true);
+  modal = await openDetail(page, blocked);
+  assert.equal(await modal.getByRole("button", { name: "Xóa", exact: true }).isDisabled(), true, "Không gửi xóa hai lần khi đang chờ");
+  assert.equal(await modal.getByRole("button", { name: "Sửa v2" }).isDisabled(), true);
+  await modal.getByRole("button", { name: "Đóng", exact: true }).last().click();
+  await modal.waitFor({ state: "hidden" });
   unblockDelete();
   await first.waitFor({ state: "detached" });
   await page.getByText(/Đã xóa họ kịch bản CP-41/).waitFor();
@@ -121,8 +154,10 @@ try {
   // REVIEWER chỉ xem: không hiện thao tác ghi, cả khi mở đường dẫn tạo trực tiếp.
   families = [family(41, malicious)];
   const readonly = await session("REVIEWER");
-  assert.equal(await readonly.page.locator("#family-41").getByRole("button", { name: /Xóa họ kịch bản/ }).count(), 0);
-  assert.equal(await readonly.page.locator("#family-41").getByRole("button", { name: "Sửa v2" }).count(), 0);
+  const readonlyModal = await openDetail(readonly.page, readonly.page.locator("#family-41"));
+  assert.equal(await readonlyModal.getByRole("button", { name: "Xóa", exact: true }).count(), 0);
+  assert.equal(await readonlyModal.getByRole("button", { name: "Sửa v2" }).count(), 0);
+  await readonlyModal.getByRole("button", { name: "Đóng", exact: true }).last().click();
   assert.equal(await readonly.page.locator("#family-41").getByRole("link", { name: "Chạy", exact: true }).count(), 0);
   await readonly.page.goto(base + "/scenarios/new");
   await readonly.page.getByText(/chỉ có quyền xem kịch bản/).waitFor();
@@ -154,29 +189,28 @@ try {
   for (const role of ["ADMIN", "ENGINEER", "EXPERIENCER", "REVIEWER"]) {
     const archived = await session(role, { writable: false });
     await archived.page.getByText("Project hoặc workspace đã lưu trữ. Bạn có thể xem lịch sử.").waitFor();
-    assert.equal(await archived.page.locator("#family-41").getByRole("button", { name: /Xóa họ kịch bản/ }).count(), 0, `${role}: archived không được ghi`);
-    assert.equal(await archived.page.locator("#family-41").getByRole("button", { name: "Sửa v2" }).count(), 0, `${role}: archived không được sửa`);
+    assert.equal(await writeActions(archived.page), 0, `${role}: archived không được sửa / xóa`);
     assert.equal(await archived.page.locator("#family-41").getByRole("link", { name: "Chạy", exact: true }).count(), 0, `${role}: archived không được chạy`);
     await archived.context.close();
   }
   for (const role of ["ADMIN", "EXPERIENCER"]) {
     const active = await session(role);
-    await active.page.locator("#family-41").getByRole("button", { name: /Xóa họ kịch bản/ }).waitFor();
+    assert.equal(await writeActions(active.page, true), 2, `${role}: project đang hoạt động phải có Sửa và Xóa`);
     assert.equal(await active.page.getByText("Project hoặc workspace đã lưu trữ. Bạn có thể xem lịch sử.").count(), 0);
     await active.context.close();
   }
   const failedContext = await session("ADMIN", { contextFailure: true });
   await failedContext.page.getByText("Context unavailable").waitFor();
-  assert.equal(await failedContext.page.locator("#family-41").getByRole("button", { name: /Xóa họ kịch bản/ }).count(), 0, "Lỗi context không được bật ghi");
+  assert.equal(await writeActions(failedContext.page), 0, "Lỗi context không được bật ghi");
   await failedContext.context.close();
   for (const role of ["ADMIN", "ENGINEER", "EXPERIENCER"]) {
     const missingState = await session(role, { writable: null, reviewerCanDecide: true });
     await missingState.page.getByText("Dự án:").waitFor();
-    assert.equal(await missingState.page.locator("#family-41").getByRole("button", { name: /Xóa họ kịch bản/ }).count(), 0, `${role}: thiếu project_writable không được bật ghi dù reviewer_can_decide là true`);
+    assert.equal(await writeActions(missingState.page), 0, `${role}: thiếu project_writable không được bật ghi dù reviewer_can_decide là true`);
     await missingState.context.close();
   }
   const noProject = await session("EXPERIENCER", { selectedProject: false });
-  assert.equal(await noProject.page.locator("#family-41").getByRole("button", { name: /Xóa họ kịch bản/ }).count(), 0, "Chưa chọn project không được bật ghi");
+  assert.equal(await writeActions(noProject.page), 0, "Chưa chọn project không được bật ghi");
   await noProject.context.close();
   console.log("PASS: cancel, 409, busy, success, readonly and text escaping");
 } finally {

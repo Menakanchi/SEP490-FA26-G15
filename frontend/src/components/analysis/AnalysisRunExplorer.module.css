@@ -18,7 +18,7 @@
 .table th:first-child, .table td:first-child, .table th:last-child, .table td:last-child { position: sticky; z-index: 1; }
 .table th:first-child, .table td:first-child { left: 0; border-right: 1px solid var(--color-vehicsim-line); }
 .table th:last-child, .table td:last-child { right: 0; border-left: 1px solid var(--color-vehicsim-line); }
-.table th:first-child, .table th:last-child { background: var(--color-vehicsim-soft); }
+.table th:first-child, .table th:last-child { background: var(--color-slate-800, #1e293b); }
 .table td:first-child, .table td:last-child { background: var(--color-vehicsim-surface); }
 .table tr[data-selected=true] td { background: var(--color-vehicsim-primary-bg); }
 .table tbody tr:hover td, .table tbody tr:focus-within td { background: var(--color-vehicsim-row); }

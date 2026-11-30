@@ -41,8 +41,11 @@ async function scenario(width, mode) {
     if (path === "/vehicsim/context") return reply({ project: engineer ? teamProject : project, workspace: engineer ? { id: 8, name: "Workspace demo" } : null,
       vehicle: { id: 1, name: "Xe demo" }, system: { id: 1, baseline: null }, versions: [], families: [], parameters: [], reviewer_projects: [], reviewer_can_decide: false });
     if (path === "/vehicsim/notifications") return reply({ items: [], unread_count: 0 });
+    if (path === "/vehicsim/my-workspaces") return reply([]);
+    if (path.startsWith("/avatars/")) return reply({ detail: "No avatar" }, 404);
     if (path === "/vehicsim/projects/vehicle-options") return reply([]);
     if (path === `/vehicsim/projects/${personal.id}`) return reply({ ...project, has_running_work: mode === "busy" });
+    if (path === `/vehicsim/projects/${team.id}`) return reply(teamProject);
     if (path === "/vehicsim/projects") return reply({ items: engineer ? [teamProject, personal] : [], total: engineer ? 2 : 0,
       page: 1, page_size: 9, active_count: engineer ? 2 : 0, archived_count: 0 });
     return reply({ detail: `Unhandled fixture ${path}` }, 404);
@@ -55,15 +58,22 @@ async function scenario(width, mode) {
       await page.locator("#vehicsim-content").getByText(teamProject.name, { exact: true }).first().waitFor();
       try { await page.locator("#vehicsim-content").getByText(personal.name, { exact: true }).first().waitFor({ timeout: 8000 }); }
       catch (error) { console.error("Engineer fixture:", await page.locator("body").innerText()); throw error; }
-      assert.equal(await page.getByText("Chỉ xem", { exact: true }).count(), 1);
+      // ADR-076: an engineer keeps working on their own personal project like an Experiencer, so nothing is read-only here.
+      assert.equal(await page.getByText("Chỉ xem", { exact: true }).count(), 0);
       assert.equal(await page.getByRole("button", { name: /Xoá vĩnh viễn|Lưu trữ project/ }).count(), 0);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "engineer list overflow");
       await page.goto(`${base}/projects/${personal.id}/settings`);
       await page.getByRole("region", { name: "Tóm tắt project" }).waitFor();
+      await page.getByRole("button", { name: "Xoá vĩnh viễn", exact: true }).waitFor();
+      assert.equal(await page.getByRole("button", { name: "Lưu thay đổi", exact: true }).count(), 1,
+        "ADR-076: engineer may edit their own personal project");
+      // ADR-075 still holds: an engineer must not edit or delete a workspace project.
+      await page.goto(`${base}/projects/${team.id}/settings`);
+      await page.getByRole("region", { name: "Tóm tắt project" }).waitFor();
       assert.equal(await page.getByRole("button", { name: "Xoá vĩnh viễn", exact: true }).count(), 0,
-        "Engineer must not be offered deletion of a former personal project");
+        "Engineer must not be offered deletion of a workspace project");
       assert.equal(await page.getByRole("button", { name: "Lưu thay đổi", exact: true }).count(), 0,
-        "Engineer must not be offered editing of a former personal project");
+        "Engineer must not be offered editing of a workspace project");
       assert.deepEqual(writes, []);
     } else {
       await page.goto(`${base}/projects/${personal.id}/settings`);

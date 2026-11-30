@@ -22,9 +22,16 @@ try {
     if (path === "/auth/me") return reply({ id: 99, email: "demo@example.invalid", full_name: "Fixture", role, is_active: true });
     if (path === "/vehicsim/notifications") return reply({ items: [], unread_count: 0 });
     if (path === "/vehicsim/my-workspaces") return reply([]);
+    if (path.startsWith("/avatars/")) return reply({ detail: "No avatar" }, 404);
+    if (path === "/vehicsim/families/12/variants") {
+      const variant = (id, risk) => ({ scenario_version_id: id, version_no: id - 120, summary: `Biến thể ${id - 120}`, ego_speed_kmh: 40, trigger_distance_m: 20,
+        pedestrian_speed_mps: 1.4, stops_at_curb: risk === "SAFE", weather: "ClearNoon", time_of_day: "day", risk_label: risk, auto_label: risk, manual: false });
+      return reply({ scenario_id: 12, code: "PX", version: 1, base_version_id: 121, current: true, risk_counts: { DANGEROUS: 1, SAFE: 1 },
+        variants: [variant(121, "DANGEROUS"), variant(122, "SAFE")] });
+    }
     if (path === "/vehicsim/projects/1/journey") return reply({ detail: "Journey unavailable in fixture" }, 404);
     if (path === "/vehicsim/projects") return reply({ items: [], total: 0, page: 1, page_size: 9, active_count: 0, archived_count: 0 });
-    if (path === "/vehicsim/context") return reply({ project: { id: 1, name: "Fixture" }, workspace: null, vehicle: { id: 1, name: "Fixture" }, system: { id: 1, name: "AEB", baseline: { id: 1, label: "v1" } }, simulator: "vehicsim-kinematic-1.4", versions: [], families: [{ id: 12, code: "PX", name: "Họ kiểm thử" }], parameters: [], reviewer_projects: [], reviewer_can_decide: false, project_writable: true });
+    if (path === "/vehicsim/context") return reply({ project: { id: 1, name: "Fixture" }, workspace: role === "REVIEWER" ? { id: 8, name: "Workspace Fixture" } : null, vehicle: { id: 1, name: "Fixture" }, system: { id: 1, name: "AEB", baseline: { id: 1, label: "v1" } }, simulator: "vehicsim-kinematic-1.4", versions: [], families: [{ id: 12, code: "PX", name: "Họ kiểm thử" }], parameters: [], reviewer_projects: [], reviewer_can_decide: false, project_writable: role !== "REVIEWER" });
     if (path === "/vehicsim/families") {
       if (fail) return reply({ detail: "Fixture: không tải được họ" }, 503);
       return reply([{ id: 12, code: "PX", name: "Họ kiểm thử", version: 1, variants: 2, description: "", risk_counts: { DANGEROUS: 1, SAFE: 1 }, parameter_space: {}, baseline_progress: {}, runs: {}, failures: 0, baseline: "v1" }]);
@@ -57,6 +64,7 @@ try {
   fail = false;
   await page.getByRole("button", { name: "Làm mới" }).click();
   await page.getByText(/Dữ liệu đang hiển thị có thể chưa được cập nhật/).waitFor({ state: "hidden" });
+  // A Reviewer in a workspace project is read-only. ADR-076 makes a Reviewer's own personal project writable, so the fixture uses a workspace project here.
   role = "REVIEWER";
   await page.reload();
   await page.getByText("Chưa có lượt chạy nào cho cấu hình hiện tại.").waitFor();

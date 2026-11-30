@@ -163,6 +163,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return nextUser;
   }, []);
 
+  /** Chỉ đổi ảnh đại diện (data URL vừa cắt) hoặc xóa ảnh (`null`); không gửi lại họ tên. */
+  const updateAvatar = useCallback(async (avatar: string | null) => {
+    const apiUser = avatar ? await uploadMyAvatar(await (await fetch(avatar)).blob()) : await deleteMyAvatar();
+    const nextUser = toUser(apiUser);
+    setUser(nextUser);
+    return nextUser;
+  }, []);
+
   return (
     <AuthContext.Provider
       value={{
@@ -177,6 +185,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         registerWithCode,
         changePassword,
         updateProfile,
+        updateAvatar,
         logout,
       }}
     >

@@ -3,6 +3,7 @@ package com.vsos.backend.dto.auth;
 import com.vsos.backend.entity.enums.Gender;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import lombok.*;
 
@@ -26,13 +27,16 @@ public class RegisterRequest {
 
     @NotBlank(message = "Họ không được để trống")
     @Size(max = 80, message = "Họ tối đa 80 ký tự")
+    @Pattern(regexp = AuthRequests.NAME_PATTERN, message = AuthRequests.NAME_RULE)
     private String lastName;
 
     @Size(max = 80, message = "Tên đệm tối đa 80 ký tự")
+    @Pattern(regexp = AuthRequests.NAME_PATTERN, message = AuthRequests.NAME_RULE)
     private String middleName;
 
     @NotBlank(message = "Tên không được để trống")
     @Size(max = 80, message = "Tên tối đa 80 ký tự")
+    @Pattern(regexp = AuthRequests.NAME_PATTERN, message = AuthRequests.NAME_RULE)
     private String firstName;
 
     private LocalDate dateOfBirth;

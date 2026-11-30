@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useRef } from "react";
+import { Eye, EyeOff } from "lucide-react";
 import { CinematicCarScene } from "@/components/landing/CinematicCarScene";
 import { VEHICLE_MODELS } from "@/components/vehicleModels";
 import Link from "next/link";
@@ -39,7 +40,7 @@ export function AuthCard({ title, subtitle, backHref, backLabel, onBack, stepLab
             {/* eslint-disable-next-line @next/next/no-img-element -- logo SVG từ Figma */}
             <img alt="" src="/vehicsim/logo.svg" width={28} height={28} className="size-7" />
           </span>
-          <span className="text-[20px] font-extrabold tracking-[-0.4px] underline underline-offset-4">VehicSim</span>
+          <span className="text-[20px] font-extrabold tracking-[-0.4px]">VehicSim</span>
         </Link>
 
         <div className="flex flex-col gap-4">
@@ -112,5 +113,19 @@ export const primaryButtonClass =
   "flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-vehicsim-primary py-3 text-sm font-semibold text-white transition-colors hover:bg-vehicsim-primary-hover disabled:cursor-not-allowed disabled:opacity-50";
 
 export const linkClass = "font-semibold text-vehicsim-ink underline underline-offset-2";
+
+/**
+ * Nút con mắt nằm trong ô mật khẩu, sát cạnh phải (như Facebook). Đặt trong khung `relative` cùng ô nhập;
+ * ô nhập thêm `pr-11` để chữ không chạy dưới nút. Tên đọc màn hình đổi theo trạng thái: "Hiện / Ẩn mật khẩu".
+ */
+export function PasswordToggle({ shown, onToggle }: { shown: boolean; onToggle: () => void }) {
+  const label = shown ? "Ẩn mật khẩu" : "Hiện mật khẩu";
+  return (
+    <button type="button" onClick={onToggle} aria-pressed={shown} aria-label={label} title={label}
+      className="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-r-lg text-vehicsim-faint transition-colors hover:text-vehicsim-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-vehicsim-primary">
+      {shown ? <EyeOff className="size-[18px]" aria-hidden="true" /> : <Eye className="size-[18px]" aria-hidden="true" />}
+    </button>
+  );
+}
 
 export const secondaryButtonClass = "inline-flex min-h-11 w-fit items-center justify-center rounded-lg border border-vehicsim-line-strong bg-vehicsim-surface px-3 text-sm font-semibold text-vehicsim-ink hover:bg-vehicsim-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vehicsim-primary disabled:cursor-not-allowed disabled:opacity-50";

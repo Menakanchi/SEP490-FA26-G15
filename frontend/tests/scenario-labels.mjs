@@ -77,15 +77,23 @@ try {
   const appearance = locator => locator.evaluate(element => {
     const style = getComputedStyle(element);
     return { borderWidth: parseFloat(style.borderTopWidth), borderStyle: style.borderTopStyle,
-      textDecoration: style.textDecorationLine, text: element.textContent || "" };
+      textDecoration: style.textDecorationLine, text: element.textContent || "",
+      colored: !!element.parentElement && style.color !== getComputedStyle(element.parentElement).color };
   });
   const isOutlined = async locator => { const s = await appearance(locator); return s.borderWidth > 0 && s.borderStyle !== "none"; };
   assert(await isOutlined(variantAction), "Mở danh sách biến thể phải có hình nút");
   assert(await isOutlined(familyRow.getByRole("button", { name: /đang chạy/ })), "Xem run đang chạy phải có hình nút");
-  assert(await isOutlined(familyRow.getByRole("button", { name: /Xóa họ kịch bản/ })), "Xóa phải có hình nút");
+  // Sửa / Xóa nằm trong hộp thoại chi tiết; nút mở chi tiết và nút Xóa bên trong đều phải có hình nút.
+  const detailAction = familyRow.getByRole("button", { name: /^Xem chi tiết họ kịch bản/ });
+  assert(await isOutlined(detailAction), "Mở chi tiết họ kịch bản phải có hình nút");
+  await detailAction.click();
+  const detailModal = page.getByRole("dialog");
+  assert(await isOutlined(detailModal.getByRole("button", { name: "Xóa", exact: true })), "Xóa phải có hình nút");
+  await detailModal.getByRole("button", { name: "Đóng", exact: true }).last().click();
+  await detailModal.waitFor({ state: "hidden" });
   const navigation = familyRow.locator('a[href^="/analysis/failures?"]');
   const navStyle = await appearance(navigation);
-  assert(navStyle.textDecoration.includes("underline") || /[←→↗›]/.test(navStyle.text), "Chuyển trang phải có gạch chân hoặc mũi tên");
+  assert(navStyle.textDecoration.includes("underline") || /[←→↗›]/.test(navStyle.text) || navStyle.colored, "Chuyển trang phải nhận ra được là link");
   await variantAction.click();
   await page.getByLabel("Nhãn biến thể #4").waitFor();
   await variantAction.focus();

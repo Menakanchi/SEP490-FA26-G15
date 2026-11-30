@@ -6,7 +6,8 @@ import { useRouter } from "next/navigation";
 import { homeFor, useAuth } from "@/context/AuthContext";
 import type { RegisterPayload } from "@/services/api";
 import { FieldError, useFieldErrors } from "@/components/auth/useFieldErrors";
-import { AuthCard, inputClass, labelClass, linkClass, primaryButtonClass, secondaryButtonClass } from "@/components/auth/AuthCard";
+import { NAME_RULE, nameError } from "@/components/auth/nameRule";
+import { AuthCard, inputClass, labelClass, linkClass, PasswordToggle, primaryButtonClass } from "@/components/auth/AuthCard";
 import { Lock, Mail, User as UserIcon, UserPlus, Loader2, Phone, CalendarDays, MapPin } from "lucide-react";
 
 const MIN_PASSWORD_LENGTH = 8;
@@ -46,6 +47,10 @@ export function OneStepRegisterForm() {
     const names = fullName.trim().split(/\s+/);
     if (names.length < 2 || names.some((part) => !part)) {
       setFieldError("Vui lòng nhập đầy đủ họ và tên.");
+      return;
+    }
+    if (nameError(fullName)) {
+      setFieldError(NAME_RULE);
       return;
     }
     if (names[0].length > 80 || names[names.length - 1].length > 80 || names.slice(1, -1).join(" ").length > 80) {
@@ -124,21 +129,23 @@ export function OneStepRegisterForm() {
           <label htmlFor="register-password" className={labelClass}>
             <Lock className="size-3.5" /> Mật khẩu <span className="text-vehicsim-danger">*</span>
           </label>
-          <input
-            id="register-password"
-            onInvalid={invalid} aria-invalid={!!errors["register-password"] || !!fieldError?.startsWith("Mật khẩu")}
-            type={showPassword ? "text" : "password"}
-            required
-            minLength={MIN_PASSWORD_LENGTH}
-            maxLength={72}
-            autoComplete="new-password"
-            className={inputClass}
-            placeholder={`Ít nhất ${MIN_PASSWORD_LENGTH} ký tự`}
-            value={password}
-            onChange={(e) => { setPassword(e.target.value); setFieldError(null); clear("register-password"); }}
-            aria-describedby={errors["register-password"] || fieldError?.startsWith("Mật khẩu") ? "register-password-error" : undefined}
-          />
-          <button type="button" onClick={() => setShowPassword(!showPassword)} aria-pressed={showPassword} className={`mt-1 ${secondaryButtonClass}`}>{showPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"}</button>
+          <div className="relative">
+            <input
+              id="register-password"
+              onInvalid={invalid} aria-invalid={!!errors["register-password"] || !!fieldError?.startsWith("Mật khẩu")}
+              type={showPassword ? "text" : "password"}
+              required
+              minLength={MIN_PASSWORD_LENGTH}
+              maxLength={72}
+              autoComplete="new-password"
+              className={`${inputClass} pr-11`}
+              placeholder={`Ít nhất ${MIN_PASSWORD_LENGTH} ký tự`}
+              value={password}
+              onChange={(e) => { setPassword(e.target.value); setFieldError(null); clear("register-password"); }}
+              aria-describedby={errors["register-password"] || fieldError?.startsWith("Mật khẩu") ? "register-password-error" : undefined}
+            />
+            <PasswordToggle shown={showPassword} onToggle={() => setShowPassword(!showPassword)} />
+          </div>
           <FieldError id="register-password" message={errors["register-password"] || (fieldError?.startsWith("Mật khẩu") ? fieldError : null)} />
         </div>
 

@@ -16,7 +16,9 @@ const list = { items: projects, total: 2, page: 1, page_size: 9, active_count: 2
 const writes = [], errors = [];
 const outlined = async locator => locator.evaluate(element => { const style = getComputedStyle(element); return parseFloat(style.borderTopWidth) > 0 && style.borderTopStyle === "solid"; });
 const buttonlike = async locator => locator.evaluate(element => { const style = getComputedStyle(element); return element.tagName === "BUTTON" && ((parseFloat(style.borderTopWidth) > 0 && style.borderTopStyle === "solid") || style.backgroundColor !== "rgba(0, 0, 0, 0)"); });
-const navigable = async locator => locator.evaluate(element => getComputedStyle(element).textDecorationLine.includes("underline") || /[←→↗›]/.test(element.textContent || ""));
+// Link nhận ra được nhờ gạch chân, mũi tên, hoặc màu link khác màu chữ xung quanh (không bắt buộc gạch chân mọi link).
+const navigable = async locator => locator.evaluate(element => getComputedStyle(element).textDecorationLine.includes("underline") || /[←→↗›]/.test(element.textContent || "")
+  || (!!element.parentElement && getComputedStyle(element).color !== getComputedStyle(element.parentElement).color));
 try {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   await context.addInitScript(() => { localStorage.setItem("vehicsim_access_token", "fixture-only"); localStorage.setItem("vehicsim_project", "991"); });

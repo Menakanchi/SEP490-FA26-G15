@@ -133,7 +133,7 @@ export function ReviewerHome() {
             <div className="px-5 pb-3 pt-5">
               <CardTitle
                 aside={
-                  <Link href="/validation/recommendations" className="text-[12px] font-semibold text-vehicsim-decision underline underline-offset-2">
+                  <Link href="/validation/recommendations" className="text-[12px] font-semibold text-vehicsim-decision underline-offset-2 hover:underline">
                     Tất cả khuyến nghị
                   </Link>
                 }
@@ -194,7 +194,7 @@ export function ReviewerHome() {
           <Card className="flex flex-col gap-3 p-5">
             <CardTitle
               aside={
-                <Link href="/my-work" className="text-[12px] font-semibold text-vehicsim-decision underline underline-offset-2">
+                <Link href="/my-work" className="text-[12px] font-semibold text-vehicsim-decision underline-offset-2 hover:underline">
                   Tất cả
                 </Link>
               }
@@ -215,7 +215,7 @@ export function ReviewerHome() {
                   className="flex items-center gap-2 border-b border-solid border-vehicsim-line pb-3 no-underline last:border-b-0 last:pb-0"
                 >
                   <span className="flex min-w-0 flex-1 flex-col gap-[2px]">
-                    <span className="truncate text-[13px] font-bold text-vehicsim-ink underline underline-offset-2">{t.task.title}</span>
+                    <span className="truncate text-[13px] font-bold text-vehicsim-decision">{t.task.title}</span>
                     <span className={cx("text-[12px]", t.task.overdue ? "font-semibold text-vehicsim-danger" : "text-vehicsim-faint")}>
                       {t.task.due_date ? `hạn ${t.task.due_date.split("-").reverse().join("/")}` : "không có hạn"}
                       {t.task.overdue ? " · quá hạn" : ""}
@@ -242,7 +242,7 @@ export function ReviewerHome() {
           <Card className="flex flex-col gap-3 p-5">
             <CardTitle
               aside={
-                <Link href="/validation/decisions" className="text-[12px] font-semibold text-vehicsim-decision underline underline-offset-2">
+                <Link href="/validation/decisions" className="text-[12px] font-semibold text-vehicsim-decision underline-offset-2 hover:underline">
                   Tất cả
                 </Link>
               }
@@ -261,7 +261,7 @@ export function ReviewerHome() {
                   className="flex items-center gap-2 border-b border-solid border-vehicsim-line pb-3 no-underline last:border-b-0 last:pb-0"
                 >
                   <span className="flex min-w-0 flex-1 flex-col gap-[2px]">
-                    <span className="text-[13px] font-bold text-vehicsim-ink underline underline-offset-2">{d.recommendation_code}</span>
+                    <span className="text-[13px] font-bold text-vehicsim-decision">{d.recommendation_code}</span>
                     <span className="truncate text-[12px] text-vehicsim-faint">
                       {d.baseline} → {d.candidate}
                       {d.reviewed_by ? ` · ${d.reviewed_by}` : ""}

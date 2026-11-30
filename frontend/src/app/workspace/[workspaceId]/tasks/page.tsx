@@ -480,7 +480,7 @@ export default function WorkspaceTasksPage() {
                       {(page - 1) * PAGE_SIZE + idx + 1}
                     </span>
                     <span className="flex w-[265px] shrink-0 flex-col gap-[2px] pr-4">
-                      <button type="button" onClick={() => setViewTask(t)} aria-label={`Xem chi tiết task ${t.title}`} className={cx("truncate text-left text-[13px] font-bold underline underline-offset-4", t.status === "DONE" ? "text-vehicsim-faint" : "text-vehicsim-ink")}>
+                      <button type="button" onClick={() => setViewTask(t)} aria-label={`Xem chi tiết task ${t.title}`} className={cx("truncate text-left text-[13px] font-bold underline-offset-4 hover:underline", t.status === "DONE" ? "text-vehicsim-faint" : "text-vehicsim-decision")}>
                         {t.title}
                       </button>
                       <span className="truncate text-[12px] text-vehicsim-faint">

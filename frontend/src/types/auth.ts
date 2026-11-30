@@ -56,5 +56,7 @@ export interface AuthContextType {
   /** Đổi mật khẩu khi đang đăng nhập; backend cấp phiên mới vì phiên cũ hết hiệu lực. */
   changePassword: (oldPassword: string, newPassword: string) => Promise<void>;
   updateProfile: (fullName: string, avatarUrl?: string) => Promise<User>;
+  /** Đổi ảnh đại diện (data URL vừa cắt) hoặc xóa ảnh (`null`), không đụng họ tên. */
+  updateAvatar: (avatar: string | null) => Promise<User>;
   logout: () => Promise<void>;
 }

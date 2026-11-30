@@ -23,6 +23,13 @@ public class FailureAnalysisDatabaseAdapter {
     private static final List<String> MEMBER_FIELDS = List.of("aeb_mode", "aeb_version_id", "carla_vehicle_model_id", "repetition", "attempt", "purpose");
     private static final List<String> IDENTITY_FIELDS = List.of("run_id", "project_id", "scenario_id", "scenario_version_id", "variant_id",
             "aeb_version_id", "carla_vehicle_model_id", "seed", "aeb_mode", "repetition", "attempt", "purpose", "simulator");
+    /** Ego speed at or below this counts as stopped in recorded core frames (m/s), matching PredictionComparison. */
+    private static final double STOPPED_MPS = 0.1;
+    private static final Set<String> RESULT_BLOCKING_ISSUES = Set.of("TIMESTAMP_INVALID", "TIMESTAMP_NON_MONOTONIC",
+            "TIMESTAMP_DUPLICATE", "FRAME_ID_INVALID", "FRAME_ID_NON_MONOTONIC", "ACTOR_ID_INVALID",
+            "DUPLICATE_FRAME_DISAGREEMENT", "CLOCK_MISMATCH", "INCONSISTENT_IDENTITY", "RESULT_SCHEMA_UNSUPPORTED",
+            "HASH_MISMATCH", "SIZE_MISMATCH", "SCHEMA_PARSE_ERROR", "BOOLEAN_TYPE_INVALID",
+            "JSON_COLLISION_FLAG_COPY_DISAGREEMENT");
 
     private final FailureAnalysisDatabaseRepository db;
     private final FailureAnalysisService analysis;
@@ -359,21 +366,23 @@ public class FailureAnalysisDatabaseAdapter {
                     || !sha256(selected.bytes()).equals(sha256(selectedAgain.bytes()))
                     || !matchedSha.equals(sha256(otherAgain.bytes()))) return pairUnavailable(project, reportId, rawId, "PAIR_CHANGED_RECHECK");
             Run on = "ON".equals(mode) ? selectedRun : matchedRun, off = "OFF".equals(mode) ? selectedRun : matchedRun;
-            var onContact = impact.extract(on, new EvidenceValidator().validate(on));
-            var offContact = impact.extract(off, new EvidenceValidator().validate(off));
-            var timeline = new AebTimelineBuilder().build(on, new EvidenceValidator().validate(on));
-            Map<String,Object> unknown = obj("value", null, "status", "UNKNOWN");
+            var validator = new EvidenceValidator();
+            var onIssues = validator.validate(on);
+            var offIssues = validator.validate(off);
+            var onContact = impact.extract(on, onIssues);
+            var offContact = impact.extract(off, offIssues);
+            var timeline = new AebTimelineBuilder().build(on, onIssues);
             Map<String,Object> rows = obj(
-                    "outcome", obj("on", contactValue(onContact), "off", contactValue(offContact)),
-                    "impact_speed", obj("on", matchedComparison.get("on_relative_speed"), "off", matchedComparison.get("off_relative_speed"), "unit", "m/s"),
-                    "brake_command", obj("on", timeline.command() == null ? unknown : obj("value", true,
-                                    "status", at(timeline.json(), "/command_onset/status"),
-                                    "source_refs", at(timeline.json(), "/command_onset/source_refs")),
-                            "off", obj("value", false, "status", "NOT_APPLICABLE")),
-                    "distance_to_contact", obj("on", recordedTravel(on, onContact), "off", recordedTravel(off, offContact), "unit", "m"),
-                    // An OFF run has no AEB brake-onset reference and canonical stopping can
-                    // include extrapolation; neither is an observed same-reference stopping distance.
-                    "stopping_distance", obj("on", unknown, "off", unknown, "unit", "m"));
+                    "outcome", obj("on", contactValue(on, onIssues, onContact), "off", contactValue(off, offIssues, offContact)),
+                    "impact_speed", obj("on", impactSpeedValue(on, onIssues, onContact, matchedComparison.get("on_relative_speed")),
+                            "off", impactSpeedValue(off, offIssues, offContact, matchedComparison.get("off_relative_speed")), "unit", "m/s"),
+                    "brake_command", obj("on", brakeCommandOn(on, timeline),
+                            "off", obj("value", false, "status", "NOT_APPLICABLE", "reason_codes", List.of("AEB_OFF_NO_BRAKING"))),
+                    "distance_to_contact", obj("on", distanceToContactValue(on, onIssues, onContact),
+                            "off", distanceToContactValue(off, offIssues, offContact), "unit", "m"),
+                    "stopping_distance", obj("on", stoppingDistanceOn(on, onIssues, onContact, timeline),
+                            "off", obj("value", null, "status", "NOT_APPLICABLE", "unit", "m",
+                                    "reason_codes", List.of("AEB_OFF_NO_BRAKING")), "unit", "m"));
             return obj("schema_version", "vehicsim.fa-on-off-comparison/v1", "status", "MATCHED",
                     "project_id", project, "report_id", reportId, "selected_run_id", id, "selected_mode", mode,
                     "pairing_status", matchedComparison.get("pairing_status"), "on_run_id", Long.parseLong(on.runKey()),
@@ -382,17 +391,161 @@ public class FailureAnalysisDatabaseAdapter {
         } finally { readers.release(); }
     }
 
-    private static Map<String,Object> contactValue(ImpactAnalyzer.Contact contact) {
-        return contact.admissible() ? obj("value", true, "status", "OBSERVED") : obj("value", null, "status", "UNKNOWN");
+    private static boolean resultBlocked(Run run, List<Issue> issues) {
+        Artifact result = run.artifact("result");
+        if (result == null || !result.usable()) return true;
+        if (run.identityIssues().stream().anyMatch(i -> i.status() == Status.INVALID || i.status() == Status.CONFLICTING)) return true;
+        return issues.stream().anyMatch(i -> i.source().artifactId().equals(result.id())
+                && (i.status() == Status.INVALID || i.status() == Status.CONFLICTING)
+                && RESULT_BLOCKING_ISSUES.contains(i.code()));
+    }
+
+    /** True only when the collision recorder ran unblocked with zero events and the core also reports no collision.
+     * Coverage remains unproven, so callers emit CONDITIONAL "no contact recorded" rather than verified SAFE. */
+    private static boolean noContactRecorded(Run run, List<Issue> issues, ImpactAnalyzer.Contact contact) {
+        return !contact.admissible()
+                && contact.reasons().contains("NO_RECORDED_CONTACT")
+                && !resultBlocked(run, issues)
+                && Boolean.FALSE.equals(run.get("result", "/outcome/metrics/collision"));
+    }
+
+    private static List<Map<String,Object>> noContactRefs(Run run) {
+        return List.of(run.ref("collisions", "").json(), run.ref("result", "/outcome/metrics/collision").json());
+    }
+
+    private static Map<String,Object> contactValue(Run run, List<Issue> issues, ImpactAnalyzer.Contact contact) {
+        if (contact.admissible()) return obj("value", true, "status", "OBSERVED");
+        if (noContactRecorded(run, issues, contact)) {
+            return obj("value", false, "status", "CONDITIONAL",
+                    "reason_codes", List.of("NO_CONTACT_RECORDED_COVERAGE_UNVERIFIED"),
+                    "source_refs", noContactRefs(run));
+        }
+        return obj("value", null, "status", "UNKNOWN");
+    }
+
+    private static Object impactSpeedValue(Run run, List<Issue> issues, ImpactAnalyzer.Contact contact, Object recordedSpeed) {
+        if (noContactRecorded(run, issues, contact)) {
+            return obj("value", null, "status", "NOT_APPLICABLE", "unit", "m/s",
+                    "reason_codes", List.of("NO_CONTACT_RECORDED"),
+                    "source_refs", noContactRefs(run));
+        }
+        return recordedSpeed;
+    }
+
+    private static Map<String,Object> brakeCommandOn(Run on, AebTimelineBuilder.Timeline timeline) {
+        if (timeline.command() != null) {
+            return obj("value", true,
+                    "status", at(timeline.json(), "/command_onset/status"),
+                    "source_refs", at(timeline.json(), "/command_onset/source_refs"));
+        }
+        if ("NO_RECORDED_AEB_COMMAND".equals(timeline.behavior()) || "AEB_DECISION_PENDING".equals(timeline.behavior())) {
+            return obj("value", false, "status", "CONDITIONAL",
+                    "reason_codes", List.of(timeline.behavior()),
+                    "source_refs", List.of(on.ref("result", "/outcome/metrics/brake_onset_t").json(),
+                            on.ref("result", "/outcome/metrics/aeb_decision_t").json()));
+        }
+        return obj("value", null, "status", "UNKNOWN", "reason_codes", List.of(timeline.behavior()));
+    }
+
+    private static Map<String,Object> distanceToContactValue(Run run, List<Issue> issues, ImpactAnalyzer.Contact contact) {
+        if (contact.admissible()) return recordedTravel(run, issues, contact);
+        if (noContactRecorded(run, issues, contact)) {
+            return obj("value", null, "status", "NOT_APPLICABLE", "unit", "m",
+                    "reason_codes", List.of("NO_CONTACT_RECORDED"),
+                    "source_refs", noContactRefs(run));
+        }
+        return obj("value", null, "status", "UNKNOWN", "unit", "m");
+    }
+
+    /** Observed stopping distance in recorded core frames from brake onset to the first stopped frame.
+     * Never extrapolates when the vehicle has not stopped, and marks contact / no-braking runs NOT_APPLICABLE. */
+    private static Map<String,Object> stoppingDistanceOn(Run on, List<Issue> onIssues,
+            ImpactAnalyzer.Contact onContact, AebTimelineBuilder.Timeline timeline) {
+        if (onContact.admissible()) {
+            return obj("value", null, "status", "NOT_APPLICABLE", "unit", "m",
+                    "reason_codes", List.of("RUN_ENDED_BY_CONTACT"));
+        }
+        if (resultBlocked(on, onIssues)) {
+            return obj("value", null, "status", "UNKNOWN", "unit", "m",
+                    "reason_codes", List.of("RESULT_STREAM_OR_IDENTITY_BLOCKED"));
+        }
+        if (Boolean.TRUE.equals(on.get("result", "/outcome/metrics/collision"))) {
+            return obj("value", null, "status", "NOT_APPLICABLE", "unit", "m",
+                    "reason_codes", List.of("RUN_ENDED_BY_CONTACT"));
+        }
+        if ("NO_RECORDED_AEB_COMMAND".equals(timeline.behavior()) || "AEB_DECISION_PENDING".equals(timeline.behavior())) {
+            return obj("value", null, "status", "NOT_APPLICABLE", "unit", "m",
+                    "reason_codes", List.of("NO_AEB_BRAKING_COMMAND"));
+        }
+        if (on.artifact("collisions") != null && !noContactRecorded(on, onIssues, onContact)) {
+            return obj("value", null, "status", "UNKNOWN", "unit", "m",
+                    "reason_codes", List.of("CONTACT_STATUS_UNRESOLVED"));
+        }
+        Double commandTime = timeline.command();
+        if (commandTime == null || !Boolean.FALSE.equals(on.get("result", "/outcome/metrics/collision"))) {
+            return obj("value", null, "status", "UNKNOWN", "unit", "m",
+                    "reason_codes", List.of("OBSERVED_STOP_UNAVAILABLE"));
+        }
+        Object rawFrames = on.get("result", "/outcome/frames");
+        if (!(rawFrames instanceof List<?> frames) || frames.isEmpty()) {
+            return obj("value", null, "status", "UNKNOWN", "unit", "m",
+                    "reason_codes", List.of("RECORDED_FRAME_STATE_MISSING"));
+        }
+        int startIndex = -1;
+        Double xStart = null;
+        for (int i = 0; i < frames.size(); i++) {
+            if (!(frames.get(i) instanceof Map<?,?> frame)) {
+                return obj("value", null, "status", "UNKNOWN", "unit", "m",
+                        "reason_codes", List.of("RECORDED_FRAME_STATE_MISSING"));
+            }
+            Double t = finiteDouble(frame.get("t"));
+            if (t != null && Math.abs(t - commandTime) < 1e-8) {
+                startIndex = i;
+                xStart = finiteDouble(frame.get("ego_x"));
+                break;
+            }
+        }
+        if (startIndex < 0 || xStart == null) {
+            return obj("value", null, "status", "UNKNOWN", "unit", "m",
+                    "reason_codes", List.of("BRAKE_ONSET_FRAME_MISSING"));
+        }
+        for (int i = startIndex; i < frames.size(); i++) {
+            if (!(frames.get(i) instanceof Map<?,?> frame)) {
+                return obj("value", null, "status", "UNKNOWN", "unit", "m",
+                        "reason_codes", List.of("RECORDED_FRAME_STATE_MISSING"));
+            }
+            Double v = finiteDouble(frame.get("ego_v")), xi = finiteDouble(frame.get("ego_x"));
+            if (v == null || xi == null) {
+                return obj("value", null, "status", "UNKNOWN", "unit", "m",
+                        "reason_codes", List.of("RECORDED_FRAME_STATE_MISSING"));
+            }
+            if (v <= STOPPED_MPS) {
+                if (xi < xStart) {
+                    return obj("value", null, "status", "UNKNOWN", "unit", "m",
+                            "reason_codes", List.of("NON_MONOTONIC_STOPPING_POSITION"));
+                }
+                return obj("value", xi - xStart, "status", "DERIVED", "unit", "m",
+                        "basis", "CORE_FRAMES_BRAKE_ONSET_TO_STOP", "clock_id", "core",
+                        "source_refs", List.of(on.ref("result", "/outcome/frames/" + startIndex).json(),
+                                on.ref("result", "/outcome/frames/" + i).json()));
+            }
+        }
+        return obj("value", null, "status", "UNKNOWN", "unit", "m",
+                "reason_codes", List.of("OBSERVED_STOP_NOT_REACHED_IN_RECORDED_FRAMES"));
+    }
+
+    private static Double finiteDouble(Object raw) {
+        if (!(raw instanceof Number number)) return null;
+        double value = number.doubleValue();
+        return Double.isFinite(value) ? value : null;
     }
 
     /** Horizontal recorded polyline from recorder t=0 up to the final pre-contact frame.
      * It is neither the AEB stopping distance nor a continuous measured trajectory. */
-    private static Map<String,Object> recordedTravel(Run run, ImpactAnalyzer.Contact contact) {
+    private static Map<String,Object> recordedTravel(Run run, List<Issue> issues, ImpactAnalyzer.Contact contact) {
         Map<String,Object> unknown = obj("value", null, "status", "UNKNOWN", "unit", "m");
         if (!contact.admissible() || contact.eventFrame() == null || run.artifact("ground_truth") == null
                 || !run.artifact("ground_truth").usable()) return unknown;
-        var issues = new EvidenceValidator().validate(run);
         if (issues.stream().anyMatch(i -> i.source().artifactId().equals(run.artifact("ground_truth").id())
                 && (i.status() == Status.INVALID || i.status() == Status.CONFLICTING))) return unknown;
         Object rawDt = run.get("result", "/outcome/case/carla/fixed_delta_seconds");

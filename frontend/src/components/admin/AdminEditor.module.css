@@ -38,7 +38,7 @@
 .reviewTable { max-width: 100%; margin-top: var(--admin-space-5); overflow: auto; border: 1px solid var(--admin-line); border-radius: var(--admin-control-radius); }
 .reviewTable table { width: 100%; border-collapse: collapse; text-align: left; table-layout: fixed; }
 .reviewTable th, .reviewTable td { padding: var(--admin-space-3); border-bottom: 1px solid var(--admin-line); color: var(--admin-secondary); font-size: var(--admin-font-control); line-height: 1.7; vertical-align: top; overflow-wrap: anywhere; }
-.reviewTable thead th { background: var(--admin-soft); color: var(--admin-muted); font-size: var(--admin-font-caption); font-weight: 600; }
+.reviewTable thead th { background: var(--color-slate-800, #1e293b); color: #fff; font-size: 12px; font-weight: 900; text-transform: uppercase; letter-spacing: 0.05em; }
 .reviewTable tbody th { color: var(--admin-text); font-weight: 600; }
 .reviewTable tr:last-child :is(th,td) { border-bottom: 0; }
 .impact { margin-top: var(--admin-space-4); padding: var(--admin-space-4); border: 1px solid var(--admin-warning-line); border-radius: var(--admin-control-radius); background: var(--admin-warning-bg); color: var(--admin-warning); font-size: var(--admin-font-control); line-height: 1.8; }

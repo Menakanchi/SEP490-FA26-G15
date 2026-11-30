@@ -137,6 +137,8 @@ try{
  await emailField.fill("valid-form@example.invalid");assert.equal(await emailField.getAttribute("aria-invalid"),"false");
  await dialog().getByLabel("Họ *",{exact:true}).fill("   ");await dialog().getByRole("button",{name:"Tạo mới",exact:true}).click();
  await dialog().getByText("Vui lòng nhập họ.",{exact:true}).waitFor();
+ // The editor moves focus in requestAnimationFrame after rendering the error; wait for that frame instead of racing it.
+ await dialog().getByLabel("Họ *",{exact:true}).evaluate(el=>new Promise(resolve=>{const start=performance.now();(function check(){if(el===document.activeElement||performance.now()-start>2000)resolve();else requestAnimationFrame(check);})();}));
  assert.equal(await dialog().getByLabel("Họ *",{exact:true}).evaluate(el=>el===document.activeElement),true);assert.equal(writes.length,0);
  assert.equal(await emailField.getAttribute("maxlength"),"255");
  for(const label of ["Họ *","Tên đệm","Tên *"]){

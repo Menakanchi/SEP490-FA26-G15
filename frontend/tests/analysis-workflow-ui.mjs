@@ -39,7 +39,7 @@ let contextFailure = false, withSibling = false;
 const safeSource = runs.find(run => run.outcome === "SAFE" && run.metrics.rms_jerk_mps3 != null && run.metrics.stopping_distance_m != null);
 const uiSibling = { ...safeSource, run_id: 8000, revision: "UI-ONLY-variant-seed-sibling", seed: safeSource.seed + 1, variant: "UI-only sibling of " + safeSource.variant };
 let saved = null, snapshotCurrent = true, nextId = 9201, pendingGate = null;
-const errors = [], runtimeWarnings = [], writes = [], requests = [], checks = [], screenshots = [], gates = [];
+const errors = [], runtimeWarnings = [], graphicsWarnings = [], writes = [], requests = [], checks = [], screenshots = [], gates = [];
 const secondProject = context.project.id - 1;
 function holdNext(predicate) {
   let release, seen;
@@ -127,7 +127,14 @@ try {
     return reply({ detail: "Outside the Failure Analysis fixture scope" }, 404);
   });
   const page = await browserContext.newPage(); page.setDefaultTimeout(15000); page.on("pageerror", e => errors.push(e.message));
-  page.on("console", message => { if (["warning", "error"].includes(message.type()) && !/Failed to load resource|net::ERR_/.test(message.text())) runtimeWarnings.push(message.text()); });
+  page.on("console", message => {
+    if (!["warning", "error"].includes(message.type()) || /Failed to load resource|net::ERR_/.test(message.text())) return;
+    const text = message.text();
+    const lines = text.replace(/^THREE\.WebGLProgram: Program Info Log: /, "").split("\n");
+    const shaderPrecisionWarning = message.type() === "warning" && text.startsWith("THREE.WebGLProgram: Program Info Log: ")
+      && lines.every(line => /^\(\d+,\d+-\d+\): warning X4122: sum of .+ cannot be represented accurately in double precision$/.test(line));
+    (shaderPrecisionWarning ? graphicsWarnings : runtimeWarnings).push(text);
+  });
   const base = process.env.ANALYSIS_UI_URL || "http://127.0.0.1:3142";
   const table = page.getByRole("region", { name: "Bảng lượt chạy baseline, cuộn ngang để xem thêm", exact: true }), rows = table.locator("tr[data-run-id]");
   const dataset = page.locator('[data-analysis-tool="dataset"]'), snapshotPanel = dataset.getByRole("region", { name: "Snapshot và bàn giao", exact: true });
@@ -220,7 +227,7 @@ try {
   assert.equal(await page.getByRole("region", { name: "Kết luận phân tích", exact: true }).count(), 0); unfinished = false; await page.getByRole("button", { name: "Kiểm tra lại trạng thái", exact: true }).click();
   await page.getByRole("link", { name: "Phát lại mô phỏng", exact: true }).click(); await page.getByRole("slider", { name: "Thời gian playback", exact: true }).waitFor();
   assert.equal(Number(await page.getByRole("slider", { name: "Thời gian playback", exact: true }).inputValue()), 1.25);
-  await page.getByRole("link", { name: "Xem phân tích run", exact: true }).click(); await page.getByRole("region", { name: "Kết luận phân tích", exact: true }).waitFor();
+  await page.getByRole("link", { name: "Xem phân tích", exact: true }).click(); await page.getByRole("region", { name: "Kết luận phân tích", exact: true }).waitFor();
   assert.equal(new URL(page.url()).searchParams.get("t"), "1.25"); assert.equal(new URL(page.url()).searchParams.get("compare"), String(safe[1].run_id)); assert.equal(new URL(page.url()).searchParams.get("signal"), "jerk_mps3"); assert.equal(new URL(page.url()).searchParams.get("returnTo"), returnTo);
   await page.getByRole("link", { name: "← Về kiểm chứng RT-077", exact: true }).waitFor();
   checks.push("unfinished status-only refresh, regression whitelist, recorded playback/detail time/signal/compare compatibility");
@@ -247,7 +254,9 @@ try {
   staleSave.release(); await page.waitForFunction(before => window.__analysisDecoded.filter(url => url.includes("analysis/selections")).length > before, savesDecoded);
   assert.equal(new URL(page.url()).searchParams.get("dataset_id"), null); assert.equal(await snapshotPanel.getByRole("heading", { name: /Tập đã chốt #/ }).count(), 0);
   assert.equal(await rows.first().getAttribute("data-run-id"), String(runs.at(-1).run_id + 5000)); assert.deepEqual(await draft(draftKey(user.id)), expectedDraft);
-  await page.getByRole("button", { name: "Tài khoản", exact: true }).click(); await page.getByRole("menuitem", { name: "Đăng xuất", exact: true }).click(); await page.waitForURL(u => u.pathname === "/login");
+  // Đăng xuất nằm trong menu tài khoản thả xuống ở góc phải trên cùng.
+  await page.getByRole("button", { name: "Tài khoản của tôi" }).click();
+  await page.getByRole("menuitem", { name: "Đăng xuất", exact: true }).click(); await page.waitForURL(u => u.pathname === "/login");
   actor = { ...user, id: user.id + 1, email: "fe-r2-second-actor@example.invalid" }; defaultProject = secondProject;
   await login(); await goto("view=dataset&page_size=50"); assert.equal(await dataset.locator("tr[data-draft-run]").count(), 0); assert.deepEqual(await draft(draftKey(user.id)), expectedDraft);
   assert.deepEqual(await draft(draftKey(actor.id, secondProject)), {});
@@ -285,7 +294,8 @@ try {
   assert.equal(requests.filter(r => r.path === "/vehicsim/analysis/runs").length, readsBeforeNoProject); assert.equal(await rows.count(), 0);
   checks.push("no selected project follows existing project picker and never queries or reuses old analysis rows");
   assert.deepEqual(errors, []); assert.deepEqual(runtimeWarnings, []); assert(writes.every(w => w.path === "/vehicsim/analysis/selections"));
-  await fs.writeFile(path.join(output, "result.json"), JSON.stringify({ status: "PASS", kind: "BROWSER_FIXTURE_ONLY", checks, screenshots, errors, runtimeWarnings,
+  await fs.writeFile(path.join(output, "result.json"), JSON.stringify({ status: "PASS", kind: "BROWSER_FIXTURE_ONLY", checks, screenshots, errors, runtimeWarnings, graphicsWarnings,
     businessWrites: writes.length, liveBackendVerified: false, carlaRuntimeVerified: false, figmaVerified: false }, null, 2));
+  if (graphicsWarnings.length) console.warn(`WebGL precision warnings: ${graphicsWarnings.length}; details in result.json`);
   console.log("PASS: FE-R2 real UI workflow/races/ownership/freeze/check/open/accessibility; HTTP fixtures only");
 } finally { for (const gate of gates) gate.release(); await browser.close(); }

@@ -60,7 +60,7 @@ export function ProjectCard({
         {readOnly ? (
           <span className="text-[13px] font-semibold text-vehicsim-muted">Chỉ xem</span>
         ) : active && opened ? (
-          <Link href={next.href} className="flex min-h-11 items-center gap-2 rounded-lg bg-vehicsim-primary px-4 py-2.5 text-[13px] font-semibold text-white underline underline-offset-2 hover:bg-vehicsim-primary-hover">
+          <Link href={next.href} className="flex min-h-11 items-center gap-2 rounded-lg bg-vehicsim-primary px-4 py-2.5 text-[13px] font-semibold text-white hover:bg-vehicsim-primary-hover">
             {next.key ? `Tiếp tục: ${next.cta}` : next.cta} <span aria-hidden="true">→</span>
           </Link>
         ) : active ? (
@@ -142,7 +142,7 @@ export function NextStepCard({ journey, opened, onGo }: { journey: ProjectJourne
           </div>
         )}
         {pending && (opened ? (
-          <Link href="/scenarios" className="mt-1 w-fit text-sm font-semibold text-vehicsim-primary underline underline-offset-2">
+          <Link href="/scenarios" className="mt-1 w-fit text-sm font-semibold text-vehicsim-primary underline-offset-2 hover:underline">
             {c.families_baseline_pending} họ kịch bản mới chưa chạy baseline · Chạy ngay <span aria-hidden="true">→</span>
           </Link>
         ) : (
@@ -166,7 +166,7 @@ export function JourneyTimeline({ journey, opened, onGo, disabled, showNextActio
       summary: stepSummary(step.key, journey),
       action: current && showNextAction ? null : opened && !disabled ? (
         <Link href={stepHref(step.key, journey)} aria-label={`Mở bước ${step.title.toLowerCase()}`}
-          className="inline-flex min-h-11 items-center gap-1 text-[13px] font-semibold text-vehicsim-primary underline underline-offset-2">
+          className="inline-flex min-h-11 items-center gap-1 text-[13px] font-semibold text-vehicsim-primary underline-offset-2 hover:underline">
           {status === "RUNNING" ? "Xem tiến độ" : current ? "Làm bước này" : "Mở"} <span aria-hidden="true">→</span>
         </Link>
       ) : (

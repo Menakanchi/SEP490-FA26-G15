@@ -94,7 +94,7 @@ export default function RecommendationsPage() {
                     {offset + idx + 1}
                   </span>
                   <span className="flex w-[200px] shrink-0 flex-col gap-[2px] pr-3">
-                    <Link href={`/validation/recommendations/${i.id}`} className="text-[13px] font-bold text-vehicsim-ink underline underline-offset-2">{i.code}</Link>
+                    <Link href={`/validation/recommendations/${i.id}`} className="text-[13px] font-bold text-vehicsim-decision underline-offset-2 hover:underline">{i.code}</Link>
                     <span className="truncate text-[11.5px] text-vehicsim-faint">từ kiểm thử {i.regression_code}</span>
                   </span>
                   <span className="w-[140px] shrink-0 text-[12.5px] font-semibold text-vehicsim-ink">
@@ -126,7 +126,7 @@ export default function RecommendationsPage() {
                   <span className="flex w-[100px] shrink-0 justify-end pr-2">
                     <Link
                       href={`/validation/recommendations/${i.id}`}
-                      className="inline-flex min-h-7 items-center justify-center px-2.5 text-[11.5px] font-bold text-vehicsim-decision underline underline-offset-2"
+                      className="inline-flex min-h-7 items-center justify-center px-2.5 text-[11.5px] font-bold text-vehicsim-decision underline-offset-2 hover:underline"
                     >
                       Chi tiết
                     </Link>
@@ -162,7 +162,7 @@ export default function RecommendationsPage() {
                   className="flex flex-col gap-1 border-b border-solid border-vehicsim-line pb-3 no-underline last:border-b-0 last:pb-0"
                 >
                   <span className="flex items-center gap-2 text-[13px] font-bold text-vehicsim-ink">
-                    <span className="underline underline-offset-2">{d.recommendation_code}</span>
+                    <span className="text-vehicsim-decision">{d.recommendation_code}</span>
                     <RecommendationBadge status={d.decision} />
                     <span className="font-normal text-vehicsim-faint">{d.baseline} → {d.candidate}</span>
                   </span>

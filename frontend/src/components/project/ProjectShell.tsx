@@ -344,10 +344,10 @@ export function ProjectSwitcher() {
           ))}
           <span aria-hidden className="my-1 h-px bg-vehicsim-line" />
           <Link role="menuitem" href="/projects" onClick={close} className={cx(itemCls, "font-medium text-vehicsim-muted")}>
-            <FolderOpen className="size-4" /> <span className="underline underline-offset-2">Quản lý project</span> <span aria-hidden="true">→</span>
+            <FolderOpen className="size-4" /> <span>Quản lý project</span> <span aria-hidden="true">→</span>
           </Link>
           {user?.roleCode === "EXPERIENCER" && <Link role="menuitem" href="/projects/new" onClick={close} className={cx(itemCls, "font-semibold text-vehicsim-decision")}>
-            <Plus className="size-4" /> <span className="underline underline-offset-2">Tạo project</span> <span aria-hidden="true">→</span>
+            <Plus className="size-4" /> <span>Tạo project</span> <span aria-hidden="true">→</span>
           </Link>}
         </div>
       )}

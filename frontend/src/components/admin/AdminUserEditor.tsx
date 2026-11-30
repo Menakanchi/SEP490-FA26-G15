@@ -5,6 +5,7 @@ import { Eye, EyeOff, ShieldCheck, UserRound, X } from "lucide-react";
 import { adminApi, type AdminRow } from "@/services/admin";
 import { ApiError } from "@/services/api";
 import { USER_ROLES } from "./adminUsersQuery";
+import { nameError } from "@/components/auth/nameRule";
 import styles from "./AdminEditor.module.css";
 import { useAdminDialog } from "./useAdminDialog";
 
@@ -97,6 +98,7 @@ export function AdminUserEditor({ row, actorId, returnFocusTo, onCancel, onSaved
       const value = values[field.key].trim();
       if (field.required && !value) invalid[field.key] = `Vui lòng nhập ${field.label.toLowerCase()}.`;
       else if (value.length > field.max) invalid[field.key] = `${field.label} tối đa ${field.max} ký tự.`;
+      else if (field.type === "text" && nameError(value)) invalid[field.key] = `${field.label} chỉ được chứa chữ cái, không được có số hoặc ký tự đặc biệt.`;
     }
     const emailInput = formRef.current?.elements.namedItem("email");
     if (values.email.trim() && emailInput instanceof HTMLInputElement && emailInput.validity.typeMismatch) invalid.email = "Email không đúng định dạng.";

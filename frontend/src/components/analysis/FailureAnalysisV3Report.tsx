@@ -78,19 +78,42 @@ export function FailureAnalysisV3Report({ data, declaredIdentity, project, famil
     ? { value: true, status: oldOutcome.status } : {};
   const paired = object(pairedComparison), pairRows = object(paired.rows);
   const usePaired = paired.status === "MATCHED";
+  const reasonCodes = (entry: Record<string, unknown>) => Array.isArray(entry.reason_codes) ? entry.reason_codes.map(String) : [];
   const predictionValue = (row: Record<string, unknown>, side: "predicted" | "observed", unit?: string) => {
     const entry = object(row[side]);
+    const reasons = reasonCodes(entry);
+    if (entry.status === "NOT_APPLICABLE") {
+      if (reasons.includes("NO_COLLISION_PREDICTED_IN_HORIZON")) return "Không áp dụng (không dự đoán va chạm)";
+      if (reasons.includes("RUN_ENDED_BY_CONTACT")) return "Không áp dụng (va chạm trước khi dừng)";
+      if (reasons.includes("AEB_OFF_NO_BRAKING")) return "Không áp dụng (AEB tắt)";
+      if (reasons.includes("NO_AEB_BRAKING_COMMAND")) return "Không áp dụng (AEB không phanh)";
+      // Cảm biến va chạm có ghi nhận nhưng không thấy va chạm: thời điểm / tốc độ va chạm không tồn tại.
+      return "Không có va chạm được ghi nhận";
+    }
+    if (entry.status === "UNKNOWN" && reasons.includes("OBSERVED_STOP_NOT_REACHED_IN_RECORDED_FRAMES")) {
+      return "Chưa dừng hẳn trong dữ liệu đã ghi";
+    }
     if (!["PREDICTED", "OBSERVED", "DERIVED", "CONDITIONAL"].includes(String(entry.status))) return "Chưa thể xác định";
     if (typeof entry.value === "boolean") return (entry.value ? "Có va chạm" : side === "predicted" ? "Không dự đoán va chạm trong khoảng xét" : "Không ghi nhận va chạm trong khoảng xét") + (entry.status === "CONDITIONAL" ? " (cần xác minh)" : "");
     return typeof entry.value === "number" && Number.isFinite(entry.value) && entry.value >= 0 && unit && entry.unit === unit ? `${fmt(entry.value)} ${unit}${entry.status === "CONDITIONAL" ? " (cần xác minh)" : ""}` : "Chưa thể xác định";
   };
   const pairValue = (row: Record<string, unknown>, side: "on" | "off", kind: "outcome" | "command" | "number", unit?: string) => {
     const entry = object(row[side]);
-    if (entry.status === "NOT_APPLICABLE") return "Không áp dụng";
+    const reasons = reasonCodes(entry);
+    if (entry.status === "NOT_APPLICABLE") {
+      if (reasons.includes("NO_CONTACT_RECORDED")) return "Không áp dụng (không có va chạm)";
+      if (reasons.includes("RUN_ENDED_BY_CONTACT")) return "Không áp dụng (va chạm trước khi dừng)";
+      if (reasons.includes("NO_AEB_BRAKING_COMMAND")) return "Không áp dụng (AEB không phanh)";
+      return "Không áp dụng";
+    }
+    if (entry.status === "UNKNOWN" && reasons.includes("OBSERVED_STOP_NOT_REACHED_IN_RECORDED_FRAMES")) {
+      return "Chưa dừng hẳn trong dữ liệu đã ghi";
+    }
     if (!["OBSERVED", "DERIVED", "CONDITIONAL"].includes(String(entry.status))) return "Chưa xác định";
     if (kind === "number") return typeof entry.value === "number" && Number.isFinite(entry.value) && entry.value >= 0 && unit && entry.unit === unit ? `${fmt(entry.value)} ${unit}${entry.status === "CONDITIONAL" ? " (cần xác minh)" : ""}` : "Chưa xác định";
     const suffix = entry.status === "CONDITIONAL" ? " (cần xác minh)" : "";
     if (kind === "outcome") return entry.value === true || entry.value === "COLLISION" ? `Có va chạm${suffix}` : entry.value === false || entry.value === "NO_COLLISION" ? `Không ghi nhận va chạm${suffix}` : "Chưa xác định";
+    if (entry.value === false && reasons.includes("AEB_DECISION_PENDING")) return `Đã quyết định, chưa kịp ghi nhận lệnh${suffix}`;
     return entry.value === true || entry.value === "RECORDED" ? `Đã ghi nhận${suffix}` : entry.value === false || entry.value === "NOT_RECORDED" ? `Chưa ghi nhận${suffix}` : "Chưa xác định";
   };
   const predictionRows = [
@@ -141,13 +164,13 @@ export function FailureAnalysisV3Report({ data, declaredIdentity, project, famil
     </section>
 
     <section aria-label="So sánh dự đoán và kết quả mô phỏng"><h3>So sánh dự đoán và kết quả mô phỏng</h3>
-      {typeof prediction.reference_time_s === "number" && Number.isFinite(prediction.reference_time_s) && <p>Mốc tính {fmt(prediction.reference_time_s)} s{off ? " (giả lập khi AEB tắt)" : ""}; chưa xác minh nằm trước va chạm.</p>}
+      {typeof prediction.reference_time_s === "number" && Number.isFinite(prediction.reference_time_s) && <p>Mốc tính {fmt(prediction.reference_time_s)} s{prediction.reference_basis === "ACTUAL_CORE_DETECTION_NOT_DECISION" ? " (tại phát hiện mục tiêu)" : off ? " (giả lập khi AEB tắt)" : ""}; chưa xác minh nằm trước va chạm.</p>}
       {typeof prediction.horizon_s === "number" && Number.isFinite(prediction.horizon_s) && prediction.horizon_s > 0 && <p>Khoảng dự đoán va chạm: {fmt(prediction.horizon_s)} s sau mốc tính.</p>}
       {text(prediction.assumptions_vi) && <p className="analysis-caption">{text(prediction.assumptions_vi)}</p>}
       <div className={styles.table}><table><thead><tr><th scope="col">Nội dung</th><th scope="col">Tính toán</th><th scope="col">{simulatorName} ghi nhận</th></tr></thead><tbody>
         {predictionRows.map(item => <tr key={item.label}><th scope="row">{item.label}</th><td>{predictionValue(item.row, "predicted", item.unit)}</td><td>{predictionValue(item.row, "observed", item.unit)}</td></tr>)}
       </tbody></table></div>
-      <p className="analysis-caption">Thời gian giữa các nguồn chưa được đối chiếu. Tốc độ tính theo 2 chiều; tốc độ ghi trước va chạm có thể gồm 3 chiều, nên chưa tính sai số. Quãng dừng dùng giả định phanh riêng.</p>
+      <p className="analysis-caption">Thời gian giữa các nguồn chưa được đối chiếu. Tốc độ tính theo 2 chiều; tốc độ ghi trước va chạm có thể gồm 3 chiều, nên chưa tính sai số. Quãng dừng dùng giả định phanh riêng; quãng dừng ghi nhận là quãng xe đi trong dữ liệu từng khung từ cùng mốc tính tới khi dừng hẳn.</p>
       {text(prediction.source_url)?.startsWith("https://") && <p className="analysis-caption"><a href={String(prediction.source_url)} target="_blank" rel="noreferrer">Nguồn dự đoán va chạm</a>{text(prediction.stopping_source_url)?.startsWith("https://") && <> · <a href={String(prediction.stopping_source_url)} target="_blank" rel="noreferrer">Nguồn tính quãng dừng</a></>}</p>}
       {comparable ? <>
         <p>Tại {referenceName}{reference ? ` (${display(reference, "s")})` : ""}: khoảng cách còn lại {display(available, "m")}; quãng dừng tính theo giả định {display(required, "m")} — {margin.value < 0 ? `thiếu ${fmt(-margin.value)} m` : margin.value > 0 ? `dư ${fmt(margin.value)} m` : "vừa đủ"}.</p>
@@ -172,7 +195,7 @@ export function FailureAnalysisV3Report({ data, declaredIdentity, project, famil
       </tbody></table></div>
       {!usePaired && reduction && <p>Chênh lệch tốc độ (tắt − bật): {display(reduction, "m/s")}.</p>}
       <p className="analysis-caption">Hai lượt có điều kiện khớp theo thông tin đã ghi; chênh lệch chưa chứng minh toàn bộ là do AEB.</p>
-      {usePaired && <p className="analysis-caption">Quãng đường đến va chạm kết thúc tại mốc riêng của mỗi lượt.</p>}
+      {usePaired && <p className="analysis-caption">Quãng đường dừng tính từ lúc ghi nhận lệnh phanh tới khi dừng hẳn trong dữ liệu từng khung (không ngoại suy). Quãng đường đến va chạm kết thúc tại mốc riêng của mỗi lượt.</p>}
     </section> : <p>Chưa có dữ liệu đối chứng AEB bật/tắt phù hợp.</p>}
   </article>;
 }

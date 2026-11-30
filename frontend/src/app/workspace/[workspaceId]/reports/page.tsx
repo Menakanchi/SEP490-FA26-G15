@@ -272,7 +272,7 @@ export default function WorkspaceReportsPage() {
                         <p className="text-[12px] text-vehicsim-muted">
                           Đính kèm:{" "}
                           {link ? (
-                            <a href={link} target="_blank" rel="noopener noreferrer" className="break-all font-semibold text-vehicsim-decision underline">
+                            <a href={link} target="_blank" rel="noopener noreferrer" className="break-all font-semibold text-vehicsim-decision hover:underline">
                               {link}
                             </a>
                           ) : (
