@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "r
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Trash2, Upload } from "lucide-react";
 import { AvatarCropModal } from "@/components/AvatarCropModal";
+import { UserAvatar } from "@/components/UserAvatar";
 import { inputClass, labelClass } from "@/components/auth/AuthCard";
 import { VehicSimPage } from "@/components/VehicSimPage";
 import { Card, CardTitle, ErrorNote, PillButton, ROLE_LABELS, initials } from "@/components/VehicSimUi";
@@ -117,14 +118,19 @@ export default function ProfilePage() {
           <CardTitle>Thông tin cá nhân</CardTitle>
           <form onSubmit={saveProfile} className="flex flex-col gap-4">
             <div id="profile-avatar" className="flex scroll-mt-24 flex-wrap items-center gap-4 border-b border-vehicsim-line pb-4">
-              {avatarUrl ? (
-                // eslint-disable-next-line @next/next/no-img-element -- ảnh đại diện từ máy chủ hoặc ảnh vừa cắt (data URL)
-                <img src={avatarUrl} alt="Ảnh đại diện" className="size-16 shrink-0 rounded-full object-cover ring-2 ring-vehicsim-line" />
-              ) : (
-                <span aria-hidden className="grid size-16 shrink-0 place-items-center rounded-full bg-vehicsim-primary-bg text-lg font-bold text-vehicsim-primary">
-                  {initials(user.full_name || user.name || user.username)}
-                </span>
-              )}
+              {(() => {
+                const fallback = (
+                  <span aria-hidden className="grid size-16 shrink-0 place-items-center rounded-full bg-vehicsim-primary-bg text-lg font-bold text-vehicsim-primary">
+                    {initials(user.full_name || user.name || user.username)}
+                  </span>
+                );
+                const cls = "size-16 shrink-0 rounded-full object-cover ring-2 ring-vehicsim-line";
+                if (!avatarUrl) return fallback;
+                // Ảnh vừa cắt (data URL) hiện ngay; ảnh trên máy chủ cần tải kèm token nên đi qua UserAvatar.
+                // eslint-disable-next-line @next/next/no-img-element -- ảnh vừa cắt chưa lưu
+                if (avatarUrl.startsWith("data:")) return <img src={avatarUrl} alt="Ảnh đại diện" className={cls} />;
+                return <UserAvatar userId={user.id ?? ""} src={avatarUrl} className={cls} fallback={fallback} />;
+              })()}
               <div className="flex min-w-0 flex-1 basis-[180px] flex-col items-start gap-2">
                 <p className="text-sm font-semibold">Ảnh đại diện</p>
                 <p className="text-xs text-vehicsim-muted">Ảnh được lưu trên máy chủ, mọi người trong nhóm và mọi thiết bị của bạn đều thấy cùng một ảnh. Dung lượng tối đa 5 MB.</p>
