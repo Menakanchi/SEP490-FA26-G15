@@ -8,7 +8,7 @@ import { useAuth } from "@/context/AuthContext";
 import { useVehicSimContext } from "@/components/VehicSimContext";
 import { cx } from "@/components/VehicSimUi";
 import { MEMBER_ROLES, WORKSPACE_ROLES } from "@/components/workspaceAccess";
-import { JOURNEY_STEPS, isVerifyEvidence, statusOf } from "@/components/project/journey";
+import { JOURNEY_STEPS, isVerifyEvidence, stepSummary, statusOf } from "@/components/project/journey";
 import { useJourney } from "@/components/project/ProjectJourneyContext";
 import { ProjectSwitcher } from "@/components/project/ProjectShell";
 import { PROJECT_CONTEXT_CLASS, ProjectAvatar, ProjectIdentity, StepStatusIcon } from "@/components/project/ProjectUi";
@@ -90,12 +90,6 @@ const taskIcon = (
 );
 
 const SOON = "Chưa hỗ trợ";
-
-/** Tên nhóm dùng chung cho mọi vai trò: project đang mở → 5 bước → quản lý → cài đặt. */
-const SECTION_PROJECT = "Project đang mở";
-const SECTION_FLOW = "Quy trình 5 bước";
-const SECTION_MANAGE = "Quản lý";
-const SECTION_SETTINGS = "Cài đặt";
 
 const GROUPS: Group[] = [
   { key: "dashboard", label: "Tổng quan", icon: gridIcon, href: "/", prefix: "/", exact: true },
@@ -302,13 +296,13 @@ function NavGroups({ groups, sections }: NavGroupsProps) {
               const tip = g.hint ? `${g.label} · ${g.hint}` : g.label;
               const icon = g.icon ?? <span aria-hidden className="text-[13px] font-black">{[...g.label][0]}</span>;
               const cls = cx(
-                "relative grid size-11 shrink-0 place-items-center rounded-xl transition-colors",
+                "grid size-11 shrink-0 place-items-center rounded-xl transition-colors",
                 highlighted ? "bg-emerald-500/25 text-emerald-300" : "text-slate-300 hover:bg-white/10 hover:text-white",
               );
               return g.note || !target ? (
                 <span key={g.key} role="img" aria-label={`${g.label} (${g.note ?? "chưa hỗ trợ"})`} title={`${g.label} — ${g.note ?? "chưa hỗ trợ"}`} className={cx(cls, "cursor-not-allowed opacity-50")}>{icon}</span>
               ) : (
-                <Link key={g.key} href={target} aria-label={g.label} title={tip} aria-current={highlighted ? "page" : undefined} className={cls}>{icon}<ChevronRight aria-hidden data-nav-indicator className="absolute bottom-1 right-1 size-3" /></Link>
+                <Link key={g.key} href={target} aria-label={g.label} title={tip} aria-current={highlighted ? "page" : undefined} className={cls}>{icon}</Link>
               );
             })}
           </Fragment>
@@ -360,13 +354,13 @@ function NavGroups({ groups, sections }: NavGroupsProps) {
 
                   {g.hint ? (
                     <span className="flex min-w-0 flex-1 flex-col">
-                      <span className={`text-[14.5px] leading-snug ${!hasChildren && g.href && !g.note ? "underline underline-offset-4" : ""} ${isHighlighted ? "font-black text-white" : "font-bold text-slate-100"}`}>
+                      <span className={`text-[14.5px] leading-snug ${isHighlighted ? "font-black text-white" : "font-bold text-slate-100"}`}>
                         {g.label}
                       </span>
-                      <span className="line-clamp-2 break-words text-[12px] font-medium leading-snug text-slate-400" title={g.hint}>{g.hint}</span>
+                      <span className="truncate text-[12px] font-medium text-slate-400">{g.hint}</span>
                     </span>
                   ) : (
-                    <span className={`flex-1 leading-snug ${!hasChildren && g.href && !g.note ? "underline underline-offset-4" : ""} ${isDirectActive ? "font-black text-emerald-300" : isChildActive ? "font-extrabold text-white" : "font-bold text-slate-100"}`}>
+                    <span className={`flex-1 leading-snug ${isDirectActive ? "font-black text-emerald-300" : isChildActive ? "font-extrabold text-white" : "font-bold text-slate-100"}`}>
                       {g.label}
                     </span>
                   )}
@@ -400,7 +394,7 @@ function NavGroups({ groups, sections }: NavGroupsProps) {
                       type="button"
                       aria-expanded={isExpanded}
                       onClick={() => setExpandedKeys((prev) => ({ ...prev, [g.key]: !isExpanded }))}
-                      className="w-full cursor-pointer select-none rounded-xl border border-slate-700 bg-slate-900/40 text-left focus-visible:outline-emerald-300"
+                      className="w-full cursor-pointer select-none text-left focus-visible:outline-emerald-300"
                     >
                       {header}
                     </button>
@@ -432,7 +426,7 @@ function NavGroups({ groups, sections }: NavGroupsProps) {
                                     : "size-1.5 bg-slate-500 group-hover:bg-slate-300"
                                 }`}
                               />
-                              <span className="flex-1 leading-snug underline underline-offset-4">{c.label}</span>
+                              <span className="flex-1 leading-snug">{c.label}</span>
                             </Link>
                           ) : (
                             <span
@@ -490,59 +484,73 @@ function TeamNav({ role }: { role: string }) {
 
   const personalGroup: Group = {
     key: "personal",
-    label: `Project của tôi (${personal ?? "…"})`,
+    label: `${role === "ENGINEER" ? "Project của tôi" : "Project cá nhân"} (${personal ?? "…"})`,
     icon: lucideIcon(FolderOpen),
     href: "/projects",
     prefix: "/projects",
   };
 
-  const dashboard = GROUPS.filter((g) => g.key === "dashboard");
   const sections: NavSection[] = role === "ADMIN"
     ? [{
-        id: "settings",
-        title: SECTION_SETTINGS,
+        id: "admin",
+        title: "Hệ thống & Quản trị",
         groups: GROUPS.filter((g) => g.key === "admin"),
       }]
     : role === "MANAGER"
     ? [
         {
-          id: "manage",
-          title: SECTION_MANAGE,
-          groups: GROUPS.filter((g) => ["workspace", "vehicles"].includes(g.key)),
+          id: "general",
+          title: "Tổng quan & Thiết bị",
+          groups: GROUPS.filter((g) => g.key === "vehicles"),
+        },
+        {
+          id: "workspace",
+          title: "Hệ thống & Quản trị",
+          groups: GROUPS.filter((g) => g.key === "workspace"),
         },
       ]
     : team
     ? [
-        { id: "home", groups: dashboard },
         {
-          id: "manage",
-          title: SECTION_MANAGE,
+          id: "general",
+          title: "Tổng quan & Thiết bị",
           groups: [
+            { key: "dashboard", label: "Tổng quan", icon: gridIcon, href: "/", prefix: "/", exact: true },
             { key: "vehicles", label: "Phương tiện & Cấu hình", icon: svgIcon("/vehicsim/icon-car.svg"), href: "/vehicles", prefix: "/vehicles" },
-            ...(role === "ENGINEER" || (personal !== null && personal > 0) ? [personalGroup] : []),
-            { key: "workspace", label: "Workspace nhóm", icon: peopleIcon, href: "/workspace", prefix: "/workspace" },
-            { key: "my-work", label: "Nhiệm vụ & Báo cáo", icon: taskIcon, href: "/my-work", prefix: "/my-work" },
           ],
         },
         {
-          id: "flow",
-          title: SECTION_FLOW,
+          id: "workflow",
+          title: "Quy trình kiểm thử (5 bước)",
           groups: steps,
+        },
+        {
+          id: "workspace",
+          title: "Không gian làm việc",
+          groups: [
+            { key: "workspace", label: "Workspace nhóm", icon: peopleIcon, href: "/workspace", prefix: "/workspace" },
+            { key: "my-work", label: "Nhiệm vụ & Báo cáo", icon: taskIcon, href: "/my-work", prefix: "/my-work" },
+            ...(role === "ENGINEER" || (personal !== null && personal > 0) ? [personalGroup] : []),
+          ],
         },
       ]
     : [
-        { id: "home", groups: dashboard },
         {
-          id: "manage",
-          title: SECTION_MANAGE,
-          groups: GROUPS.filter((g) => ["vehicles", "workspace", "my-work"].includes(g.key)),
+          id: "general",
+          title: "Tổng quan & Thiết bị",
+          groups: GROUPS.filter((g) => ["dashboard", "vehicles"].includes(g.key)),
         },
         {
-          id: "flow",
-          title: SECTION_FLOW,
+          id: "simulation",
+          title: "Chức năng mô phỏng & AEB",
           groups: GROUPS.filter((g) =>
             ["scenarios", "simulation", "aeb", "analysis", "optimization", "validation"].includes(g.key)
           ),
+        },
+        {
+          id: "workspace",
+          title: "Hệ thống & Quản trị",
+          groups: GROUPS.filter((g) => ["workspace", "my-work", "admin"].includes(g.key)),
         },
       ];
 
@@ -586,8 +594,8 @@ function ExperiencerNav() {
 
   if (id === null) {
     const common: Group[] = [
-      { key: "projects", label: "Project của tôi", icon: lucideIcon(FolderOpen), href: "/projects", active: pathname === "/projects" || pathname === "/projects/new" },
       { key: "vehicles", label: "Phương tiện & Cấu hình", icon: svgIcon("/vehicsim/icon-car.svg"), href: "/vehicles", prefix: "/vehicles" },
+      { key: "projects", label: "Project của tôi", icon: lucideIcon(FolderOpen), href: "/projects", active: pathname === "/projects" || pathname === "/projects/new" },
     ];
     return <NavGroups groups={common} />;
   }
@@ -599,27 +607,21 @@ function ExperiencerNav() {
     label,
     active,
     icon: journey ? <StepStatusIcon status={statusOf(journey, key)} n={n} current={journey.next === key} size="sm" /> : null,
+    hint: journey ? stepSummary(key, journey) : undefined,
     children,
   });
   const sections: NavSection[] = [
     {
-      id: "project",
-      title: SECTION_PROJECT,
+      id: "overview",
+      title: "Tổng quan Project",
       groups: [
         { key: "home", label: "Trang chủ project", icon: lucideIcon(House), href: home, active: pathname === home },
-      ],
-    },
-    {
-      id: "manage",
-      title: SECTION_MANAGE,
-      groups: [
         { key: "vehicles", label: "Phương tiện & Cấu hình", icon: svgIcon("/vehicsim/icon-car.svg"), href: "/vehicles", prefix: "/vehicles" },
-        { key: "projects", label: "Project của tôi", icon: lucideIcon(FolderOpen), href: "/projects", active: pathname === "/projects" || pathname === "/projects/new" },
       ],
     },
     {
-      id: "flow",
-      title: SECTION_FLOW,
+      id: "journey",
+      title: "Hành trình kiểm thử (5 bước)",
       groups: [
         step("SCENARIO", 1, "Thiết kế kịch bản", [
           { label: "Kịch bản mẫu", href: `${home}/start` },
@@ -656,9 +658,10 @@ function ExperiencerNav() {
       ],
     },
     {
-      id: "settings",
-      title: SECTION_SETTINGS,
+      id: "system",
+      title: "Hệ thống & Cài đặt",
       groups: [
+        { key: "projects", label: "Project của tôi", icon: lucideIcon(FolderOpen), href: "/projects", active: pathname === "/projects" || pathname === "/projects/new" },
         { key: "settings", label: "Cài đặt project", icon: lucideIcon(Settings), href: `${home}/settings`, active: pathname === `${home}/settings` },
       ],
     },
@@ -684,7 +687,7 @@ export function VehicSimSidebar() {
         aria-expanded={!collapsed}
         aria-controls="vehicsim-navigation"
         className={cx(
-          "hidden min-h-9 items-center gap-2 rounded-lg border border-slate-700 bg-slate-900/40 px-2 text-[12.5px] font-semibold text-slate-400 transition-colors hover:bg-white/10 hover:text-white lg:flex",
+          "hidden min-h-9 items-center gap-2 rounded-lg px-2 text-[12.5px] font-semibold text-slate-400 transition-colors hover:bg-white/10 hover:text-white lg:flex",
           compact ? "size-11 justify-center" : "self-end",
         )}
       >
@@ -694,9 +697,8 @@ export function VehicSimSidebar() {
       {compact ? (
         <>
           {ctx?.project && (user?.roleCode === "EXPERIENCER" || user?.roleCode === "ENGINEER" || user?.roleCode === "REVIEWER") && (
-            <Link href="/projects" aria-label={`Project đang mở: ${ctx.project.name}`} title={`Project đang mở: ${ctx.project.name}`} className="relative rounded-lg ring-1 ring-slate-700 hover:ring-emerald-400">
+            <Link href="/projects" aria-label={`Project đang mở: ${ctx.project.name}`} title={`Project đang mở: ${ctx.project.name}`} className="rounded-lg ring-1 ring-slate-700 hover:ring-emerald-400">
               <ProjectAvatar name={ctx.project.name} />
-              <ChevronRight aria-hidden data-nav-indicator className="absolute bottom-0 right-0 size-3 rounded bg-slate-900 text-white" />
             </Link>
           )}
           {user?.roleCode === "EXPERIENCER" ? <ExperiencerNav /> : <TeamNav role={user?.roleCode ?? ""} />}

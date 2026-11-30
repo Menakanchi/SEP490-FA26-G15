@@ -65,6 +65,7 @@ try{
    if(row.id===actor.id&&oldEmail!==body.email)revoked=true;
    return reply(row,target[1]?200:201);
   }
+  if(p==="/vehicsim/admin/workspace-role-requests")return reply([]); // ADR-078
   if(p==="/vehicsim/my-workspaces")return reply([]); // nút chat trên thanh trên cùng
   if(req.method()==="GET"&&/^\/avatars\/\d+$/.test(p))return reply({},404);
   unexpected.push(p);return reply({detail:"Unhandled fixture "+p},404);

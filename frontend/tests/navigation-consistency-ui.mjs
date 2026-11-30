@@ -13,22 +13,11 @@ async function assertLinks(nav, role) {
   const links = nav.locator("a:visible");
   assert((await links.count()) > 0, `${role}: navigation must contain links`);
   for (const link of await links.all()) {
-    const visibleCue = await link.evaluate(element => {
-      if (element.querySelector("[data-nav-indicator]")) return true;
-      return [element, ...element.querySelectorAll("span")].some(child =>
-        child.textContent?.trim() && getComputedStyle(child).textDecorationLine.includes("underline"));
-    });
-    assert(visibleCue, `${role}: navigation link lacks underline or arrow: ${await link.getAttribute("href")}`);
+    const name = (await link.getAttribute("aria-label")) || (await link.innerText()).trim();
+    assert(name, `${role}: navigation link has no accessible name: ${await link.getAttribute("href")}`);
   }
 }
 
-async function assertManagementBeforeFlow(nav, role) {
-  if (!["ENGINEER", "REVIEWER", "EXPERIENCER"].includes(role)) return;
-  const management = nav.getByText("Quản lý", { exact: true });
-  const flow = nav.getByText("Quy trình 5 bước", { exact: true });
-  await management.waitFor();
-  assert(await management.evaluate((element, flowElement) => Boolean(element.compareDocumentPosition(flowElement) & Node.DOCUMENT_POSITION_FOLLOWING), await flow.elementHandle()), `${role}: Quản lý phải đứng trước quy trình`);
-}
 
 try {
   for (const role of roles) {
@@ -58,7 +47,6 @@ try {
     const nav = page.getByRole("navigation", { name: "Điều hướng VehicSim" });
     await nav.waitFor();
     await assertLinks(nav, role);
-    await assertManagementBeforeFlow(nav, role);
     assert(await page.getByRole("button", { name: "Tài khoản của tôi", exact: true }).isVisible());
     assert.equal(await nav.getByRole("button", { name: "Đăng xuất", exact: true }).count(), 0);
     if (role === "ENGINEER") {
@@ -79,12 +67,6 @@ try {
       await fs.mkdir(process.env.NAV_UI_SHOTS, { recursive: true });
       await page.screenshot({ path: path.join(process.env.NAV_UI_SHOTS, "navigation-desktop.png") });
     }
-    for (const toggle of await nav.locator("button[aria-expanded]:visible").all()) {
-      const outlined = await toggle.evaluate(element => {
-        const s = getComputedStyle(element); return parseFloat(s.borderTopWidth) > 0 && s.borderTopStyle !== "none";
-      });
-      assert(outlined, `${role}: menu expansion needs button outline`);
-    }
     const collapse = page.getByRole("button", { name: "Thu gọn thanh bên" });
     await collapse.click();
     await page.getByRole("button", { name: "Mở rộng thanh bên" }).waitFor();
@@ -93,7 +75,6 @@ try {
     await page.setViewportSize({ width: 320, height: 800 });
     await page.getByRole("button", { name: "Menu", exact: true }).click();
     await assertLinks(nav, `${role} mobile`);
-    await assertManagementBeforeFlow(nav, role);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `${role}: 320px overflow`);
     if (process.env.NAV_UI_SHOTS && role === "ENGINEER") await page.screenshot({ path: path.join(process.env.NAV_UI_SHOTS, "navigation-mobile.png") });
     await context.close();
