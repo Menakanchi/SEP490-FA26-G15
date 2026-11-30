@@ -113,7 +113,7 @@ export default function WorkspaceDetailPage() {
   };
 
   const add = async (c: WorkspaceMemberCandidate) => {
-    const role = picked[c.user_id];
+    const role = c.role === "EXPERIENCER" ? picked[c.user_id] : c.role;
     if (!role) return;
     setBusy(c.user_id);
     setError(null);
@@ -334,9 +334,9 @@ export default function WorkspaceDetailPage() {
           </div>
 
           <Card className="flex flex-col gap-4 p-5">
-            <CardTitle
-              aside={
-                <span className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <CardTitle>Thành viên</CardTitle>
+                <span className="flex flex-wrap items-center gap-2">
                   <span className="text-[12px] text-vehicsim-faint">{members ? `${members.length} người` : "…"}</span>
                   {isManagerOrAdmin && <PillButton href={`/workspace/${workspaceId}/members`} className="px-4 py-2">Quản lý thành viên</PillButton>}
                   {isManagerOrAdmin && (
@@ -352,16 +352,12 @@ export default function WorkspaceDetailPage() {
                     </PillButton>
                   )}
                 </span>
-              }
-            >
-              Thành viên
-            </CardTitle>
+            </div>
             {active && adding && (
               <div className="flex flex-col gap-3 rounded-[14px] border border-solid border-vehicsim-line bg-vehicsim-soft p-4">
                 <p className="text-[13px] text-vehicsim-muted">
-                  Nhập đúng email đầy đủ của người cần thêm; hệ thống không liệt kê người dùng. Chỉ thêm được tài khoản tự đăng ký
-                  (Experiencer) đang hoạt động. Chọn vai trò: tài khoản đổi sang vai trò đó, và trở lại Experiencer khi bị bớt khỏi
-                  workspace cuối cùng.
+                  Nhập đúng email đầy đủ của người cần thêm; hệ thống không liệt kê người dùng. Với tài khoản Experiencer, chọn vai trò
+                  Kỹ sư hoặc Người duyệt. Tài khoản đã có vai trò Kỹ sư hoặc Người duyệt giữ nguyên vai trò khi được thêm.
                 </p>
                 <form onSubmit={search} className="flex items-center gap-2">
                   <input
@@ -391,7 +387,7 @@ export default function WorkspaceDetailPage() {
                 )}
                 {candidates && candidates.length === 0 && (
                   <p className="text-[13px] text-vehicsim-faint">
-                    Không có tài khoản Experiencer nào có email này để thêm. Người đó cần tự đăng ký trước, và chưa ở workspace.
+                    Không tìm thấy tài khoản phù hợp đang hoạt động và chưa là thành viên workspace này.
                   </p>
                 )}
                 {candidates && candidates.length > 0 && (
@@ -402,7 +398,8 @@ export default function WorkspaceDetailPage() {
                           <span className="break-words text-[13px] font-bold text-vehicsim-ink">{c.full_name}</span>
                           <span className="break-all text-[12px] text-vehicsim-faint">{c.email}</span>
                         </span>
-                        <Tag tone="neutral">Experiencer</Tag>
+                        <Tag tone="neutral">{c.role === "EXPERIENCER" ? "Experiencer" : MEMBER_ROLE[c.role].label}</Tag>
+                        {c.role === "EXPERIENCER" && (
                         <select
                           value={picked[c.user_id] ?? ""}
                           onChange={(e) => setPicked((p) => ({ ...p, [c.user_id]: e.target.value as WorkspaceMemberRole }))}
@@ -418,11 +415,12 @@ export default function WorkspaceDetailPage() {
                             </option>
                           ))}
                         </select>
+                        )}
                         <PillButton
                           variant="dark"
                           className="px-4 py-2"
-                          disabled={busy !== null || !picked[c.user_id]}
-                          title={!picked[c.user_id] ? "Chọn vai trò trước khi thêm" : undefined}
+                          disabled={busy !== null || (c.role === "EXPERIENCER" && !picked[c.user_id])}
+                          title={c.role === "EXPERIENCER" && !picked[c.user_id] ? "Chọn vai trò trước khi thêm" : undefined}
                           onClick={() => add(c)}
                         >
                           {busy === c.user_id ? "Đang thêm…" : "Thêm"}

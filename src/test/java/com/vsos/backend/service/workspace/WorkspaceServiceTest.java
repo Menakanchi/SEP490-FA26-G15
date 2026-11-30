@@ -267,8 +267,8 @@ class WorkspaceServiceTest {
     }
 
     @Test
-    void onlySelfSignupAccountsCanJoin() {
-        for (String role : List.of("ADMIN", "MANAGER", "ENGINEER", "REVIEWER")) {
+    void adminsAndManagersCannotJoinAsMembers() {
+        for (String role : List.of("ADMIN", "MANAGER")) {
             when(repo.findUser(ENGINEER)).thenReturn(new UserAccount(ENGINEER, "x@example.com", role, true));
             assertThatThrownBy(() -> service.addMember(MANAGER, "MANAGER", WS, ENGINEER, "ENGINEER"))
                     .as("%s không thêm được", role).isInstanceOf(InvalidRequestException.class).hasMessageContaining(role);
@@ -276,6 +276,30 @@ class WorkspaceServiceTest {
         verify(repo, never()).setRole(anyLong(), anyString());
         verify(repo, never()).addMember(anyLong(), anyLong(), anyLong(), any());
         verifyNoInteractions(notifications);
+    }
+
+    @Test
+    void existingEngineerAndReviewerKeepTheirRoleAndGrantProvenance() {
+        when(repo.membersOf(WS)).thenReturn(List.of(member(ENGINEER)));
+        for (String role : List.of("ENGINEER", "REVIEWER")) {
+            when(repo.findUser(ENGINEER)).thenReturn(new UserAccount(ENGINEER, "x@example.com", role, true));
+            when(repo.existingGrantedRole(ENGINEER, role)).thenReturn(null, role);
+            service.addMember(MANAGER, "MANAGER", WS, ENGINEER, role);
+            service.addMember(MANAGER, "MANAGER", WS, ENGINEER, role);
+            verify(repo).addMember(WS, ENGINEER, MANAGER, null);
+            verify(repo).addMember(WS, ENGINEER, MANAGER, role);
+            org.mockito.Mockito.clearInvocations(repo);
+        }
+        verify(repo, never()).setRole(anyLong(), anyString());
+    }
+
+    @Test
+    void existingMemberRoleCannotBeChangedWhenAdding() {
+        when(repo.findUser(ENGINEER)).thenReturn(new UserAccount(ENGINEER, "x@example.com", "REVIEWER", true));
+        assertThatThrownBy(() -> service.addMember(MANAGER, "MANAGER", WS, ENGINEER, "ENGINEER"))
+                .isInstanceOf(InvalidRequestException.class).hasMessageContaining("không thể thay đổi");
+        verify(repo, never()).setRole(anyLong(), anyString());
+        verify(repo, never()).addMember(anyLong(), anyLong(), anyLong(), any());
     }
 
     @Test

@@ -28,8 +28,8 @@ import java.util.Set;
 import com.vsos.backend.service.notification.NotificationService;
 
 /**
- * Manager quản lý workspace được Admin gán (ADR-038): xem workspace, project, thành viên; thêm tài khoản tự đăng ký (EXPERIENCER)
- * và cấp role ENGINEER / REVIEWER cho người đó, bớt thành viên (ADR-045, thay một phần ADR-035). ADMIN xem và thao tác được mọi workspace. Role MANAGER / ADMIN kiểm ở controller ({@code VehicSimAccess});
+ * Manager quản lý workspace được Admin gán (ADR-038): thêm Experiencer và cấp role, hoặc thêm Engineer / Reviewer giữ role sẵn có.
+ * ADMIN xem và thao tác được mọi workspace. Role MANAGER / ADMIN kiểm ở controller ({@code VehicSimAccess});
  * lớp này kiểm "đúng workspace của mình": workspace của Manager khác trả 404 như project khác, không lộ là có tồn tại.
  * <p>
  * Chưa làm (TD-30): app vẫn chạy trên một project, nên thêm / bớt thành viên chưa đổi dữ liệu mà người đó nhìn thấy.
@@ -39,7 +39,7 @@ public class WorkspaceService {
 
     /** Role cấp được khi thêm vào workspace (ADR-035/045); Manager quản lý qua {@code workspaces.manager_id}, không là thành viên. */
     public static final Set<String> MEMBER_ROLES = Set.of("ENGINEER", "REVIEWER");
-    /** Role của tài khoản tự đăng ký — người duy nhất thêm được vào workspace, và role trả về khi rời workspace cuối cùng. */
+    /** Role của tài khoản tự đăng ký và role trả về khi rời workspace cuối cùng nếu được Manager cấp role. */
     public static final String SELF_SIGNUP_ROLE = "EXPERIENCER";
     private static final Map<String, String> ROLE_LABEL = Map.of("ENGINEER", "Kỹ sư", "REVIEWER", "Người duyệt");
     /** Độ dài email tối đa (RFC 5321); dài hơn chắc chắn không phải email. */
@@ -110,7 +110,7 @@ public class WorkspaceService {
     }
 
     /**
-     * M4 (bước chọn người): tìm tài khoản EXPERIENCER đang hoạt động, chưa ở workspace, theo EMAIL ĐÚNG HOÀN TOÀN. Để trống hoặc
+     * M4 (bước chọn người): tìm tài khoản hợp lệ đang hoạt động, chưa ở workspace, theo EMAIL ĐÚNG HOÀN TOÀN. Để trống hoặc
      * không giống email thì trả danh sách rỗng (không bao giờ liệt kê người dùng), khớp một phần cũng không ra: nếu cho dò theo
      * tên hay một phần email thì Manager lấy được toàn bộ email người tự đăng ký.
      */
@@ -127,8 +127,7 @@ public class WorkspaceService {
     }
 
     /**
-     * M4: thêm một tài khoản EXPERIENCER đang hoạt động vào workspace còn ACTIVE và đổi role hệ thống của người đó sang
-     * {@code grantedRole} (ENGINEER / REVIEWER). Role đã cấp được ghi ở {@code workspace_members.granted_role} để khi bớt trả lại.
+     * M4: thêm Experiencer và cấp role, hoặc giữ role Engineer / Reviewer hiện có. Nguồn gốc role được giữ khi ở nhiều workspace.
      */
     @Transactional
     public MemberItem addMember(long userId, String role, long workspaceId, long memberUserId, String grantedRole) {
@@ -147,16 +146,20 @@ public class WorkspaceService {
         if (repo.isMember(workspaceId, memberUserId)) {
             throw new InvalidRequestException("Người này đã là thành viên của workspace");
         }
-        if (!SELF_SIGNUP_ROLE.equals(account.role())) {
-            throw new InvalidRequestException("Chỉ thêm được tài khoản tự đăng ký (EXPERIENCER) vào workspace; tài khoản này đã là "
-                    + account.role());
+        boolean promoted = SELF_SIGNUP_ROLE.equals(account.role());
+        if (!promoted && !MEMBER_ROLES.contains(account.role())) {
+            throw new InvalidRequestException("Không thể thêm tài khoản có vai trò " + account.role());
         }
-        repo.setRole(memberUserId, grantedRole);
-        repo.addMember(workspaceId, memberUserId, userId, grantedRole);
+        if (!promoted && !account.role().equals(grantedRole)) {
+            throw new InvalidRequestException("Vai trò đã có của tài khoản là " + account.role() + "; không thể thay đổi khi thêm vào workspace");
+        }
+        String roleGrant = promoted ? grantedRole : repo.existingGrantedRole(memberUserId, account.role());
+        if (promoted) repo.setRole(memberUserId, grantedRole);
+        repo.addMember(workspaceId, memberUserId, userId, roleGrant);
         String label = ROLE_LABEL.get(grantedRole);
         notifications.notify(memberUserId, userId, workspaceId, "MEMBER_ADDED", "Bạn được thêm vào workspace " + ws.name(),
                 "Quản lý " + ws.manager().fullName() + " đã thêm bạn vào workspace " + ws.name() + " với vai trò " + label
-                        + ". Đăng nhập lại để thấy đủ chức năng của vai trò mới.", "WORKSPACE", workspaceId);
+                        + (promoted ? ". Đăng nhập lại để thấy đủ chức năng của vai trò mới." : "."), "WORKSPACE", workspaceId);
         AuditLog.event("workspace.member_add", "success", "workspace_id", workspaceId, "user_id", memberUserId, "by", userId,
                 "granted_role", grantedRole);
         return repo.membersOf(workspaceId).stream().filter(m -> m.userId() == memberUserId).findFirst()
@@ -176,6 +179,8 @@ public class WorkspaceService {
         if (!repo.isMember(workspaceId, memberUserId)) {
             throw new NotFoundException("thành viên");
         }
+        // Đồng bộ với addMember và các lần bớt khác trước khi đọc / xoá nguồn gốc role.
+        UserAccount account = repo.findUser(memberUserId);
         List<String> owned = repo.ownedProjectNames(workspaceId, memberUserId);
         if (!owned.isEmpty()) {
             throw new InvalidRequestException("Người này đang là chủ " + owned.size() + " project trong workspace ("
@@ -187,7 +192,6 @@ public class WorkspaceService {
         String granted = repo.grantedRole(workspaceId, memberUserId);
         repo.removeMember(workspaceId, memberUserId);
         chat.disconnect(workspaceId, memberUserId);
-        UserAccount account = repo.findUser(memberUserId);
         boolean reverted = granted != null && repo.workspaceCount(memberUserId) == 0 && account != null && granted.equals(account.role());
         if (reverted) {
             repo.setRole(memberUserId, SELF_SIGNUP_ROLE);

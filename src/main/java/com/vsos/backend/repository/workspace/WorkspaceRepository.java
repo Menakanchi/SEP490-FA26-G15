@@ -174,7 +174,7 @@ public class WorkspaceRepository {
     }
 
     /**
-     * Người thêm được: tài khoản tự đăng ký (EXPERIENCER) đang hoạt động, chưa ở workspace này (ADR-045), có email TRÙNG KHỚP
+     * Người thêm được: EXPERIENCER / ENGINEER / REVIEWER đang hoạt động, chưa ở workspace này, có email TRÙNG KHỚP
      * HOÀN TOÀN với {@code email} (không phân biệt hoa thường). Không khớp một phần: Manager không liệt kê hay dò danh sách
      * người dùng được, chỉ xác nhận được email mà mình đã biết. Tối đa một người (email là duy nhất).
      */
@@ -184,7 +184,7 @@ public class WorkspaceRepository {
                   FROM users u
                   JOIN roles r ON r.id = u.role_id
                  WHERE u.is_active = TRUE
-                   AND r.code = 'EXPERIENCER'
+                   AND r.code IN ('EXPERIENCER', 'ENGINEER', 'REVIEWER')
                    AND NOT EXISTS (SELECT 1 FROM workspace_members wm WHERE wm.workspace_id = ? AND wm.user_id = u.id)
                    AND LOWER(u.email) = LOWER(?)
                  LIMIT 1
@@ -230,6 +230,12 @@ public class WorkspaceRepository {
     /** Role được cấp khi thêm người này vào workspace, hoặc null nếu role có từ trước (Admin cấp). */
     public String grantedRole(long workspaceId, long userId) {
         Row r = db.first("SELECT granted_role FROM workspace_members WHERE workspace_id = ? AND user_id = ?", workspaceId, userId);
+        return r == null ? null : r.str("granted_role");
+    }
+
+    /** Giữ nguồn gốc role đã cấp khi thành viên được thêm vào workspace khác. */
+    public String existingGrantedRole(long userId, String role) {
+        Row r = db.first("SELECT granted_role FROM workspace_members WHERE user_id = ? AND granted_role = ? LIMIT 1", userId, role);
         return r == null ? null : r.str("granted_role");
     }
 

@@ -92,7 +92,7 @@ public class WorkspaceController {
         return workspaces.memberProfile(VehicSimAccess.userId(user), VehicSimAccess.roleOf(user), workspaceId, memberUserId);
     }
 
-    @Operation(summary = "M4 — Tìm tài khoản EXPERIENCER để thêm, chỉ theo email đúng hoàn toàn (trống hoặc khớp một phần: danh sách rỗng)")
+    @Operation(summary = "M4 — Tìm tài khoản EXPERIENCER, ENGINEER hoặc REVIEWER theo email đúng hoàn toàn")
     @GetMapping("/workspaces/{workspaceId}/member-candidates")
     public List<MemberCandidate> candidates(@PathVariable long workspaceId, @RequestParam(name = "q", required = false) String q,
                                             @AuthenticationPrincipal UserDetails user) {
@@ -102,7 +102,7 @@ public class WorkspaceController {
         return workspaces.candidates(uid, VehicSimAccess.roleOf(user), workspaceId, q);
     }
 
-    @Operation(summary = "M4 — Thêm tài khoản EXPERIENCER vào workspace và cấp role ENGINEER / REVIEWER")
+    @Operation(summary = "M4 — Thêm thành viên; cấp vai trò cho EXPERIENCER hoặc giữ vai trò ENGINEER / REVIEWER sẵn có")
     @PostMapping("/workspaces/{workspaceId}/members")
     public ResponseEntity<MemberItem> addMember(@PathVariable long workspaceId, @Valid @RequestBody AddMemberRequest body,
                                                 @AuthenticationPrincipal UserDetails user) {

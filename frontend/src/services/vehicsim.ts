@@ -267,7 +267,7 @@ export const vehicsimApi = {
   workspaceMemberProfile: (id: number, userId: number) => apiRequest<WorkspaceMemberProfile>(`/vehicsim/workspaces/${id}/members/${userId}`),
   workspaceMemberCandidates: (id: number, q: string) =>
     apiRequest<WorkspaceMemberCandidate[]>(`/vehicsim/workspaces/${id}/member-candidates${query({ q })}`),
-  /** Thêm một tài khoản EXPERIENCER và cấp role cho người đó (ADR-045). */
+  /** Cấp role cho EXPERIENCER hoặc giữ role ENGINEER / REVIEWER có sẵn. */
   addWorkspaceMember: (id: number, userId: number, role: WorkspaceMemberRole) =>
     apiRequest<WorkspaceMember>(`/vehicsim/workspaces/${id}/members`, {
       method: "POST",

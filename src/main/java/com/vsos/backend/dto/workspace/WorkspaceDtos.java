@@ -31,7 +31,7 @@ public final class WorkspaceDtos {
             @Size(max = 10000, message = "Mô tả tối đa 10000 ký tự") String description) {
     }
 
-    /** {@code POST /workspaces/{id}/members}: thêm một tài khoản EXPERIENCER và cấp role ENGINEER / REVIEWER cho người đó (ADR-045). */
+    /** Thêm Experiencer và cấp role, hoặc giữ role Engineer / Reviewer hiện có. */
     public record AddMemberRequest(
             @JsonProperty("user_id") @NotNull Long userId,
             @NotBlank(message = "Chọn vai trò ENGINEER hoặc REVIEWER cho người được thêm") String role) {
@@ -118,7 +118,7 @@ public final class WorkspaceDtos {
                              boolean overdue) {
     }
 
-    /** Người có thể thêm vào workspace (M4): tài khoản EXPERIENCER đang hoạt động, chưa là thành viên; role cấp lúc thêm. */
+    /** Người có thể thêm vào workspace (M4): Experiencer, Engineer hoặc Reviewer đang hoạt động, chưa là thành viên. */
     public record MemberCandidate(
             @JsonProperty("user_id") long userId,
             @JsonProperty("full_name") String fullName,
