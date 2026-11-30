@@ -254,7 +254,9 @@ try {
   staleSave.release(); await page.waitForFunction(before => window.__analysisDecoded.filter(url => url.includes("analysis/selections")).length > before, savesDecoded);
   assert.equal(new URL(page.url()).searchParams.get("dataset_id"), null); assert.equal(await snapshotPanel.getByRole("heading", { name: /Tập đã chốt #/ }).count(), 0);
   assert.equal(await rows.first().getAttribute("data-run-id"), String(runs.at(-1).run_id + 5000)); assert.deepEqual(await draft(draftKey(user.id)), expectedDraft);
-  await page.getByRole("button", { name: "Đăng xuất", exact: true }).click(); await page.waitForURL(u => u.pathname === "/login");
+  // Đăng xuất nằm trong menu tài khoản thả xuống ở góc phải trên cùng.
+  await page.getByRole("button", { name: "Tài khoản của tôi" }).click();
+  await page.getByRole("menuitem", { name: "Đăng xuất", exact: true }).click(); await page.waitForURL(u => u.pathname === "/login");
   actor = { ...user, id: user.id + 1, email: "fe-r2-second-actor@example.invalid" }; defaultProject = secondProject;
   await login(); await goto("view=dataset&page_size=50"); assert.equal(await dataset.locator("tr[data-draft-run]").count(), 0); assert.deepEqual(await draft(draftKey(user.id)), expectedDraft);
   assert.deepEqual(await draft(draftKey(actor.id, secondProject)), {});

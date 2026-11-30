@@ -6,9 +6,14 @@ import { Card, CardTitle, ErrorNote, PillButton } from "@/components/VehicSimUi"
 import { useAuth } from "@/context/AuthContext";
 import { mfaDisable, mfaEnable, mfaReplaceRecovery, mfaSetup, mfaStatus } from "@/services/api";
 
-export function MfaSettings() {
+/**
+ * Bật / tắt xác thực hai bước. `bare` bỏ khung thẻ và tiêu đề để đặt trong popup;
+ * `onStatus` báo trạng thái mỗi khi tải xong hoặc đổi (trang hồ sơ dùng để cập nhật nhãn).
+ */
+export function MfaSettings({ bare = false, onStatus }: { bare?: boolean; onStatus?: (enabled: boolean) => void } = {}) {
   const { acceptSecuritySession } = useAuth();
-  const [enabled, setEnabled] = useState<boolean | null>(null);
+  const [enabled, setEnabledState] = useState<boolean | null>(null);
+  const setEnabled = (value: boolean) => { setEnabledState(value); onStatus?.(value); };
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
   const [secret, setSecret] = useState("");
@@ -18,9 +23,10 @@ export function MfaSettings() {
 
   useEffect(() => {
     let active = true;
-    mfaStatus().then((result) => { if (active) setEnabled(result.enabled); })
+    mfaStatus().then((result) => { if (active) { setEnabledState(result.enabled); onStatus?.(result.enabled); } })
       .catch(() => { if (active) setError("Không tải được trạng thái xác thực hai bước. Hãy tải lại trang."); });
     return () => { active = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- chỉ tải trạng thái một lần khi mở
   }, []);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -54,9 +60,8 @@ export function MfaSettings() {
     } finally { setBusy(false); }
   }
 
-  return (
-    <Card className="flex flex-col gap-4 p-4 sm:p-5">
-      <CardTitle>Xác thực hai bước</CardTitle>
+  const body = (
+    <>
       <p className="text-sm text-vehicsim-muted">Tùy chọn: dùng ứng dụng xác thực để bảo vệ tài khoản khi đăng nhập.</p>
       {enabled === null ? <p className="text-sm text-vehicsim-muted">{error || "Đang kiểm tra…"}</p> : (
         <form onSubmit={submit} className="flex flex-col gap-4">
@@ -85,6 +90,13 @@ export function MfaSettings() {
           </div>
         </form>
       )}
+    </>
+  );
+  if (bare) return <div className="flex flex-col gap-4">{body}</div>;
+  return (
+    <Card className="flex flex-col gap-4 p-4 sm:p-5">
+      <CardTitle>Xác thực hai bước</CardTitle>
+      {body}
     </Card>
   );
 }
