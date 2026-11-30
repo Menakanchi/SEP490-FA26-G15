@@ -100,6 +100,7 @@ try {
   unexpected.push(p);return reply({detail:"Unhandled fixture"},404);
  });
  const page=await context.newPage();page.setDefaultTimeout(Number(process.env.MOBO_UI_TIMEOUT)||15000);page.on("pageerror",error=>errors.push(error.message));
+ const header=name=>page.getByRole("columnheader",{name:new RegExp("^"+name.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")+"( Lọc cột .*)?$")}); // tiêu đề có thể kèm nút bộ lọc cột
  const choose=async id=>{await page.getByRole("button",{name:"Chọn đợt tối ưu hoá",exact:true}).click();await page.getByRole("option",{name:new RegExp("Đợt #"+id+" ·")}).click();};
  const noOverflow=async()=>assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),"No document overflow");
  const readableHeaders=async()=>assert(await page.locator("thead").evaluate(head=>{
@@ -110,10 +111,10 @@ try {
  }),"Table header contrast is readable");
  await page.goto(base+"/aeb/mobo/trials?run_id=1");
  await page.getByRole("button",{name:"Hợp lệ (1)",exact:true}).waitFor();
- assert.equal(await page.getByText("Khởi tạo ban đầu",{exact:true}).count(),5);
- for(const name of ["TTC (s)","Trễ phanh (s)","Giảm tốc (m/s²)","Tăng lực phanh (m/s³)"])assert.equal(await page.getByRole("columnheader",{name,exact:true}).count(),1);
+ assert.equal(await page.locator("tbody").getByText("Khởi tạo ban đầu",{exact:true}).count(),5,"Bộ lọc cột giữ danh sách giá trị trong popover ẩn; chỉ đếm ô trong bảng");
+ for(const name of ["TTC (s)","Trễ phanh (s)","Giảm tốc (m/s²)","Tăng lực phanh (m/s³)"])assert.equal(await header(name).count(),1);
  await readableHeaders();
- assert.equal(await page.getByRole("columnheader",{name:"Va chạm (m/s)",exact:true}).count(),1);
+ assert.equal(await header("Va chạm (m/s)").count(),1);
  assert.equal(await page.getByRole("cell",{name:"Chưa đánh giá",exact:true}).count(),3,"Completed without a stopping metric remains unassessed");
  assert.equal(await page.getByRole("cell",{name:"Thỏa mãn",exact:true}).count(),1);
  await page.getByRole("button",{name:"Hợp lệ (1)",exact:true}).click();assert.equal(await page.locator("tbody tr").count(),1);
@@ -129,7 +130,7 @@ try {
  assert.equal(await page.getByRole("cell",{name:"#101",exact:true}).count(),0);
  await page.goto(base+"/aeb/mobo/pareto?run_id=1");await page.getByRole("button",{name:"Chọn làm ứng viên",exact:true}).waitFor();
  await page.getByText("Trạng thái:").getByText("Hoàn tất",{exact:true}).waitFor();
- assert.equal(await page.getByRole("columnheader",{name:"Ngưỡng TTC (s)",exact:true}).count(),1);
+ assert.equal(await header("Ngưỡng TTC (s)").count(),1);
  assert.equal(await page.getByRole("cell",{name:"1.512",exact:true}).count(),1);
  assert.equal(await page.getByRole("cell",{name:"1.512",exact:true}).getAttribute("title"),"1.5123456789123");
  assert.equal(await page.getByRole("button",{name:"Chọn làm ứng viên",exact:true}).count(),1,"Incomplete historical Pareto rows are not eligible candidates");
