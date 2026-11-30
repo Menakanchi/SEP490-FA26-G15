@@ -27,6 +27,7 @@ try {
       if (p === "/vehicsim/vehicles") return reply([vehicle]);
       if (p === "/vehicsim/vehicles/8") return reply({ ...vehicle, physics: {}, sensors: [], usage: [] });
       if (p === "/vehicsim/regression") return reply({ items: [regression], kpis: { total: 1, passed: 1, failed: 0, running: 0 } });
+      if (p === "/vehicsim/regression/5") return reply({ id: 5, code: "TEST-QA", name: "Kiểm thử", status: "PASSED", review_decision: "PENDING", family: family.name, scenario_id: 42, baseline: { id: 7, label: "v1", status: "BASELINE" }, candidate: { id: 8, label: "v2", status: "CANDIDATE" }, key_parameters: [], parameter_diff: [], pass_criteria: { scenario_set: { variant_count: 1, mode: "all" } }, simulator: "vehicsim-kinematic-1.4", simulator_caveat: { carla: false, calibrated: false }, candidate_source: null, progress: { done: 1, total: 1 }, created_by: "Kiểm thử", created_at: "2026-01-01", summary: { counts: { scenarios: 1, fixed: 0, regressed: 0, unchanged: 1, new_collisions: 0 }, rates: { collision_baseline_pct: 0, collision_candidate_pct: 0, false_activation_baseline_pct: 0, false_activation_candidate_pct: 0 }, families: [], criteria: [], pairs: [] } });
       if (p === "/vehicsim/recommendations") return reply([recommendation]);
       if (p === "/vehicsim/decisions") return reply({ decisions: [], baselines: [] });
       if (p === "/vehicsim/families") return reply([family]);
@@ -61,7 +62,17 @@ try {
       const secondary = role === "EXPERIENCER" ? "Kết luận" : "Khuyến nghị";
       const secondaryHref = role === "EXPERIENCER" ? "/projects/1/rounds/5" : "/validation/recommendations/5";
       assert.equal(await page.getByRole("region", { name: "Bảng kiểm thử hồi quy" }).getByRole("link", { name: secondary, exact: true }).getAttribute("href"), secondaryHref);
+      const regressionErrors = [];
+      const recordRegressionError = error => regressionErrors.push(error.message);
+      page.on("pageerror", recordRegressionError);
       await verifyLink("TEST-QA", "/validation/regression/5");
+      await page.getByRole("heading", { name: "Báo cáo kiểm thử hồi quy TEST-QA" }).waitFor();
+      await page.getByText("Khác biệt theo kịch bản", { exact: true }).waitFor();
+      await page.setViewportSize({ width: 320, height: 844 });
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true, `${role}: regression detail fits 320px`);
+      await page.setViewportSize({ width: 1440, height: 900 });
+      assert.deepEqual(regressionErrors, [], `${role}: regression detail must render without JavaScript errors`);
+      page.off("pageerror", recordRegressionError);
       if (role !== "EXPERIENCER") {
         await page.goto(`${base}/validation/recommendations`);
         await page.getByRole("link", { name: "REC-QA", exact: true }).waitFor();
