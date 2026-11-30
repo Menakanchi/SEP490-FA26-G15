@@ -111,6 +111,15 @@ public class WorkspaceTaskRepository {
         return row == null ? null : toItem(row);
     }
 
+    /** Khóa và kiểm tra trạng thái/người nhận vẫn như khi Manager bắt đầu sửa. */
+    public boolean lockIfUnchanged(long workspaceId, long taskId, String status, Long assigneeId) {
+        return db.first("""
+                SELECT id FROM workspace_tasks
+                 WHERE workspace_id = ? AND id = ? AND status = ? AND assigned_to_user_id <=> ?
+                 FOR UPDATE
+                """, workspaceId, taskId, status, assigneeId) != null;
+    }
+
     public long insert(long workspaceId, Long projectId, String title, String description, String priority, String status, int progressPct,
                        Long assigneeId, long createdBy, LocalDate dueDate) {
         return db.insert("""

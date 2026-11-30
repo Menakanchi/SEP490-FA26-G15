@@ -1,4 +1,4 @@
-# Từ điển dữ liệu VehicSim (MySQL, 44 bảng)
+# Từ điển dữ liệu VehicSim (MySQL, 45 bảng)
 
 `account_requests` và `account_request_items` (migration 033) lưu yêu cầu Manager đề nghị Admin cấp tài khoản hệ thống; không gắn workspace/project. File Excel gốc và các dòng được lưu cùng transaction. Migration 034 bổ sung lease để xử lý email sau khi cấp tài khoản commit. `pending_personal_email` là khóa giữ email của ticket đang chờ: khi từ chối hoặc duyệt phải xóa giá trị này trong cùng transaction chuyển trạng thái; unique giúp chặn gửi trùng đồng thời. Hai cột mới của `users` mặc định NULL/FALSE đối với dữ liệu cũ; không lưu mật khẩu rõ.
 
@@ -91,14 +91,14 @@ ghi/đọc, và bảng nào phục vụ chức năng nào (13 FE theo tài liệ
 
 | | Số lượng |
 |---|---|
-| Bảng | 44 (schema source; DB đang dùng cần kiểm migration riêng) |
+| Bảng | 45 (schema source; DB đang dùng cần kiểm migration riêng) |
 | Cột, khoá ngoại và CHECK | Xem schema source; gồm nhiều khoá ghép |
 | Engine / charset | InnoDB · `utf8mb4` / `utf8mb4_0900_ai_ci` · MySQL ≥ 8.0.16 (cần CHECK) |
 
 | # | Nhóm | Bảng | Code đang dùng |
 |---|---|---|---|
 | 1 | Tài khoản | `roles`, `users`, `account_requests`, `account_request_items` | Có; yêu cầu tài khoản Phase 01 chưa tạo tài khoản |
-| 2 | Workspace, cộng tác, task | `workspaces`, `workspace_members`, `workspace_role_requests`, `workspace_messages`, `workspace_message_attachments`, `notifications`, `workspace_tasks`, `task_reports` | Có: Admin workspace, Manager membership/task/report, chat và notifications |
+| 2 | Workspace, cộng tác, task | `workspaces`, `workspace_members`, `workspace_role_requests`, `workspace_messages`, `workspace_message_attachments`, `notifications`, `workspace_tasks`, `task_reports`, `task_report_attachments` | Có: Admin workspace, Manager membership/task/report, chat và notifications |
 | 3 | Project & xe | `projects`, `project_members`, `carla_vehicle_models`, `sensors` | Có, trừ `project_members`, `sensors` |
 | 4 | AEB | `aeb_parameters`, `aeb_versions`, `aeb_parameter_values` | Có |
 | 5 | Kịch bản | `scenarios`, `scenario_versions` | Có |
@@ -544,6 +544,18 @@ thì tuỳ chọn, nhưng task đó phải thuộc đúng project của báo cá
 | `created_date` | DATETIME | ✓ | `CURRENT_TIMESTAMP` |  | Lúc nộp. |
 
 CHECK: `ck_tr_review`.
+
+#### `task_report_attachments` — tệp báo cáo công việc
+
+Tối đa một tệp mỗi báo cáo, lưu nội dung trong MySQL cùng transaction khi nộp. `report_id` là khóa chính và FK tới `task_reports` (xóa báo cáo thì xóa tệp); `file_name`, `content_type`, `size_bytes` và `content` lưu tên đã làm sạch, loại do server xác định, kích thước và bytes. Giới hạn 1–5 MiB, tải xuống chỉ sau khi kiểm quyền báo cáo. DB hiện có cần migration 036; DB mới dùng `01_schema.sql` không chạy lại.
+
+| Cột | Ý nghĩa |
+|---|---|
+| `report_id` | Báo cáo chứa tệp; khóa chính và khóa ngoại. |
+| `file_name` | Tên tệp đã làm sạch. |
+| `content_type` | Loại tệp được xác định từ phần mở rộng được phép. |
+| `size_bytes` | Kích thước nội dung theo byte, tối đa 5 MiB. |
+| `content` | Dữ liệu tệp được lưu trong database. |
 
 ### 6.3 Project và xe
 

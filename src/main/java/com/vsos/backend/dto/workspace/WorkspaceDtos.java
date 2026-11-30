@@ -54,6 +54,9 @@ public final class WorkspaceDtos {
             @JsonProperty("created_date") LocalDateTime createdDate) {
     }
 
+    public record ReportAttachment(@JsonProperty("file_name") String fileName,
+                                   @JsonProperty("size_bytes") long sizeBytes) { }
+
     /** Project trong workspace (M2): Manager chỉ xem, không tạo — Engineer tự tạo project (ADR-037). */
     public record ProjectItem(
             long id,
@@ -192,7 +195,14 @@ public final class WorkspaceDtos {
             @JsonProperty("reviewed_by") UserRef reviewedBy,
             @JsonProperty("reviewed_at") LocalDateTime reviewedAt,
             @JsonProperty("review_note") String reviewNote,
-            @JsonProperty("created_date") LocalDateTime createdDate) {
+            @JsonProperty("created_date") LocalDateTime createdDate,
+            ReportAttachment attachment) {
+        public ReportItem(long id, ProjectRef project, TaskRef task, UserRef submittedBy, String title, String content,
+                          String attachmentUrl, String status, UserRef reviewedBy, LocalDateTime reviewedAt,
+                          String reviewNote, LocalDateTime createdDate) {
+            this(id, project, task, submittedBy, title, content, attachmentUrl, status, reviewedBy, reviewedAt,
+                    reviewNote, createdDate, null);
+        }
     }
 
     /** {@code POST /workspaces/{id}/reports/{reportId}/decision} (M9): APPROVED / REJECTED; từ chối phải ghi nhận xét. */

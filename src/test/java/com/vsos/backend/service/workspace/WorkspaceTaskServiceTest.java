@@ -64,6 +64,7 @@ class WorkspaceTaskServiceTest {
         when(members.findUser(ENGINEER)).thenReturn(new UserAccount(ENGINEER, "e@example.com", "ENGINEER", true));
         when(tasks.projectStatusInWorkspace(WS, PROJECT)).thenReturn("ACTIVE");
         when(tasks.insert(anyLong(), any(), anyString(), any(), anyString(), anyString(), anyInt(), any(), anyLong(), any())).thenReturn(TASK);
+        when(tasks.lockIfUnchanged(anyLong(), anyLong(), anyString(), any())).thenReturn(true);
     }
 
     private static WorkspaceSummary workspace(String status) {
@@ -114,6 +115,15 @@ class WorkspaceTaskServiceTest {
         service.update(MANAGER, "MANAGER", WS, TASK, req("REVIEW", 80, ENGINEER, null, null));
         service.update(MANAGER, "MANAGER", WS, TASK, req("REVIEW", 80, null, null, null));
         verify(notifications, times(1)).notify(anyLong(), anyLong(), any(), anyString(), anyString(), anyString(), any(), any());
+    }
+
+    @Test
+    void managerCannotOverwriteAConcurrentTaskCompletionOrReassignment() {
+        when(tasks.find(WS, TASK)).thenReturn(existing(ENGINEER, PROJECT, null, 0));
+        when(tasks.lockIfUnchanged(eq(WS), eq(TASK), eq("IN_PROGRESS"), eq(ENGINEER))).thenReturn(false);
+        assertThatThrownBy(() -> service.update(MANAGER, "MANAGER", WS, TASK, req("IN_PROGRESS", 50, ENGINEER, PROJECT, null)))
+                .isInstanceOf(InvalidRequestException.class).hasMessageContaining("vừa thay đổi");
+        verify(tasks, never()).update(anyLong(), anyLong(), any(), anyString(), any(), anyString(), anyString(), anyInt(), any(), any());
     }
 
     @Test

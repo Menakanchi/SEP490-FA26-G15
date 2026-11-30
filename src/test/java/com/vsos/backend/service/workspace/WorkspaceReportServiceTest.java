@@ -2,6 +2,7 @@ package com.vsos.backend.service.workspace;
 
 import com.vsos.backend.dto.workspace.WorkspaceDtos.ProjectRef;
 import com.vsos.backend.dto.workspace.WorkspaceDtos.ReportItem;
+import com.vsos.backend.dto.workspace.WorkspaceDtos.TaskRef;
 import com.vsos.backend.dto.workspace.WorkspaceDtos.UserRef;
 import com.vsos.backend.dto.workspace.WorkspaceDtos.WorkspaceSummary;
 import com.vsos.backend.repository.workspace.WorkspaceReportRepository;
@@ -27,6 +28,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.doThrow;
 import com.vsos.backend.service.notification.NotificationService;
 
 /**
@@ -54,6 +56,7 @@ class WorkspaceReportServiceTest {
         when(workspaceRepo.lockActiveWorkspace(WS)).thenReturn(true);
         when(reports.find(WS, REPORT)).thenReturn(report("SUBMITTED"));
         when(reports.decide(anyLong(), anyString(), anyLong(), any(), any())).thenReturn(true);
+        when(reports.completeTaskForApprovedReport(anyLong(), anyLong())).thenReturn(true);
     }
 
     private static WorkspaceSummary workspace(String status) {
@@ -64,6 +67,48 @@ class WorkspaceReportServiceTest {
     private static ReportItem report(String status) {
         return new ReportItem(REPORT, new ProjectRef(2L, "VF9"), null, new UserRef(20L, "Kỹ Sư", "e@example.com"), "Tuần 43", "Đã chạy PX2",
                 null, status, null, null, null, LocalDateTime.now());
+    }
+
+    private static ReportItem taskReport(String status) {
+        return new ReportItem(REPORT, new ProjectRef(2L, "VF9"), new TaskRef(9L, "Kiểm thử"),
+                new UserRef(20L, "Kỹ Sư", "e@example.com"), "Tuần 43", "Đã chạy PX2",
+                null, status, null, null, null, LocalDateTime.now());
+    }
+
+    @Test
+    void approvingLinkedReportCompletesTaskOnlyAfterDecisionSucceeds() {
+        when(reports.find(WS, REPORT)).thenReturn(taskReport("SUBMITTED"));
+        service.decide(MANAGER, "MANAGER", WS, REPORT, "APPROVED", null);
+        var order = org.mockito.Mockito.inOrder(reports);
+        order.verify(reports).decide(eq(REPORT), eq("APPROVED"), eq(MANAGER), isNull(), any());
+        order.verify(reports).completeTaskForApprovedReport(WS, REPORT);
+    }
+
+    @Test
+    void rejectedAndUnlinkedReportsDoNotCompleteTask() {
+        when(reports.find(WS, REPORT)).thenReturn(taskReport("SUBMITTED"));
+        service.decide(MANAGER, "MANAGER", WS, REPORT, "REJECTED", "Cần bổ sung");
+        when(reports.find(WS, REPORT)).thenReturn(report("SUBMITTED"));
+        service.decide(MANAGER, "MANAGER", WS, REPORT, "APPROVED", null);
+        verify(reports, never()).completeTaskForApprovedReport(anyLong(), anyLong());
+    }
+
+    @Test
+    void failureToCompleteTaskAbortsApprovalBeforeNotification() {
+        when(reports.find(WS, REPORT)).thenReturn(taskReport("SUBMITTED"));
+        doThrow(new IllegalStateException("task update failed")).when(reports).completeTaskForApprovedReport(WS, REPORT);
+        assertThatThrownBy(() -> service.decide(MANAGER, "MANAGER", WS, REPORT, "APPROVED", null))
+                .isInstanceOf(IllegalStateException.class);
+        verifyNoInteractions(notifications);
+    }
+
+    @Test
+    void reassignedTaskCannotBeCompletedByAnEarlierAssigneesReport() {
+        when(reports.find(WS, REPORT)).thenReturn(taskReport("SUBMITTED"));
+        when(reports.completeTaskForApprovedReport(WS, REPORT)).thenReturn(false);
+        assertThatThrownBy(() -> service.decide(MANAGER, "MANAGER", WS, REPORT, "APPROVED", null))
+                .isInstanceOf(InvalidRequestException.class).hasMessageContaining("đổi người nhận");
+        verifyNoInteractions(notifications);
     }
 
     @Test
@@ -105,6 +150,7 @@ class WorkspaceReportServiceTest {
         when(reports.decide(anyLong(), anyString(), anyLong(), any(), any())).thenReturn(false);
         assertThatThrownBy(() -> service.decide(MANAGER, "MANAGER", WS, REPORT, "APPROVED", null))
                 .isInstanceOf(InvalidRequestException.class).hasMessageContaining("người khác duyệt");
+        verify(reports, never()).completeTaskForApprovedReport(anyLong(), anyLong());
         verifyNoInteractions(notifications);
     }
 

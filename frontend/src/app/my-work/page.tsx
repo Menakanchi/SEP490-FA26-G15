@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { VehicSimPage } from "@/components/VehicSimPage";
 import { Card, CardTitle, EmptyState, ErrorNote, Pagination, PillButton, StatCard, Tag, compactActionClass, cx, fmt, TableScroll } from "@/components/VehicSimUi";
 import { MEMBER_ROLES } from "@/components/workspaceAccess";
+import { ReportFileDownload, ReportFileInput, REPORT_ATTACHMENT_MAX_BYTES } from "@/components/workspace/ReportAttachment";
 import { useAuth } from "@/context/AuthContext";
 import { vehicsimApi } from "@/services/vehicsim";
 import type { MemberTaskStatus, MyTask, MyWork, ReportStatus, TaskPriority, TaskStatus } from "@/types/vehicsim";
@@ -82,6 +83,7 @@ function MyWorkContent() {
   const [savingTask, setSavingTask] = useState<number | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [draft, setDraft] = useState<ReportDraft>(EMPTY_DRAFT);
+  const [reportFile, setReportFile] = useState<File | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -150,14 +152,20 @@ function MyWorkContent() {
   const openReportFor = (t: MyTask | null) => {
     if (t && !work?.projects.some((p) => p.id === t.task.project?.id)) return;
     setFormError(null);
+    setReportFile(null);
     if (t?.task.project) setDraft({ ...EMPTY_DRAFT, projectId: t.task.project.id, taskId: t.task.id, title: `Báo cáo: ${t.task.title}` });
     setFormOpen(true);
   };
 
   const submitReport = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
     if (draft.projectId === "" || !work?.projects.some((p) => p.id === draft.projectId)) {
       setFormError("Chọn project đang hoạt động để nộp báo cáo");
+      return;
+    }
+    if (reportFile && (reportFile.size === 0 || reportFile.size > REPORT_ATTACHMENT_MAX_BYTES)) {
+      setFormError("Tệp phải có nội dung và không vượt quá 5 MiB.");
       return;
     }
     setSubmitting(true);
@@ -169,10 +177,11 @@ function MyWorkContent() {
         title: draft.title,
         content: draft.content,
         attachment_url: draft.attachment.trim() || null,
-      });
+      }, reportFile);
       setNotice("Đã nộp báo cáo. Manager của workspace sẽ nhận thông báo để duyệt.");
       setFormOpen(false);
       setDraft(EMPTY_DRAFT);
+      setReportFile(null);
       load();
     } catch (err) {
       setFormError(err instanceof Error ? err.message : "Không nộp được báo cáo");
@@ -186,7 +195,10 @@ function MyWorkContent() {
       crumbs={[{ label: "Nhiệm vụ & báo cáo" }]}
       actions={
         allowed && work && work.projects.length > 0 ? (
-          <PillButton variant="dark" onClick={() => (formOpen ? setFormOpen(false) : openReportFor(null))}>
+          <PillButton variant="dark" disabled={submitting} onClick={() => {
+            if (formOpen) { setFormOpen(false); setReportFile(null); }
+            else openReportFor(null);
+          }}>
             {formOpen ? "Đóng" : "Nộp báo cáo"}
           </PillButton>
         ) : null
@@ -286,9 +298,10 @@ function MyWorkContent() {
                     onChange={(e) => setDraft({ ...draft, attachment: e.target.value })}
                   />
                 </Field>
+                <div className="sm:col-span-2"><ReportFileInput onChange={setReportFile} disabled={submitting} /></div>
                 <div className="flex flex-wrap items-center justify-end gap-3 sm:col-span-2">
                   {formError && <span role="alert" className="mr-auto text-[13px] text-vehicsim-danger">{formError}</span>}
-                  <PillButton type="button" onClick={() => setFormOpen(false)}>
+                  <PillButton type="button" disabled={submitting} onClick={() => { setFormOpen(false); setReportFile(null); }}>
                     Huỷ
                   </PillButton>
                   <PillButton
@@ -447,6 +460,7 @@ function MyWorkContent() {
                       {r.review_note ? ` · “${r.review_note}”` : ""}
                     </span>
                   )}
+                  <ReportFileDownload report={r} />
                 </div>
               );
             })}

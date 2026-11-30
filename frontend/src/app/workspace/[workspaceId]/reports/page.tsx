@@ -6,6 +6,7 @@ import { VehicSimPage } from "@/components/VehicSimPage";
 import { Modal } from "@/components/project/ProjectUi";
 import { EmptyState, ErrorNote, FilterSelect, PillButton, StatCard, Tag, cx, fmt } from "@/components/VehicSimUi";
 import { WORKSPACE_ROLES, WORKSPACE_MANAGER_ROLES } from "@/components/workspaceAccess";
+import { ReportFileDownload, ReportFileInput, REPORT_ATTACHMENT_MAX_BYTES } from "@/components/workspace/ReportAttachment";
 import { useAuth } from "@/context/AuthContext";
 import { vehicsimApi } from "@/services/vehicsim";
 import type { ReportStatus, WorkspaceDetail, WorkspaceReport, WorkspaceTask } from "@/types/vehicsim";
@@ -38,6 +39,7 @@ export default function WorkspaceReportsPage() {
   const [repTaskId, setRepTaskId] = useState<number | null>(null);
   const [repProjectId, setRepProjectId] = useState<number | null>(null);
   const [repAttachment, setRepAttachment] = useState("");
+  const [repFile, setRepFile] = useState<File | null>(null);
   const [tasks, setTasks] = useState<WorkspaceTask[]>([]);
   const [submittingLoading, setSubmittingLoading] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -90,6 +92,10 @@ export default function WorkspaceReportsPage() {
   const handleSubmitReport = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!repTitle.trim() || !repContent.trim() || !repProjectId || submittingLoading) return;
+    if (repFile && (repFile.size === 0 || repFile.size > REPORT_ATTACHMENT_MAX_BYTES)) {
+      setSubmitError("Tệp phải có nội dung và không vượt quá 5 MiB.");
+      return;
+    }
     setSubmittingLoading(true);
     setSubmitError(null);
     try {
@@ -99,7 +105,7 @@ export default function WorkspaceReportsPage() {
         title: repTitle.trim(),
         content: repContent.trim(),
         attachment_url: repAttachment.trim() || null,
-      });
+      }, repFile);
       setNotice(`Đã nộp báo cáo “${repTitle.trim()}” thành công.`);
       setSubmitting(false);
       setRepTitle("");
@@ -107,6 +113,7 @@ export default function WorkspaceReportsPage() {
       setRepTaskId(null);
       setRepProjectId(null);
       setRepAttachment("");
+      setRepFile(null);
       await load();
     } catch (err) {
       setSubmitError(err instanceof Error ? err.message : "Không nộp được báo cáo");
@@ -258,6 +265,7 @@ export default function WorkspaceReportsPage() {
                           )}
                         </p>
                       )}
+                      {(user?.roleCode === "MANAGER" || String(r.submitted_by.id) === String(userId)) && <ReportFileDownload report={r} />}
                       {!pending && (
                         <p className="break-words text-[12px] text-vehicsim-muted">
                           {STATUS[r.status].label} bởi {r.reviewed_by?.full_name ?? "—"} ngày {fmt.date(r.reviewed_at)}
@@ -298,7 +306,7 @@ export default function WorkspaceReportsPage() {
           <p className="text-[12px] text-vehicsim-faint">Kỹ sư và Người duyệt có thể gửi báo cáo công việc gắn với task / project tại màn này.</p>
 
           {submitting && (
-            <Modal title="Nộp báo cáo công việc" onClose={() => setSubmitting(false)} busy={submittingLoading}>
+            <Modal title="Nộp báo cáo công việc" onClose={() => { setSubmitting(false); setRepFile(null); }} busy={submittingLoading}>
                 <form onSubmit={handleSubmitReport} className="flex flex-col gap-4">
                   {submitError && <p role="alert" className="break-words text-[13px] text-vehicsim-danger">{submitError}</p>}
                   
@@ -383,9 +391,10 @@ export default function WorkspaceReportsPage() {
                       className="w-full rounded-[12px] border border-solid border-vehicsim-line bg-vehicsim-surface px-3 py-2 text-[13px] text-vehicsim-ink placeholder:text-vehicsim-faint focus:outline-none focus:ring-2 focus:ring-vehicsim-line-strong"
                     />
                   </label>
+                  <ReportFileInput onChange={setRepFile} disabled={submittingLoading} />
 
                   <div className="flex items-center justify-end gap-3 pt-3 border-t border-solid border-vehicsim-line">
-                    <PillButton type="button" variant="light" onClick={() => setSubmitting(false)} disabled={submittingLoading}>
+                    <PillButton type="button" variant="light" onClick={() => { setSubmitting(false); setRepFile(null); }} disabled={submittingLoading}>
                       Huỷ
                     </PillButton>
                     <PillButton type="submit" variant="dark" disabled={submittingLoading || !repTitle.trim() || !repContent.trim() || !repProjectId}>

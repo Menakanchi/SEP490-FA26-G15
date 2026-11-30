@@ -49,6 +49,7 @@ public class EngineerWorkspaceController {
     private final WorkspaceService workspaces;
     private final WorkspaceTaskService tasks;
     private final WorkspaceReportService reports;
+    private final com.vsos.backend.service.workspace.ReportAttachmentService reportAttachments;
     private final VehicSimAccess access;
 
     @Operation(summary = "FE-03 — Workspace của tôi (MANAGER: workspace được gán; ENGINEER / REVIEWER: workspace là thành viên)")
@@ -84,6 +85,18 @@ public class EngineerWorkspaceController {
     @GetMapping("/reports/{reportId}")
     public ReportItem getReport(@PathVariable long reportId, @AuthenticationPrincipal UserDetails user) {
         return reports.getReport(VehicSimAccess.requireWorkspaceRole(user), reportId);
+    }
+
+    @GetMapping("/reports/{reportId}/attachment")
+    public ResponseEntity<byte[]> reportAttachment(@PathVariable long reportId, @AuthenticationPrincipal UserDetails user) {
+        var row = reportAttachments.download(VehicSimAccess.requireWorkspaceRole(user), reportId);
+        var disposition = org.springframework.http.ContentDisposition.attachment()
+                .filename(row.str("file_name"), java.nio.charset.StandardCharsets.UTF_8).build();
+        return ResponseEntity.ok().contentType(MediaType.APPLICATION_OCTET_STREAM)
+                .header(org.springframework.http.HttpHeaders.CONTENT_DISPOSITION, disposition.toString())
+                .header("X-Content-Type-Options", "nosniff")
+                .header(org.springframework.http.HttpHeaders.CACHE_CONTROL, "private, no-store")
+                .body((byte[]) row.get("content"));
     }
 
     @Operation(summary = "FE-03 — Tin nhắn trao đổi trong workspace (thành viên hoặc Manager của workspace)")

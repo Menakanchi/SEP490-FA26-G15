@@ -83,6 +83,21 @@ class MemberWorkSecurityTest {
         return request(HttpMethod.POST, BASE + "/reports").contentType(MediaType.APPLICATION_JSON).content(body);
     }
 
+    @Test
+    void engineerAndReviewerCanSubmitMultipartButOtherRolesCannot() throws Exception {
+        for (RoleCode role : List.of(RoleCode.ENGINEER, RoleCode.REVIEWER)) {
+            var file = new org.springframework.mock.web.MockMultipartFile("file", "test.txt", "text/plain", "data".getBytes());
+            assertThat(mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart(BASE + "/reports")
+                    .file(file).param("project_id", "2").param("title", "Report").param("content", "Done")
+                    .with(user(as(role)))).andReturn().getResponse().getStatus()).isEqualTo(201);
+        }
+        var file = new org.springframework.mock.web.MockMultipartFile("file", "test.txt", "text/plain", "data".getBytes());
+        assertThat(mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart(BASE + "/reports")
+                .file(file).param("project_id", "2").param("title", "Report").param("content", "Done")
+                .with(user(as(RoleCode.EXPERIENCER)))).andReturn().getResponse().getStatus()).isEqualTo(403);
+        org.mockito.Mockito.verify(work, org.mockito.Mockito.times(2)).submitReportWithFile(eq(7L), any(), eq("test.txt"), any());
+    }
+
     private static List<MockHttpServletRequestBuilder> routes() {
         return List.of(request(HttpMethod.GET, BASE + "/work"), progress(PROGRESS), report(REPORT));
     }

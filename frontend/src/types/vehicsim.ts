@@ -1008,6 +1008,7 @@ export type ReportStatus = "SUBMITTED" | "APPROVED" | "REJECTED";
 export interface WorkspaceReport {
   id: number; project: { id: number; name: string }; task: { id: number; title: string } | null; submitted_by: WorkspaceUserRef;
   title: string; content: string; attachment_url: string | null; status: ReportStatus;
+  attachment?: { file_name: string; size_bytes: number } | null;
   reviewed_by: WorkspaceUserRef | null; reviewed_at: string | null; review_note: string | null; created_date: string;
 }
 // "Nhiệm vụ & báo cáo" phía thành viên (Engineer / Reviewer): GET /my/work, PUT /my/tasks/{id}/progress, POST /my/reports.

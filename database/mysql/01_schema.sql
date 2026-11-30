@@ -1,5 +1,5 @@
 -- =====================================================================
--- VehicSim — MySQL 8.4 schema (44 bảng) — bản chuẩn hóa Scope luận văn & Đồ án tốt nghiệp
+-- VehicSim — MySQL 8.4 schema (45 bảng) — bản chuẩn hóa Scope luận văn & Đồ án tốt nghiệp
 -- Bảng lịch sử thứ 30 thuộc ADR-047 Proposed (migration 013).
 -- Phạm vi kỹ thuật: 4 tham số AEB + 3 mục tiêu MOBO + 7 Category kịch bản Euro NCAP
 -- Từ điển dữ liệu (nghĩa từng cột, ai ghi, JSON): docs/vehicsim/database-schema.md
@@ -317,6 +317,18 @@ CREATE TABLE task_reports (
   CONSTRAINT fk_tr_submitter FOREIGN KEY (submitted_by_user_id) REFERENCES users(id)                       ON DELETE RESTRICT ON UPDATE RESTRICT,
   CONSTRAINT fk_tr_reviewer  FOREIGN KEY (reviewed_by_user_id)  REFERENCES users(id)                       ON DELETE RESTRICT ON UPDATE RESTRICT,
   CONSTRAINT ck_tr_review CHECK ((status = 'SUBMITTED') = (reviewed_by_user_id IS NULL AND reviewed_at IS NULL))
+) ENGINE=InnoDB;
+
+-- Một file tối đa 5 MiB cho mỗi báo cáo; lưu trong DB cùng transaction với báo cáo.
+CREATE TABLE task_report_attachments (
+  report_id    BIGINT UNSIGNED NOT NULL,
+  file_name    VARCHAR(255) NOT NULL,
+  content_type VARCHAR(100) NOT NULL,
+  size_bytes   INT UNSIGNED NOT NULL,
+  content      MEDIUMBLOB NOT NULL,
+  PRIMARY KEY (report_id),
+  CONSTRAINT ck_tra_size CHECK (size_bytes > 0 AND size_bytes <= 5242880),
+  CONSTRAINT fk_tra_report FOREIGN KEY (report_id) REFERENCES task_reports(id) ON DELETE CASCADE ON UPDATE RESTRICT
 ) ENGINE=InnoDB;
 
 -- ---------------------------------------------------------------------

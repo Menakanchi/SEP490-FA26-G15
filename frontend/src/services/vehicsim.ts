@@ -371,8 +371,19 @@ export const vehicsimApi = {
       method: "PUT",
       body: JSON.stringify({ status, progress_pct: progressPct }),
     }),
-  submitMyReport: (body: ReportSubmitRequest) =>
-    apiRequest<WorkspaceReport>("/vehicsim/my/reports", { method: "POST", body: JSON.stringify(body) }),
+  submitMyReport: (body: ReportSubmitRequest, file?: File | null) => {
+    if (!file) return apiRequest<WorkspaceReport>("/vehicsim/my/reports", { method: "POST", body: JSON.stringify(body) });
+    const form = new FormData();
+    form.append("project_id", String(body.project_id));
+    if (body.task_id !== null) form.append("task_id", String(body.task_id));
+    form.append("title", body.title);
+    form.append("content", body.content);
+    if (body.attachment_url) form.append("attachment_url", body.attachment_url);
+    form.append("file", file);
+    return apiRequest<WorkspaceReport>("/vehicsim/my/reports", { method: "POST", body: form });
+  },
+  downloadReportAttachment: (reportId: number, fileName: string) =>
+    apiDownload(`/vehicsim/reports/${reportId}/attachment`, fileName),
 
   // Thông báo của người đang đăng nhập (M10)
   notifications: (unreadOnly = false, limit = 20) =>

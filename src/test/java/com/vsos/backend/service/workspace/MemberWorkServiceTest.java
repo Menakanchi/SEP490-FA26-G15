@@ -88,6 +88,28 @@ class MemberWorkServiceTest {
     }
 
     @Test
+    void attachmentIsValidatedAndInsertedWithReport() {
+        byte[] bytes = "evidence".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        ReportItem saved = reports.find(WS, 50L);
+        when(reports.findById(50L)).thenReturn(saved);
+        service.submitReportWithFile(ME, report(PROJECT, TASK, null), "C:\\fakepath\\proof.txt", bytes);
+        verify(reports).insertAttachment(50L, "proof.txt", "text/plain", bytes);
+    }
+
+    @Test
+    void invalidAttachmentDoesNotCreateReport() {
+        assertThatThrownBy(() -> service.submitReportWithFile(ME, report(PROJECT, TASK, null), "virus.exe", new byte[]{1}))
+                .isInstanceOf(InvalidRequestException.class);
+        assertThatThrownBy(() -> service.submitReportWithFile(ME, report(PROJECT, TASK, null), "empty.pdf", new byte[0]))
+                .isInstanceOf(InvalidRequestException.class);
+        assertThatThrownBy(() -> service.submitReportWithFile(ME, report(PROJECT, TASK, null), "fake.png", new byte[]{1, 2}))
+                .isInstanceOf(InvalidRequestException.class);
+        assertThatThrownBy(() -> service.submitReportWithFile(ME, report(PROJECT, TASK, null), "large.pdf", new byte[5 * 1024 * 1024 + 1]))
+                .isInstanceOf(InvalidRequestException.class);
+        verify(reports, never()).insert(anyLong(), any(), anyLong(), anyString(), anyString(), any());
+    }
+
+    @Test
     void assigneeMovesTheTaskForwardAndManagerHearsWhenItIsReadyForReview() {
         service.updateProgress(ME, TASK, new TaskProgressRequest("IN_PROGRESS", 60));
         verify(tasks).updateProgress(TASK, ME, "IN_PROGRESS", 60);
