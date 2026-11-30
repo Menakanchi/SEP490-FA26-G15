@@ -22,6 +22,13 @@ function safeUrl(url: string | null): string | null {
   return url && /^https?:\/\//i.test(url.trim()) ? url.trim() : null;
 }
 
+function reportDateTime(value: string | null | undefined) {
+  if (!value) return "—";
+  const date = new Date(/(?:[zZ]|[+-]\d{2}:?\d{2})$/.test(value) ? value : `${value}Z`);
+  if (Number.isNaN(date.getTime())) return "—";
+  return date.toLocaleString("vi-VN", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" });
+}
+
 /** M8 — xem báo cáo công việc theo project; M9 — duyệt / từ chối có nhận xét. */
 export default function WorkspaceReportsPage() {
   const { workspaceId } = useParams<{ workspaceId: string }>();
@@ -48,10 +55,11 @@ export default function WorkspaceReportsPage() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState<number | null>(null);
-  const [status, setStatus] = useState<ReportStatus | "">("SUBMITTED");
+  const [status, setStatus] = useState<ReportStatus | "" | null>(null);
   const [project, setProject] = useState<string>("");
-  const [open, setOpen] = useState<number | null>(null);
+  const [open, setOpen] = useState<Set<number>>(() => new Set());
   const [notes, setNotes] = useState<Record<number, string>>({});
+  const selectedStatus = status ?? (isManagerOrAdmin ? "" : "SUBMITTED");
 
   const load = useCallback(async () => {
     setLoadError(null);
@@ -81,9 +89,9 @@ export default function WorkspaceReportsPage() {
   const activeProjects = (detail?.projects ?? []).filter((p) => p.status === "ACTIVE");
   const reportTasks = tasks.filter((t) => t.project && activeProjects.some((p) => p.id === t.project?.id));
   const visible = useMemo(
-    () => (reports ?? []).filter((r) => (!status || r.status === status) && (!project || String(r.project.id) === project)
+    () => (reports ?? []).filter((r) => (!selectedStatus || r.status === selectedStatus) && (!project || String(r.project.id) === project)
       && (!onlyMine || (userId != null && String(r.submitted_by.id) === String(userId)))),
-    [reports, status, project, onlyMine, userId],
+    [reports, selectedStatus, project, onlyMine, userId],
   );
   const count = (s: ReportStatus) => (reports ?? []).filter((r) => r.status === s).length;
 
@@ -119,7 +127,7 @@ export default function WorkspaceReportsPage() {
     const note = (notes[r.id] ?? "").trim();
     if (decision === "REJECTED" && !note) {
       setError("Từ chối báo cáo phải ghi nhận xét để người nộp biết cần sửa gì.");
-      setOpen(r.id);
+      setOpen((previous) => new Set(previous).add(r.id));
       return;
     }
     const verb = decision === "APPROVED" ? "Duyệt" : "Từ chối";
@@ -192,7 +200,7 @@ export default function WorkspaceReportsPage() {
               <span className="mr-2 whitespace-nowrap text-[15px] font-bold text-vehicsim-ink">{reports ? `${visible.length} báo cáo` : "…"}</span>
               <div className="w-full sm:w-[220px]"><FilterSelect<ReportStatus>
                 label="Trạng thái"
-                value={status}
+                value={selectedStatus}
                 options={STATUSES.map((s) => ({ value: s, label: STATUS[s].label }))}
                 onChange={setStatus}
               /></div>
@@ -222,18 +230,23 @@ export default function WorkspaceReportsPage() {
               </EmptyState>
             )}
             {visible.map((r) => {
-              const expanded = open === r.id;
+              const expanded = open.has(r.id);
               const link = safeUrl(r.attachment_url);
               const pending = r.status === "SUBMITTED";
               return (
                 <article key={r.id} className={cx("border-b border-solid border-vehicsim-line px-5 py-4 last:border-b-0", expanded && "bg-vehicsim-row")}>
-                  <button type="button" aria-expanded={expanded} onClick={() => setOpen(expanded ? null : r.id)} className="flex w-full items-start gap-4 text-left">
+                  <button type="button" aria-expanded={expanded} aria-controls={`report-details-${r.id}`} onClick={() => setOpen((previous) => {
+                    const next = new Set(previous);
+                    if (next.has(r.id)) next.delete(r.id);
+                    else next.add(r.id);
+                    return next;
+                  })} className="flex w-full items-start gap-4 text-left">
                     <span className="flex min-w-0 flex-1 flex-col gap-[3px]">
                       <span className="flex min-w-0 flex-wrap items-center gap-2 text-[14px] font-bold text-vehicsim-ink">
                         <span className="min-w-0 break-words">{r.title}</span>
                         <Tag withIcon tone={STATUS[r.status].tone}>{STATUS[r.status].label}</Tag>
                       </span>
-                      <span className="truncate text-[12px] text-vehicsim-faint">
+                      <span className="break-words text-[12px] text-vehicsim-faint">
                         {r.submitted_by.full_name} · {r.project.name}
                         {r.task ? ` · task: ${r.task.title}` : ""} · gửi {fmt.date(r.created_date)}
                       </span>
@@ -242,7 +255,16 @@ export default function WorkspaceReportsPage() {
                   </button>
 
                   {expanded && (
-                    <div className="mt-3 flex flex-col gap-3">
+                    <div id={`report-details-${r.id}`} className="mt-3 flex flex-col gap-3">
+                      <dl className="grid grid-cols-1 gap-x-6 gap-y-3 rounded-[14px] border border-solid border-vehicsim-line bg-vehicsim-surface p-4 text-[13px] sm:grid-cols-2">
+                        <div><dt className="font-semibold text-vehicsim-muted">Mã báo cáo</dt><dd className="break-words text-vehicsim-ink">#{r.id}</dd></div>
+                        <div><dt className="font-semibold text-vehicsim-muted">Người gửi</dt><dd className="break-words text-vehicsim-ink">{r.submitted_by.full_name}{r.submitted_by.email ? ` · ${r.submitted_by.email}` : ""}</dd></div>
+                        <div><dt className="font-semibold text-vehicsim-muted">Project</dt><dd className="break-words text-vehicsim-ink">{r.project.name}</dd></div>
+                        <div><dt className="font-semibold text-vehicsim-muted">Task liên quan</dt><dd className="break-words text-vehicsim-ink">{r.task ? `#${r.task.id} · ${r.task.title}` : "Không gắn task"}</dd></div>
+                        <div><dt className="font-semibold text-vehicsim-muted">Thời gian gửi</dt><dd className="text-vehicsim-ink">{reportDateTime(r.created_date)}</dd></div>
+                        <div><dt className="font-semibold text-vehicsim-muted">Trạng thái</dt><dd className="text-vehicsim-ink">{STATUS[r.status].label}</dd></div>
+                      </dl>
+                      <h3 className="text-[13px] font-semibold text-vehicsim-ink">Nội dung báo cáo</h3>
                       <p className="whitespace-pre-wrap break-words rounded-[14px] border border-solid border-vehicsim-line bg-vehicsim-surface p-4 text-[13px] leading-[1.6] text-vehicsim-ink">
                         {r.content}
                       </p>
@@ -259,10 +281,10 @@ export default function WorkspaceReportsPage() {
                         </p>
                       )}
                       {!pending && (
-                        <p className="break-words text-[12px] text-vehicsim-muted">
-                          {STATUS[r.status].label} bởi {r.reviewed_by?.full_name ?? "—"} ngày {fmt.date(r.reviewed_at)}
-                          {r.review_note ? ` — “${r.review_note}”` : ""}
-                        </p>
+                        <div className="break-words text-[12px] text-vehicsim-muted">
+                          <p>{STATUS[r.status].label} bởi {r.reviewed_by?.full_name ?? "—"}{r.reviewed_by?.email ? ` · ${r.reviewed_by.email}` : ""} lúc {reportDateTime(r.reviewed_at)}</p>
+                          {r.review_note && <p className="mt-1 whitespace-pre-wrap">Nhận xét: {r.review_note}</p>}
+                        </div>
                       )}
                       {pending && active && (
                         isManagerOrAdmin ? (
