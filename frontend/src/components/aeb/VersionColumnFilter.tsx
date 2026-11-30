@@ -59,7 +59,7 @@ export function VersionColumnFilter({ label, choices, filter, onChange }: {
   }, [open]);
 
   function toggleChoices(values: string[], check: boolean) {
-    const next = new Set(selected ?? visibleChoices);
+    const next = new Set(selected ?? choices);
     for (const value of values) {
       if (check) next.add(value);
       else next.delete(value);

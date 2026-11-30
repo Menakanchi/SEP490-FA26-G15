@@ -44,7 +44,7 @@ export function VersionTable({
 
   const columns: Column[] = [
     { key: "number", label: "STT", className: "w-12 px-3", value: (_, i) => String(i + 1) },
-    { key: "label", label: "Phiên bản", className: "min-w-[140px] px-4", value: (v) => `AEB ${v.label}` },
+    { key: "label", label: "Phiên bản", className: "min-w-[140px] px-4", value: (v) => `AEB ${v.label} ${changedNote(v, baseline)}` },
     { key: "status", label: "Trạng thái", className: "min-w-[110px] px-3", value: (v) => STATUS_LABEL[v.status] },
     ...KEY_PARAMS.map((code) => ({
       key: code,
@@ -210,7 +210,7 @@ export function VersionTable({
                   </td>
                   <td className="px-4 py-3.5">
                     <div className="flex flex-col">
-                      <span className="text-[13px] font-bold text-vehicsim-ink">{cells.label}</span>
+                      <span className="text-[13px] font-bold text-vehicsim-ink">AEB {v.label}</span>
                       <span className="text-[11px] text-vehicsim-faint">{changedNote(v, baseline)}</span>
                     </div>
                   </td>
