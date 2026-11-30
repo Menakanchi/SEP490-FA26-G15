@@ -24,9 +24,11 @@ try{
   requests.push({path:p,method:req.method(),query:Object.fromEntries(url.searchParams)});
   if(p==="/auth/login")return reply({access_token:"workspace-browser-fixture-only",token_type:"bearer",expires_in:3600,user:{...actor,role}});
   if(p==="/auth/me")return reply({...actor,role});
+  if(req.method()==="GET"&&p==="/auth/mfa/status")return reply({enabled:false});
+  if(req.method()==="GET"&&p==="/vehicsim/my-workspaces")return reply([]);
   if(p==="/vehicsim/notifications")return reply({items:[],unread_count:0});
   if(p==="/vehicsim/projects")return reply({items:[],total:0,page:1,page_size:20,active_count:0,archived_count:0});
-  if(p==="/vehicsim/context")return reply({project:{id:1,name:"Fixture"},workspace:null,vehicle:{id:1,name:"Fixture"},system:{id:1,baseline:null},versions:[],families:[],parameters:[],reviewer_projects:[],reviewer_can_decide:false});
+  if(p==="/vehicsim/context")return reply({project:{id:1,name:"Fixture"},workspace:null,vehicle:{id:1,name:"Fixture"},system:{id:1,baseline:null},versions:[],families:[],parameters:[],reviewer_projects:[],reviewer_can_decide:false,project_writable:true});
   const subroute=p.match(/^\/vehicsim\/admin\/workspaces\/(\d+)\/(members|archive|restore)$/);
   if(subroute){
    const row=workspaces.find(item=>item.id===Number(subroute[1]));

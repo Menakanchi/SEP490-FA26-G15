@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { cx } from "@/components/VehicSimUi";
+import { compactActionClass, cx } from "@/components/VehicSimUi";
 import { vehicsimApi } from "@/services/vehicsim";
 import type { NotificationItem } from "@/types/vehicsim";
 
@@ -135,7 +135,7 @@ export function NotificationBell() {
               type="button"
               disabled={!unread}
               onClick={markAll}
-              className="text-[12px] font-semibold text-vehicsim-decision disabled:cursor-default disabled:text-vehicsim-faint"
+              className={compactActionClass}
             >
               Đánh dấu tất cả đã đọc
             </button>

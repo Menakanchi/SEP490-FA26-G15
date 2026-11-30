@@ -209,6 +209,9 @@ export function RecommendationBadge({ status, className }: { status: Recommendat
 // Nút & ô nhập
 // ---------------------------------------------------------------------------
 
+/** Nút phụ gọn cho thao tác trong bảng, thanh công cụ hoặc thông báo. */
+export const compactActionClass = "inline-flex min-h-8 items-center justify-center gap-1.5 rounded-md border border-solid border-vehicsim-line-strong bg-vehicsim-surface px-2.5 py-1 text-[12px] font-semibold text-vehicsim-ink transition-colors hover:bg-vehicsim-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vehicsim-primary disabled:cursor-not-allowed disabled:opacity-50";
+
 type ButtonProps = {
   variant?: "dark" | "light";
   href?: string;

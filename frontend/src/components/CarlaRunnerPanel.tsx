@@ -5,7 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { CarlaRunVideo } from "@/components/CarlaRunVideo";
 import { useVehicSimContext } from "@/components/VehicSimContext";
-import { AebSwitch, Card, ErrorNote, PillButton, StatCard, Tag, cx, runCode, simulatorLabel } from "@/components/VehicSimUi";
+import { AebSwitch, Card, ErrorNote, PillButton, StatCard, Tag, compactActionClass, cx, runCode, simulatorLabel } from "@/components/VehicSimUi";
 import { vi } from "@/components/vehicsimI18n";
 import { useAuth } from "@/context/AuthContext";
 import { vehicsimApi } from "@/services/vehicsim";
@@ -176,7 +176,7 @@ export function CarlaRunnerPanel({ tab, onViewRuns }: { tab: "run" | "history" |
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Tag tone={ready ? "ok" : "neutral"}>{connection === null ? "Đang kiểm tra CARLA…" : ready ? `CARLA ${connection?.version} đã kết nối` : "CARLA chưa sẵn sàng"}</Tag>
-          <button type="button" className="rounded-md px-2 py-1 text-[12px] font-semibold text-vehicsim-primary underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vehicsim-primary"
+          <button type="button" className={compactActionClass}
             onClick={() => void Promise.all([checkConnection(), loadRuns()]).catch(e => setError(e.message))}>Kiểm tra lại</button>
         </div>
       </div>
@@ -271,19 +271,19 @@ export function CarlaRunnerPanel({ tab, onViewRuns }: { tab: "run" | "history" |
               {run.optimization_trial_id != null && <Tag tone="neutral">Tối ưu</Tag>}
             </div>
             <span className="flex flex-wrap items-center gap-x-4 gap-y-2">
-              <button className="font-semibold text-vehicsim-decision" onClick={() => void vehicsimApi.downloadRunXosc(run.id).catch(e => setError(e.message))}>Tải .xosc</button>
-              <button className="font-semibold text-vehicsim-decision" disabled={run.status !== "COMPLETED"} aria-haspopup="dialog"
+              <button className={compactActionClass} onClick={() => void vehicsimApi.downloadRunXosc(run.id).catch(e => setError(e.message))}>Tải .xosc</button>
+              <button className={compactActionClass} disabled={run.status !== "COMPLETED"} aria-haspopup="dialog"
                 onClick={() => {
                   setSelected(run.id); setData(null); setImage(null); setSensorError(null);
                   setSensorAttempt(n => n + 1); setModalOpen(true); dialogRef.current?.showModal();
                 }}>Xem cảm biến</button>
               {run.status === "COMPLETED" && <Link href={`/analysis/failures/${run.id}/playback`}>Phát lại</Link>}
               {deletable(run) && (
-                <button className="font-semibold text-vehicsim-danger" disabled={busy} aria-label={`Xóa kết quả lượt ${runCode(run.id)}`}
+                <button className={cx(compactActionClass, "!border-vehicsim-danger/40 !text-vehicsim-danger")} disabled={busy} aria-label={`Xóa kết quả lượt ${runCode(run.id)}`}
                   onClick={() => void removeRun(run)}>Xóa</button>
               )}
               {(run.status === "PENDING" || run.status === "RUNNING") && run.regression_test_id == null && run.optimization_trial_id == null && (
-                <button className="font-semibold text-vehicsim-danger" disabled={!canEditRuns || !inCurrentProject(run) || cancelling.has(run.id)}
+                <button className={cx(compactActionClass, "!border-vehicsim-danger/40 !text-vehicsim-danger")} disabled={!canEditRuns || !inCurrentProject(run) || cancelling.has(run.id)}
                   title={!inCurrentProject(run) ? "Chỉ hủy được lượt thuộc project đang mở" : undefined}
                   aria-label={`Hủy lượt chạy ${runCode(run.id)}`} onClick={() => void cancel(run.id)}>
                   {cancelling.has(run.id) ? "Đang hủy…" : "Hủy"}

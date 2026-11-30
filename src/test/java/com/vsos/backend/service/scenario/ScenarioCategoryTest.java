@@ -20,9 +20,15 @@ import static org.mockito.Mockito.*;
 /** Mở category khỏi gán cứng CP_CROSSING (ADR-050): họ xe phía trước, nhận diện category từ câu mô tả, danh mục category. */
 class ScenarioCategoryTest {
 
+    private static void writableProject(Db db) {
+        when(db.first(contains("FROM projects p LEFT JOIN workspaces"), eq(3L)))
+                .thenReturn(new Row(Map.of("status", "ACTIVE", "workspace_id", 1L, "workspace_status", "ACTIVE")));
+    }
+
     @Test
     void unusedFamilyDeletesVariantsBeforeBaseAndScenarioWithinProject() {
         Db db = mock(Db.class);
+        writableProject(db);
         when(db.first(contains("FOR UPDATE"), eq(12L), eq(3L))).thenReturn(new Row(Map.of("id", 12L)));
         new FamilyService(db).deleteFamily(3L, 12L);
         var order = inOrder(db);
@@ -34,6 +40,7 @@ class ScenarioCategoryTest {
     @Test
     void familyInAnotherProjectCannotBeDeleted() {
         Db db = mock(Db.class);
+        writableProject(db);
         assertThatThrownBy(() -> new FamilyService(db).deleteFamily(3L, 12L)).isInstanceOf(NotFoundException.class);
         verify(db, never()).update(anyString(), any());
     }
@@ -41,6 +48,7 @@ class ScenarioCategoryTest {
     @Test
     void databaseReferencePreventsDeletingFamily() {
         Db db = mock(Db.class);
+        writableProject(db);
         when(db.first(contains("FOR UPDATE"), eq(12L), eq(3L))).thenReturn(new Row(Map.of("id", 12L)));
         when(db.update(contains("parent_version_id IS NOT NULL"), eq(12L)))
                 .thenThrow(new DataIntegrityViolationException("referenced"));
@@ -53,12 +61,42 @@ class ScenarioCategoryTest {
     void usedFamilyIsProtectedWithoutDeletingAnyVersions() {
         for (String table : List.of("simulation_runs", "analysis_results", "optimization_runs", "regression_tests")) {
             Db db = mock(Db.class);
+            writableProject(db);
             when(db.first(contains("FOR UPDATE"), eq(12L), eq(3L))).thenReturn(new Row(Map.of("id", 12L)));
             when(db.first(contains("FROM " + table + " WHERE"), eq(3L), eq(12L))).thenReturn(new Row(Map.of("used", 1)));
             assertThatThrownBy(() -> new FamilyService(db).deleteFamily(3L, 12L))
                     .isInstanceOf(ResponseStatusException.class).hasMessageContaining("409");
             verify(db, never()).update(anyString(), any());
         }
+    }
+
+    @Test
+    void deleteRechecksLockedProjectAndWorkspaceBeforeTouchingAnyFamily() {
+        for (Row project : List.of(
+                new Row(Map.of("status", "ARCHIVED", "workspace_id", 1L, "workspace_status", "ACTIVE")),
+                new Row(Map.of("status", "ACTIVE", "workspace_id", 1L, "workspace_status", "ARCHIVED")),
+                new Row(Map.of("status", "ACTIVE", "workspace_id", 1L)))) {
+            Db db = mock(Db.class);
+            when(db.first(contains("FROM projects p LEFT JOIN workspaces"), eq(3L))).thenReturn(project);
+            assertThatThrownBy(() -> new FamilyService(db).deleteFamily(3L, 12L))
+                    .isInstanceOf(ResponseStatusException.class).hasMessageContaining("409");
+            verify(db, never()).first(contains("FROM scenarios"), any(), any());
+            verify(db, never()).update(anyString(), any());
+        }
+    }
+
+    @Test
+    void personalActiveProjectCanDeleteFamilyAndMissingProjectCannot() {
+        Db db = mock(Db.class);
+        when(db.first(contains("FROM projects p LEFT JOIN workspaces"), eq(3L)))
+                .thenReturn(new Row(Map.of("status", "ACTIVE")));
+        when(db.first(contains("FROM scenarios"), eq(12L), eq(3L))).thenReturn(new Row(Map.of("id", 12L)));
+        new FamilyService(db).deleteFamily(3L, 12L);
+        verify(db).update(eq("DELETE FROM scenarios WHERE id = ? AND project_id = ?"), eq(12L), eq(3L));
+
+        Db missing = mock(Db.class);
+        assertThatThrownBy(() -> new FamilyService(missing).deleteFamily(3L, 12L)).isInstanceOf(NotFoundException.class);
+        verify(missing, never()).update(anyString(), any());
     }
 
     private static FamilyService.LeadFamilySpec lead(String category, List<Double> ego, List<Double> target, List<Double> distance, List<Double> decel,

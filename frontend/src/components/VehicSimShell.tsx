@@ -72,7 +72,7 @@ function WorkspaceFrame({ children }: { children: React.ReactNode }) {
 
   return (
     <div data-analysis-shell={analysis || undefined} className={`${jakarta.className} vehicsim-shell flex min-h-dvh w-full flex-col bg-vehicsim-bg text-vehicsim-ink`}>
-      <header className="sticky top-0 z-40 flex items-center justify-between border-b border-slate-800 bg-[#0f141c] text-white px-4 py-2 sm:px-6 lg:pl-0 lg:pr-8 print:hidden shadow-sm">
+      <header className="sticky top-0 z-40 flex items-center justify-between border-b border-slate-800 bg-[#0f141c] text-white px-3 py-2 sm:px-6 lg:pl-0 lg:pr-8 print:hidden shadow-sm">
         <a href="#vehicsim-content" onClick={(event) => {
           const content = document.getElementById("vehicsim-content");
           if (content) {
@@ -83,7 +83,7 @@ function WorkspaceFrame({ children }: { children: React.ReactNode }) {
         }} className="sr-only focus:not-sr-only focus:absolute focus:left-3 focus:top-3 focus:z-50 focus:rounded-lg focus:bg-slate-900 focus:p-3 text-white">
           Đến nội dung chính
         </a>
-        <Link aria-label="VehicSim" href={user?.roleCode === "MANAGER" ? "/workspace" : user?.roleCode === "ADMIN" ? "/admin/users" : "/"} className={`inline-flex min-h-11 shrink-0 items-center gap-2.5 font-bold transition-[width] ${collapsed ? "lg:w-[72px] lg:px-[23px]" : "lg:w-[272px] lg:px-6"}`}>
+        <Link aria-label="VehicSim" href={user?.roleCode === "MANAGER" ? "/workspace" : user?.roleCode === "ADMIN" ? "/admin/users" : "/"} className={`inline-flex min-h-11 shrink-0 items-center gap-1 font-bold transition-[width] sm:gap-2.5 ${collapsed ? "lg:w-[72px] lg:px-[23px]" : "lg:w-[272px] lg:px-6"}`}>
           <Image src="/vehicsim/logo.svg" alt="" width={26} height={26} />
           <span className={`hidden min-[400px]:inline text-[18px] font-black tracking-tight text-white ${collapsed ? "lg:sr-only" : ""}`}>VehicSim</span>
         </Link>
@@ -104,11 +104,11 @@ function WorkspaceFrame({ children }: { children: React.ReactNode }) {
             )}
           </Link>
           <button type="button" ref={menuButton} onKeyDown={onMenuKeyDown}
-            aria-expanded={menuOpen} aria-controls="vehicsim-navigation"
+            aria-label="Menu" aria-expanded={menuOpen} aria-controls="vehicsim-navigation"
             onClick={() => setOpenMenuPath(menuOpen ? null : pathname)}
-            className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-2.5 text-[13px] font-semibold text-slate-200 hover:bg-slate-800 lg:hidden">
+            className="inline-flex min-h-10 min-w-10 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-2.5 text-[13px] font-semibold text-slate-200 hover:bg-slate-800 lg:hidden">
             {menuOpen ? <X aria-hidden className="size-4" /> : <Menu aria-hidden className="size-4" />}
-            Menu
+            <span className="hidden sm:inline">Menu</span>
           </button>
         </div>
       </header>

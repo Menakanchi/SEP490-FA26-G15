@@ -138,7 +138,7 @@ export function NextStepCard({ journey, opened, onGo }: { journey: ProjectJourne
           </div>
         )}
         {pending && (
-          <button type="button" onClick={() => onGo("/scenarios")} className="mt-1 w-fit text-sm font-semibold text-vehicsim-primary underline-offset-4 hover:underline">
+          <button type="button" onClick={() => onGo("/scenarios")} className="mt-1 inline-flex min-h-9 w-fit items-center rounded-lg border border-solid border-vehicsim-line-strong bg-vehicsim-surface px-3 py-1.5 text-sm font-semibold text-vehicsim-ink hover:bg-vehicsim-soft">
             {c.families_baseline_pending} họ kịch bản mới chưa chạy baseline · Chạy ngay
           </button>
         )}
@@ -159,7 +159,7 @@ export function JourneyTimeline({ journey, onGo, disabled, showNextAction }: { j
       action: current && showNextAction ? null : (
         <button type="button" disabled={!!disabled} title={disabled} aria-label={`Mở bước ${step.title.toLowerCase()}`}
           onClick={() => onGo(stepHref(step.key, journey))}
-          className="min-h-11 text-[13px] font-semibold text-vehicsim-primary hover:underline disabled:cursor-not-allowed disabled:text-vehicsim-faint">
+          className="inline-flex min-h-11 items-center rounded-lg border border-solid border-vehicsim-line-strong bg-vehicsim-surface px-3 text-[13px] font-semibold text-vehicsim-ink hover:bg-vehicsim-soft disabled:cursor-not-allowed disabled:opacity-50">
           {status === "RUNNING" ? "Xem tiến độ" : current ? "Làm bước này" : "Mở"}
         </button>
       ),

@@ -469,7 +469,7 @@ export default function WorkspaceDetailPage() {
                         )}
                         <span className="flex min-w-0 flex-1 flex-col gap-[2px]">
                           <span className="flex items-center gap-2 truncate text-[13px] font-bold text-vehicsim-ink">
-                            {isManagerOrAdmin ? <Link href={`/workspace/${workspaceId}/members/${m.user_id}`} className="truncate hover:underline" title="Xem hồ sơ thành viên">{m.full_name}</Link> : m.full_name}
+                            {isManagerOrAdmin ? <Link href={`/workspace/${workspaceId}/members/${m.user_id}`} className="truncate underline underline-offset-2" title="Xem hồ sơ thành viên">{m.full_name}</Link> : m.full_name}
                             {isSelf && <span className="rounded bg-vehicsim-primary-bg px-1.5 py-0.5 text-[10px] font-bold text-vehicsim-primary">Bạn</span>}
                             {!m.is_active && <Tag tone="danger">Đã khoá</Tag>}
                           </span>
@@ -493,7 +493,7 @@ export default function WorkspaceDetailPage() {
                             disabled={!active || owner || busy !== null}
                             title={owner ? "Đang là chủ project trong workspace, chưa bớt được" : !active ? "Workspace đã lưu trữ" : undefined}
                             onClick={() => remove(m)}
-                            className="rounded-full px-3 py-[6px] text-[12px] font-semibold text-vehicsim-danger hover:bg-vehicsim-danger-bg disabled:cursor-not-allowed disabled:opacity-40"
+                            className="rounded-full border border-vehicsim-danger/40 bg-vehicsim-surface px-3 py-[6px] text-[12px] font-semibold text-vehicsim-danger hover:bg-vehicsim-danger-bg disabled:cursor-not-allowed disabled:opacity-40"
                           >
                             {busy === m.user_id ? "…" : "Bớt"}
                           </button>

@@ -52,7 +52,7 @@ export default function WorkspaceMemberProfilePage() {
                 <Tag withIcon tone={p.is_active ? "ok" : "danger"}>{p.is_active ? "Đang hoạt động" : "Đã khoá"}</Tag>
               </div>
               <dl className="grid gap-x-8 gap-y-2 text-[13px] sm:grid-cols-2">
-                <div className="flex items-center gap-2"><Mail aria-hidden className="size-4 text-vehicsim-faint" /><dt className="sr-only">Email</dt><dd><a className="text-vehicsim-decision hover:underline" href={`mailto:${p.email}`}>{p.email}</a></dd></div>
+                <div className="flex items-center gap-2"><Mail aria-hidden className="size-4 text-vehicsim-faint" /><dt className="sr-only">Email</dt><dd><a className="text-vehicsim-decision underline underline-offset-2" href={`mailto:${p.email}`}>{p.email}</a></dd></div>
                 <div className="flex items-center gap-2"><Phone aria-hidden className="size-4 text-vehicsim-faint" /><dt className="sr-only">Số điện thoại</dt><dd>{p.phone_number ?? <span className="text-vehicsim-faint">Chưa có số điện thoại</span>}</dd></div>
                 <div className="flex items-center gap-2"><UserRound aria-hidden className="size-4 text-vehicsim-faint" /><dt className="sr-only">Giới tính</dt><dd>{p.gender ? GENDER_LABEL[p.gender] : <span className="text-vehicsim-faint">Chưa khai báo giới tính</span>}</dd></div>
                 <div className="flex items-center gap-2"><CalendarClock aria-hidden className="size-4 text-vehicsim-faint" /><dt className="sr-only">Đăng nhập lần cuối</dt><dd>Đăng nhập lần cuối: {p.last_login_at ? fmt.date(p.last_login_at) : "chưa ghi nhận"}</dd></div>

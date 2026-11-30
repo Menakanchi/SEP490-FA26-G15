@@ -462,6 +462,17 @@ public class FamilyService {
     /** Xóa họ chưa được sử dụng; giữ nguyên mọi run và dữ liệu nghiệp vụ phụ thuộc. */
     @Transactional
     public void deleteFamily(long projectId, long scenarioId) {
+        // Giữ khóa trạng thái tới khi xóa xong: lưu trữ không thể chen sau kiểm tra ở request.
+        Row project = db.first("""
+                SELECT p.status, p.workspace_id, w.status AS workspace_status
+                  FROM projects p LEFT JOIN workspaces w ON w.id = p.workspace_id
+                 WHERE p.id = ? FOR UPDATE
+                """, projectId);
+        if (project == null) throw new NotFoundException("project");
+        if (!"ACTIVE".equals(project.str("status"))
+                || (!project.isNull("workspace_id") && !"ACTIVE".equals(project.str("workspace_status")))) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Project hoặc workspace đang lưu trữ, chỉ có thể xem");
+        }
         // Khóa họ trong suốt transaction để ngăn tạo bản hoặc tham chiếu mới đồng thời.
         if (db.first("SELECT id FROM scenarios WHERE id = ? AND project_id = ? FOR UPDATE", scenarioId, projectId) == null) {
             throw new NotFoundException("scenario family");

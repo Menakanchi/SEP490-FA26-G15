@@ -15,7 +15,7 @@ interface VehicSimContextValue {
   refresh: () => Promise<void>;
   /** Reviewer chọn project trong workspace của mình. */
   selectProject: (id: number | null) => void;
-  /** ENGINEER, EXPERIENCER (người tự đăng ký) và ADMIN được tạo / chạy / regression (backend cũng trả 403). */
+  /** Chỉ role được ghi với context project đang hoạt động; backend vẫn kiểm tra độc lập. */
   canWrite: boolean;
   /** Quyền chạy regression riêng; Reviewer cần project/workspace ACTIVE trong phạm vi membership. */
   canRunRegression: boolean;
@@ -67,7 +67,7 @@ export function VehicSimContextProvider({ children }: { children: React.ReactNod
   // ADR-064: Kỹ sư và Người duyệt cùng chọn project trong các workspace mình thuộc về (header X-VehicSim-Project).
   const isTeamMember = isReviewer || role === "ENGINEER";
   const adminPage = usePathname().startsWith("/admin");
-  const canWrite = WRITE_ROLES.includes(role ?? "") && (role !== "ENGINEER" || (!error && ready && (ctx?.project_writable ?? ctx?.reviewer_can_decide) === true));
+  const canWrite = WRITE_ROLES.includes(role ?? "") && !error && ready && ctx?.project_writable === true;
   const canDecide = isReviewer && !error && ready && ctx?.reviewer_can_decide === true;
   const canRunRegression = canWrite || canDecide;
 

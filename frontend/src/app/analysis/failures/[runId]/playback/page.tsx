@@ -209,7 +209,7 @@ function PlaybackContent() {
       }}>Tải .xosc</PillButton>
       {pb && <PillButton variant="dark" href={detailHref}>{v3Href ? "Về báo cáo phân tích V3" : "Xem phân tích run"}</PillButton>}
     </>}>
-    <div><Link className="text-[13px] font-semibold text-vehicsim-decision" href={returnTo}>{origin.back}</Link></div>
+    <div><Link className="analysis-link text-[13px]" href={returnTo}>{origin.back}</Link></div>
     <ErrorNote message={error ?? (actionError?.id === runId ? actionError.message : null)} />
     {error && <div><button className="analysis-button" onClick={() => setRefresh(value => value + 1)}>Thử tải lại</button></div>}
     {loading && <AnalysisLoading />}

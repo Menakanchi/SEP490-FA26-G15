@@ -125,8 +125,8 @@ export default function WorkspaceMembersPage() {
                         <td className="px-4 py-3 tabular-nums">{m.open_task_count}</td>
                         <td className="px-4 py-3 text-vehicsim-faint">{fmt.date(m.joined_at)}</td>
                         <td className="px-4 py-3 text-right">
-                          <Link href={href} onClick={(e) => e.stopPropagation()} className="rounded-lg bg-vehicsim-primary px-3 py-1.5 text-[12px] font-semibold text-white hover:bg-vehicsim-primary-hover">
-                            Xem hồ sơ
+                          <Link href={href} onClick={(e) => e.stopPropagation()} className="inline-flex min-h-10 items-center gap-1 text-[12px] font-semibold text-vehicsim-primary underline underline-offset-2">
+                            Xem hồ sơ <span aria-hidden="true">→</span>
                           </Link>
                         </td>
                       </tr>

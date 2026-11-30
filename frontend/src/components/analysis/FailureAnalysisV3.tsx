@@ -50,7 +50,7 @@ export function FailureAnalysisV3({ project, canWrite, families }: { project: nu
         <details hidden className={styles.details}><summary>Kết quả phân tích trước đây</summary>
           <ErrorState error={error} />
           <div className={styles.toolbar}><label>Chọn dữ liệu<select value={selected} onChange={e => { operation.current++; setSelected(e.target.value); }} disabled={busy}><option value="">Chọn dữ liệu</option>{sources?.map(s => <option key={s.id} value={s.id}>{sourceLabel(s)}</option>)}</select></label>
-          <button className="analysis-button" disabled={!selected || busy || !canWrite} onClick={() => void analyze()}>{busy ? "Đang phân tích…" : "Phân tích lại"}</button></div>
+          <button className="analysis-button analysis-button--primary" disabled={!selected || busy || !canWrite} onClick={() => void analyze()}>{busy ? "Đang phân tích…" : "Phân tích lại"}</button></div>
           {sources?.length === 0 && <p>Chưa có kết quả trước đây.</p>}<Pager offset={offset} length={sources?.length ?? 0} onPage={n => { setOffset(n); setSelected(""); }} />
           {selected && <SourceHistory key={selected} id={selected} project={project} onOpen={id => navigation(id)} />}
         </details>
@@ -97,8 +97,8 @@ function ReportView({ id, execution, project, canWrite, families, onExecution }:
   };
   return <><ErrorState error={error} />{!data && !error && <p role="status">Đang tải kết quả…</p>}{data && <>
     <div className={styles.toolbar}>
-      {validRunId && <Link className="analysis-button" href={`/analysis/failures/${runId}/playback?fa_report=${encodeURIComponent(id)}&fa_execution=${encodeURIComponent(execution.id)}`}>Xem phát lại lượt {runId}</Link>}
-      {legacy && <button className="analysis-button" disabled={!canWrite || !validRunId || reanalyzing} onClick={() => void reanalyze()}>{reanalyzing ? "Đang phân tích lại…" : "Phân tích lại từ kết quả đã lưu"}</button>}
+      {validRunId && <Link className="analysis-button analysis-button--primary" href={`/analysis/failures/${runId}/playback?fa_report=${encodeURIComponent(id)}&fa_execution=${encodeURIComponent(execution.id)}`}>Xem phát lại lượt {runId} <span aria-hidden="true">→</span></Link>}
+      {legacy && <button className="analysis-button analysis-button--primary" disabled={!canWrite || !validRunId || reanalyzing} onClick={() => void reanalyze()}>{reanalyzing ? "Đang phân tích lại…" : "Phân tích lại từ kết quả đã lưu"}</button>}
     </div>
     <FailureAnalysisV3Report data={data} declaredIdentity={metadata?.run_identity} project={project} families={families} />
   </>}</>;
@@ -113,5 +113,5 @@ function Handoff({ id, execution, project }: { id: string; execution: Execution;
     CONSUMER_NOT_INTEGRATED: "Handoff này chưa có bộ tiếp nhận tối ưu phù hợp.",
     NO_V31_HANDOFF_INPUT: "Chưa có dữ liệu đầu vào bàn giao đầy đủ cho tối ưu.",
   };
-  return <section aria-label="Bước tiếp theo"><h3>Bước tiếp theo</h3><ErrorState error={error} />{data ? data.dispatch_allowed && data.content_digest ? <><p>Đã có tập bàn giao và đủ điều kiện tiếp tục tối ưu.</p><Link className="analysis-button" href={`/aeb/mobo/new?handoff_id=${id}&handoff_digest=${data.content_digest}`}>Tiếp tục tối ưu →</Link></> : <><p>{data.status === "DIAGNOSTIC_ONLY" ? "Đã có kết quả phân tích; tập bàn giao hiện chỉ dùng để chẩn đoán và chưa đủ điều kiện tối ưu." : "Tập bàn giao chưa đủ điều kiện để tối ưu."} Hãy chuẩn bị và rà soát tập bàn giao.</p>{data.reason_codes.length > 0 && <><ul>{[...new Set(data.reason_codes.map(code => reasons[code] ?? "Còn điều kiện bàn giao cần kiểm tra trong chi tiết kỹ thuật."))].map(reason => <li key={reason}>{reason}</li>)}</ul><details className={styles.details}><summary>Chi tiết điều kiện bàn giao</summary><ul>{data.reason_codes.map(code => <li key={code}><code>{code}</code></li>)}</ul></details></>}<Link className="analysis-button" href={`/analysis/failures?${query}`}>Chuẩn bị tập bàn giao →</Link></> : !error && <p role="status">Đang kiểm tra điều kiện tối ưu…</p>}</section>;
+  return <section aria-label="Bước tiếp theo"><h3>Bước tiếp theo</h3><ErrorState error={error} />{data ? data.dispatch_allowed && data.content_digest ? <><p>Đã có tập bàn giao và đủ điều kiện tiếp tục tối ưu.</p><Link className="analysis-link" href={`/aeb/mobo/new?handoff_id=${id}&handoff_digest=${data.content_digest}`}>Tiếp tục tối ưu →</Link></> : <><p>{data.status === "DIAGNOSTIC_ONLY" ? "Đã có kết quả phân tích; tập bàn giao hiện chỉ dùng để chẩn đoán và chưa đủ điều kiện tối ưu." : "Tập bàn giao chưa đủ điều kiện để tối ưu."} Hãy chuẩn bị và rà soát tập bàn giao.</p>{data.reason_codes.length > 0 && <><ul>{[...new Set(data.reason_codes.map(code => reasons[code] ?? "Còn điều kiện bàn giao cần kiểm tra trong chi tiết kỹ thuật."))].map(reason => <li key={reason}>{reason}</li>)}</ul><details className={styles.details}><summary>Chi tiết điều kiện bàn giao</summary><ul>{data.reason_codes.map(code => <li key={code}><code>{code}</code></li>)}</ul></details></>}<Link className="analysis-link" href={`/analysis/failures?${query}`}>Chuẩn bị tập bàn giao →</Link></> : !error && <p role="status">Đang kiểm tra điều kiện tối ưu…</p>}</section>;
 }

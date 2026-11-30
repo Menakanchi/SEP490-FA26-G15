@@ -34,7 +34,7 @@ try {
     if (p === "/auth/me") return reply(person);
     if (p === "/vehicsim/context") return reply({ project: { id: 1, name: "Fixture" }, workspace: null,
       vehicle: { id: 1, name: "Fixture" }, simulator: "vehicsim-kinematic-1.4",
-      system: { id: 1, baseline: { id: 1, label: "v1.0" } }, versions: [], families: [{ id: 42, name: "Fixture", code: "PX3" }], parameters: [], reviewer_projects: [] });
+      system: { id: 1, baseline: { id: 1, label: "v1.0" } }, versions: [], families: [{ id: 42, name: "Fixture", code: "PX3" }], parameters: [], reviewer_projects: [], project_writable: true });
     if (p === "/vehicsim/notifications") return reply({ items: [], unread_count: 0 });
     if (p === "/vehicsim/projects/1") return reply({ id: 1, name: "Fixture", status: "ACTIVE", workspace: null });
     if (p === "/vehicsim/failures") return reply({ items: [], total: 0, page: 1, page_size: 100, pages: 1 });
@@ -71,8 +71,29 @@ try {
   });
   const page = await context.newPage();
   await page.goto(`${base}/scenarios`);
-  await page.getByRole("button", { name: /4 biến thể/ }).first().click();
+  const familyRow = page.locator("#family-42");
+  const variantAction = familyRow.getByRole("button", { name: /4 biến thể/ });
+  await variantAction.waitFor();
+  const appearance = locator => locator.evaluate(element => {
+    const style = getComputedStyle(element);
+    return { borderWidth: parseFloat(style.borderTopWidth), borderStyle: style.borderTopStyle,
+      textDecoration: style.textDecorationLine, text: element.textContent || "" };
+  });
+  const isOutlined = async locator => { const s = await appearance(locator); return s.borderWidth > 0 && s.borderStyle !== "none"; };
+  assert(await isOutlined(variantAction), "Mở danh sách biến thể phải có hình nút");
+  assert(await isOutlined(familyRow.getByRole("button", { name: /đang chạy/ })), "Xem run đang chạy phải có hình nút");
+  assert(await isOutlined(familyRow.getByRole("button", { name: /Xóa họ kịch bản/ })), "Xóa phải có hình nút");
+  const navigation = familyRow.locator('a[href^="/analysis/failures?"]');
+  const navStyle = await appearance(navigation);
+  assert(navStyle.textDecoration.includes("underline") || /[←→↗›]/.test(navStyle.text), "Chuyển trang phải có gạch chân hoặc mũi tên");
+  await variantAction.click();
   await page.getByLabel("Nhãn biến thể #4").waitFor();
+  await variantAction.focus();
+  await page.keyboard.press("Enter");
+  assert.equal(await variantAction.getAttribute("aria-expanded"), "false");
+  await page.keyboard.press("Enter");
+  await page.getByLabel("Nhãn biến thể #4").waitFor();
+  assert.equal(await variantAction.getAttribute("aria-expanded"), "true");
   for (const width of [1366, 390]) {
     await page.setViewportSize({ width, height: width === 390 ? 844 : 768 });
     for (let index = 1; index <= 4; index++) {

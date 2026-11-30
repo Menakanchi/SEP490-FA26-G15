@@ -63,7 +63,7 @@ export function AuthCard({ title, subtitle, backHref, backLabel, onBack, stepLab
       <main className="flex flex-1 items-center justify-center px-4 py-10">
         <div className="flex w-full max-w-[440px] flex-col gap-6 rounded-xl border border-vehicsim-line bg-vehicsim-surface p-5 shadow-2xl sm:p-8">
           {onBack ? (
-            <button type="button" onClick={onBack} className={backClass}>
+            <button type="button" onClick={onBack} className={`${backClass} min-h-10 rounded-lg border border-vehicsim-line-strong bg-vehicsim-surface px-3 hover:bg-vehicsim-soft`}>
               ← {backLabel}
             </button>
           ) : backHref ? (

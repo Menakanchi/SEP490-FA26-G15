@@ -129,7 +129,7 @@ export default function RecommendationsPage() {
                   <span className="flex w-[100px] shrink-0 justify-end pr-2" onClick={(event) => event.stopPropagation()}>
                     <Link
                       href={`/validation/recommendations/${i.id}`}
-                      className="inline-flex h-7 items-center justify-center rounded-md border border-solid border-vehicsim-line-strong bg-vehicsim-surface px-2.5 text-[11.5px] font-bold text-vehicsim-decision hover:border-vehicsim-decision hover:bg-vehicsim-decision hover:text-white transition shadow-xs"
+                      className="inline-flex min-h-7 items-center justify-center px-2.5 text-[11.5px] font-bold text-vehicsim-decision underline underline-offset-2"
                     >
                       Chi tiết
                     </Link>
@@ -162,10 +162,10 @@ export default function RecommendationsPage() {
                 <Link
                   key={d.id}
                   href={`/validation/recommendations/${d.test_id}`}
-                  className="flex flex-col gap-1 border-b border-solid border-vehicsim-line pb-3 last:border-b-0 last:pb-0"
+                  className="flex flex-col gap-1 border-b border-solid border-vehicsim-line pb-3 no-underline last:border-b-0 last:pb-0"
                 >
                   <span className="flex items-center gap-2 text-[13px] font-bold text-vehicsim-ink">
-                    {d.recommendation_code}
+                    <span className="underline underline-offset-2">{d.recommendation_code}</span>
                     <RecommendationBadge status={d.decision} />
                     <span className="font-normal text-vehicsim-faint">{d.baseline} → {d.candidate}</span>
                   </span>

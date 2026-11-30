@@ -11,7 +11,12 @@
 .analysis-workspace label { font-size: 12px; }
 .analysis-filters label { display: flex; flex-direction: column; gap: 6px; color: var(--color-vehicsim-muted); }
 .analysis-workspace select, .analysis-workspace input:not([type=range]):not([type=checkbox]) { min-width: 0; max-width: 100%; border: 1px solid var(--color-vehicsim-line-strong); border-radius: 8px; background: var(--color-vehicsim-surface); padding: 9px 10px; color: var(--color-vehicsim-ink); font-size: 12px; }
-.analysis-button { border: 1px solid var(--color-vehicsim-line-strong); border-radius: 8px; background: var(--color-vehicsim-surface); padding: 8px 12px; font-size: 12px; font-weight: 600; }
+.analysis-button { border: 1px solid var(--color-vehicsim-line-strong); border-radius: 8px; background: var(--color-vehicsim-surface); padding: 8px 12px; font-size: 12px; font-weight: 600; cursor: pointer; }
+.analysis-button.analysis-button--primary { border-color: var(--color-vehicsim-primary); background: var(--color-vehicsim-primary); color: #fff; }
+.analysis-button.analysis-button--primary:not(:disabled):hover { border-color: var(--color-vehicsim-primary-hover); background: var(--color-vehicsim-primary-hover); }
+.analysis-link { color: var(--color-vehicsim-decision); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.analysis-workspace a:not(.analysis-button) { text-decoration: underline; text-underline-offset: 3px; }
+.analysis-button:focus-visible, .analysis-link:focus-visible { outline: 2px solid var(--color-vehicsim-primary); outline-offset: 2px; }
 .analysis-button:disabled { opacity: .45; cursor: not-allowed; }
 .analysis-state { display: flex; min-height: 160px; flex-direction: column; align-items: center; justify-content: center; gap: 12px; text-align: center; padding: 28px; font-size: 13px; color: var(--color-vehicsim-muted); }
 .analysis-table-wrap { max-width: 100%; overflow-x: auto; }

@@ -107,7 +107,7 @@ export default function DecisionHistoryPage() {
             <Link
               key={d.id}
               href={`/validation/recommendations/${d.test_id}`}
-              className="flex min-h-[58px] items-center border-b border-solid border-vehicsim-line px-5 py-2.5 last:border-b-0 hover:bg-vehicsim-row"
+              className="flex min-h-[58px] items-center border-b border-solid border-vehicsim-line px-5 py-2.5 no-underline last:border-b-0 hover:bg-vehicsim-row"
             >
               <span className="w-[45px] shrink-0 pr-2 text-center text-[12px] font-bold text-vehicsim-faint tabular-nums">
                 {offset + idx + 1}
@@ -129,7 +129,7 @@ export default function DecisionHistoryPage() {
               </span>
               <span className="w-[140px] shrink-0 truncate pr-3 text-[12.5px] text-vehicsim-muted">{d.reviewed_by ?? "—"}</span>
               <span className="w-[85px] shrink-0 text-[12px] text-vehicsim-faint">{fmt.date(d.reviewed_at)}</span>
-              <span className="w-[90px] shrink-0 text-right text-[12px] font-bold text-vehicsim-decision">Chi tiết</span>
+              <span className="w-[90px] shrink-0 text-right text-[12px] font-bold text-vehicsim-decision underline underline-offset-2">Chi tiết <span aria-hidden="true">→</span></span>
             </Link>
           ))}
         </TableScroll>

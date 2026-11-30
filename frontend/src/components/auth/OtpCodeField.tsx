@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { KeyRound, RotateCw } from "lucide-react";
 import { inputClass, labelClass } from "./AuthCard";
+import { compactActionClass } from "@/components/VehicSimUi";
 
 /** Khớp OTP_RESEND_COOLDOWN_SECONDS mặc định ở backend. */
 export const RESEND_COOLDOWN_SECONDS = 30;
@@ -76,7 +77,7 @@ export function OtpCodeField({ email, value, onChange, onResend, conditionalDeli
           type="button"
           onClick={handleResend}
           disabled={secondsLeft > 0 || resending}
-          className="inline-flex cursor-pointer items-center gap-1 font-semibold text-vehicsim-ink hover:underline disabled:cursor-not-allowed disabled:text-vehicsim-faint disabled:no-underline"
+          className={compactActionClass}
         >
           <RotateCw className={`w-3 h-3 ${resending ? "animate-spin" : ""}`} />
           {secondsLeft > 0 ? `Gửi lại sau ${secondsLeft}s` : "Gửi lại mã"}

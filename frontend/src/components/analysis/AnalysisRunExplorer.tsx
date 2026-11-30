@@ -58,7 +58,7 @@ export function AnalysisRunExplorer({ data, loading, hasError, page, size, searc
   return <section className={`analysis-panel ${styles.explorer}`} aria-label="Khám phá lượt chạy baseline">
     <div className="analysis-toolbar">
       <div><h2 id="analysis-runs-title" tabIndex={-1}>Lượt chạy baseline</h2></div>
-      <button id="analysis-prepare-trigger" className="analysis-button" onClick={onOpenDataset}>{selecting ? `Rà soát lựa chọn (${selectionCount}) →` : "Chuẩn bị bàn giao"}</button>
+      <button id="analysis-prepare-trigger" className="analysis-button analysis-button--primary" onClick={onOpenDataset}>{selecting ? `Rà soát lựa chọn (${selectionCount}) →` : "Chuẩn bị bàn giao"}</button>
     </div>
     {activeFilters.length > 0 && <div className={styles.filters} aria-label="Bộ lọc đang áp dụng">
       <span>Đang lọc toàn danh sách</span>
@@ -104,7 +104,7 @@ export function AnalysisRunExplorer({ data, loading, hasError, page, size, searc
         <strong>{data.total === 0 ? activeFilters.length ? "Không có run khớp bộ lọc." : "Chưa có run baseline để hiển thị." : "Không có kết quả tìm trong trang này."}</strong>
         <p>{data.total === 0 ? activeFilters.length ? "Bớt hoặc xóa bộ lọc để xem các run khác." : "Phạm vi này chỉ gồm baseline AEB bật của dự án đang mở. Có thể xem hoặc chạy baseline ở màn Kịch bản." : "Thử từ khóa khác hoặc chuyển trang. Bộ lọc toàn danh sách nằm phía trên."}</p>
         {data.total === 0 && activeFilters.length > 0 && <button className="analysis-button" onClick={onResetFilters}>Xóa bộ lọc danh sách</button>}
-        {data.total === 0 && <Link href="/scenarios" className="analysis-button">Mở kịch bản</Link>}
+        {data.total === 0 && <Link href="/scenarios" className="analysis-link">Mở kịch bản →</Link>}
         {search && <button className="analysis-button" onClick={() => onSearch("")}>Hiện toàn bộ trang này</button>}
       </div>}
       <AnalysisPager page={page} size={size} total={data.total} onPage={onPage} onSize={onSize} />

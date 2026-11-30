@@ -222,7 +222,7 @@ export function WorkspaceChatPanel({ workspaceId, writable = true, className, on
       >
         {hasOlder ? (
           <button type="button" onClick={loadOlder} disabled={loadingOlder}
-            className="self-center rounded-full px-3 py-[6px] text-[12px] font-semibold text-vehicsim-decision hover:bg-vehicsim-surface disabled:opacity-50">
+            className="self-center rounded-full border border-vehicsim-line-strong bg-vehicsim-surface px-3 py-[6px] text-[12px] font-semibold text-vehicsim-ink hover:bg-vehicsim-soft disabled:opacity-50">
             {loadingOlder ? "Đang tải…" : "Xem tin cũ hơn"}
           </button>
         ) : (

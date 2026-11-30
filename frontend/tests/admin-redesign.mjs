@@ -32,7 +32,10 @@ try {
     requests.push({path:p,method:req.method(),query:Object.fromEntries(url.searchParams)});
     if(p==="/auth/login")return reply({access_token:"admin-browser-fixture-token",token_type:"bearer",expires_in:3600,user:{...actor,role}});
     if(p==="/auth/me")return reply({...actor,role});
-    if(p==="/vehicsim/context")return reply({project:{id:999999,name:"UI Fixture"},workspace:null,vehicle:{id:1,name:"Audi e-tron"},system:{id:1,name:"AEB",baseline:null},versions:[],families:[],parameters:[],reviewer_projects:[],reviewer_can_decide:false});
+    if(req.method()==="POST"&&p==="/auth/logout")return reply({});
+    if(req.method()==="GET"&&p==="/auth/mfa/status")return reply({enabled:false});
+    if(req.method()==="GET"&&p==="/vehicsim/my-workspaces")return reply([]);
+    if(p==="/vehicsim/context")return reply({project:{id:999999,name:"UI Fixture"},workspace:null,vehicle:{id:1,name:"Audi e-tron"},system:{id:1,name:"AEB",baseline:null},versions:[],families:[],parameters:[],reviewer_projects:[],reviewer_can_decide:false,project_writable:true});
     if(p==="/vehicsim/projects")return reply({items:[],total:0,page:1,page_size:20,active_count:0,archived_count:0});
     if(p==="/vehicsim/notifications")return reply({items:[],unread_count:0});
     if(p.startsWith("/vehicsim/admin/")){

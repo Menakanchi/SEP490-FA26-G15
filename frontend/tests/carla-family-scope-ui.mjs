@@ -28,7 +28,7 @@ try {
     const reply = (body, status = 200) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body), headers: { "Access-Control-Allow-Origin": "*" } });
     if (req.method() === "OPTIONS") return route.fulfill({ status: 204, headers: { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization,content-type,x-vehicsim-project", "Access-Control-Allow-Methods": "GET,POST,DELETE,OPTIONS" } });
     if (path === "/auth/me") return reply({ id: 1, email: "fixture@example.invalid", full_name: "Fixture", role: "ADMIN", is_active: true });
-    if (path === "/vehicsim/context") return reply({ project: { id: selectedProject, name: `Project ${selectedProject}` }, workspace: null, vehicle: { id: 1, name: "Xe" }, simulator: "carla-0.9.16-xosc16", system: { id: 1, name: "AEB", baseline: { id: 1, label: "v1" } }, versions: [], parameters: [], families: families[selectedProject], reviewer_projects: [], reviewer_can_decide: true });
+    if (path === "/vehicsim/context") return reply({ project: { id: selectedProject, name: `Project ${selectedProject}` }, workspace: null, vehicle: { id: 1, name: "Xe" }, simulator: "carla-0.9.16-xosc16", system: { id: 1, name: "AEB", baseline: { id: 1, label: "v1" } }, versions: [], parameters: [], families: families[selectedProject], reviewer_projects: [], reviewer_can_decide: true, project_writable: true });
     if (path === "/vehicsim/carla/status") return reply({ connected: false, configured: true, compatible: true, scenario_runner: true, simulator: "carla-0.9.16-xosc16" });
     if (path === "/vehicsim/carla/run-projects") return reply([{ id: 1, name: "Project 1", run_count: 1 }, { id: 2, name: "Project 2", run_count: 1 }]);
     if (path === "/vehicsim/carla/runs") {

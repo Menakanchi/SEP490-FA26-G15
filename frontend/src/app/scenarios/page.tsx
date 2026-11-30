@@ -7,7 +7,7 @@ import { ChevronDown, Pencil, Play, Trash2, X } from "lucide-react";
 import { VehicSimPage } from "@/components/VehicSimPage";
 import { useVehicSimContext } from "@/components/VehicSimContext";
 import { FamilyForm } from "@/components/FamilyForm";
-import { EmptyState, ErrorNote, Pagination, PillButton, Tag, cx, fmt, simulatorLabel, TableScroll } from "@/components/VehicSimUi";
+import { EmptyState, ErrorNote, Pagination, PillButton, Tag, compactActionClass, cx, fmt, simulatorLabel, TableScroll } from "@/components/VehicSimUi";
 import { vi, viSummary, viTime, viWeather } from "@/components/vehicsimI18n";
 import { vehicsimApi } from "@/services/vehicsim";
 import type { ActiveFamilyRun, FamilyItem, FamilyVariantList, FamilyVersion, RiskLabel, TimeOfDay, Weather } from "@/types/vehicsim";
@@ -304,7 +304,7 @@ export default function ScenarioFamiliesPage() {
               }
             }}
           />
-          <button type="button" onClick={() => setEditing(null)} className="self-end text-[12px] font-semibold text-vehicsim-muted hover:underline">
+          <button type="button" onClick={() => setEditing(null)} className={cx(compactActionClass, "self-end")}>
             Hủy sửa
           </button>
         </div>
@@ -412,9 +412,9 @@ export default function ScenarioFamiliesPage() {
                     onClick={() => toggleVariants(f)}
                     aria-expanded={openVariants === f.id}
                     title="Bấm để xem danh sách biến thể"
-                    className="group flex w-[85px] shrink-0 cursor-pointer flex-col gap-[2px] text-left"
+                    className="group flex w-[85px] shrink-0 cursor-pointer flex-col gap-[2px] rounded-md border border-solid border-vehicsim-line-strong bg-vehicsim-surface px-1.5 py-1 text-left hover:bg-vehicsim-soft"
                   >
-                    <span className="text-[13px] font-bold text-vehicsim-ink group-hover:text-vehicsim-decision group-hover:underline">
+                    <span className="text-[13px] font-bold text-vehicsim-ink group-hover:text-vehicsim-decision">
                       {shown.variants} biến thể
                     </span>
                     {shown.risk_counts && (
@@ -438,7 +438,7 @@ export default function ScenarioFamiliesPage() {
                         onClick={() => toggleRuns(f)}
                         aria-expanded={openRuns === f.id}
                         title="Bấm để xem và hủy từng lượt đang chờ / đang chạy"
-                        className="cursor-pointer text-left font-semibold text-vehicsim-decision hover:underline text-[11px]"
+                        className={cx(compactActionClass, "flex-col items-start text-left text-[11px]")}
                       >
                         {waitingRunsLines(f.runs).map((line) => (
                           <span key={line} className="block">
@@ -687,7 +687,7 @@ function ActiveRuns({
   return (
     <div className="border-b border-solid border-vehicsim-line bg-vehicsim-soft px-5 py-4">
       <div className="mb-3 flex items-center justify-end">
-        <button type="button" onClick={onClose} className="shrink-0 text-[12px] font-semibold text-vehicsim-muted hover:text-vehicsim-ink">
+        <button type="button" onClick={onClose} className={cx(compactActionClass, "shrink-0")}>
           Đóng
         </button>
       </div>

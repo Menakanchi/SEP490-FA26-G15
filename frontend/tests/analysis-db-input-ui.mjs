@@ -40,10 +40,10 @@ try {
   return reply({detail:"Outside DB-flow HTTP fixture"},404);
  });
  page=await ctx.newPage();page.setDefaultTimeout(15000);page.on("pageerror",e=>errors.push(e.message));
- const home=async()=>{await page.goto(base+"/analysis/failures?view=runs&q=preserved");await page.getByRole("button",{name:"Họ kiểm thử · CP",exact:true}).click();await page.getByRole("button",{name:/Biến thể 12 · ID 1033/}).click()};
+ const home=async()=>{await page.goto(base+"/analysis/failures?view=runs&q=preserved");await page.getByRole("link",{name:/Họ kiểm thử · CP/}).click();await page.getByRole("button",{name:/Biến thể 12 · ID 1033/}).click()};
  const run=(id)=>page.getByRole("row").filter({hasText:`Lượt ${id}`});
  const shot=async name=>{await page.screenshot({path:path.join(output,name+".png"),fullPage:true});screenshots.push(name+".png")};
- await page.goto(base+"/analysis/failures");await page.getByRole("button",{name:"Họ kiểm thử · CP",exact:true}).waitFor();
+ await page.goto(base+"/analysis/failures");await page.getByRole("link",{name:/Họ kiểm thử · CP/}).waitFor();
  const hidden=["Phân tích theo nguồn kết quả","Kết quả phân tích trước đây","Kết quả đã lưu và chuẩn bị tập bàn giao"];
  for(const name of hidden)assert.equal(await page.getByText(name,{exact:true}).isVisible(),false,name);
  await shot("default-desktop");await page.setViewportSize({width:375,height:900});for(const name of hidden)assert.equal(await page.getByText(name,{exact:true}).isVisible(),false,name);assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));await shot("default-mobile");await page.setViewportSize({width:1440,height:1000});

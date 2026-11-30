@@ -30,9 +30,11 @@ try{
     requests.push({path:p,method:req.method(),query:Object.fromEntries(url.searchParams)});
     if(p==="/auth/login")return reply({access_token:"users-table-fixture-only",token_type:"bearer",expires_in:3600,user:{...actor,role}});
     if(p==="/auth/me")return reply({...actor,role});
+    if(req.method()==="GET"&&p==="/auth/mfa/status")return reply({enabled:false});
+    if(req.method()==="GET"&&p==="/vehicsim/my-workspaces")return reply([]);
     if(p==="/vehicsim/notifications")return reply({items:[],unread_count:0});
     if(p==="/vehicsim/projects")return reply({items:[],total:0,page:1,page_size:20,active_count:0,archived_count:0});
-  if(p==="/vehicsim/context")return reply({project:{id:1,name:"Fixture"},workspace:null,vehicle:{id:1,name:"Fixture"},system:{id:1,baseline:null},versions:[],families:[],parameters:[],reviewer_projects:[],reviewer_can_decide:false});
+  if(p==="/vehicsim/context")return reply({project:{id:1,name:"Fixture"},workspace:null,vehicle:{id:1,name:"Fixture"},system:{id:1,baseline:null},versions:[],families:[],parameters:[],reviewer_projects:[],reviewer_can_decide:false,project_writable:true});
     if(p==="/vehicsim/admin/users"&&req.method()==="POST"){
       const body=req.postDataJSON();writes.push({path:p,method:"POST",body});
       const row={...body,id:1000001,full_name:[body.last_name,body.middle_name,body.first_name].filter(Boolean).join(" "),created_date:"2026-11-13T10:00:00"};

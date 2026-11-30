@@ -32,12 +32,14 @@ try{
   if(req.method()==="OPTIONS")return route.fulfill({status:204,headers:{"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"authorization,content-type","Access-Control-Allow-Methods":"GET,POST,OPTIONS"}});
   if(p==="/auth/login")return reply({access_token:"admin-entry-fixture-only",token_type:"bearer",expires_in:3600,user:{...actor,role}});
   if(p==="/auth/me")return reply({...actor,role});
+  if(req.method()==="GET"&&p==="/auth/mfa/status")return reply({enabled:false});
+  if(req.method()==="GET"&&p==="/vehicsim/my-workspaces")return reply([]);
   if(p==="/vehicsim/notifications")return reply({items:[],unread_count:0});
   if(p==="/vehicsim/workspaces")return reply([]);
   if(p==="/vehicsim/projects")return reply({items:[],total:0,page:1,page_size:20,active_count:0,archived_count:0});
   if(p==="/vehicsim/vehicles")return reply([vehicle]);
   if(p==="/vehicsim/vehicles/8")return reply({...vehicle,physics:{drag_coefficient:null,center_of_mass_m:null,tire_friction:null,max_brake_torque_nm:null,wheelbase_m:null,max_speed_mps:null},sensors:[],usage:[]});
-  if(p==="/vehicsim/context")return reply({project:{id:1,name:"Fixture"},workspace:null,vehicle:{id:1,name:"Fixture"},simulator:currentSimulator,system:{id:1,baseline:dashboardVersions[0]},versions:dashboardVersions,families:[],parameters:[],reviewer_projects:[],reviewer_can_decide:false});
+  if(p==="/vehicsim/context")return reply({project:{id:1,name:"Fixture"},workspace:null,vehicle:{id:1,name:"Fixture"},simulator:currentSimulator,system:{id:1,baseline:dashboardVersions[0]},versions:dashboardVersions,families:[],parameters:[],reviewer_projects:[],reviewer_can_decide:false,project_writable:true});
   if(p==="/vehicsim/families")return reply([dashboardFamily()]);
   if(p==="/vehicsim/regression")return reply({items:[],kpis:{total:0,passed:0,failed:0,running:0}});
   if(p==="/vehicsim/recommendations")return reply([]);

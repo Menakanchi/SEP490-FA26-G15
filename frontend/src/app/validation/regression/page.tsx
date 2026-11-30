@@ -213,14 +213,14 @@ export default function RegressionListPage() {
                   <span className="flex w-[180px] shrink-0 items-center justify-end gap-2 pr-2" onClick={(e) => e.stopPropagation()}>
                     <Link
                       href={`/validation/regression/${i.id}`}
-                      className="inline-flex h-7 items-center justify-center rounded-lg border border-solid border-slate-200 bg-white px-2.5 text-[11.5px] font-bold text-slate-700 hover:bg-slate-100 hover:text-slate-900 transition whitespace-nowrap shadow-xs"
+                      className="inline-flex min-h-7 items-center justify-center px-2.5 text-[11.5px] font-bold text-vehicsim-decision underline underline-offset-2 whitespace-nowrap"
                     >
                       Chi tiết
                     </Link>
                     {(i.status === "PASSED" || i.status === "FAILED") && (
                       <Link
                         href={conclusion(i.id)}
-                        className="inline-flex h-7 items-center justify-center rounded-lg bg-vehicsim-decision px-2.5 text-[11.5px] font-bold text-white hover:bg-vehicsim-decision/90 transition whitespace-nowrap shadow-xs"
+                        className="inline-flex min-h-7 items-center justify-center px-2.5 text-[11.5px] font-bold text-vehicsim-decision underline underline-offset-2 whitespace-nowrap"
                       >
                         {isExperiencer ? "Kết luận" : "Khuyến nghị"}
                       </Link>

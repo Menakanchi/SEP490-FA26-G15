@@ -531,7 +531,7 @@ export default function WorkspaceTasksPage() {
                               type="button"
                               disabled={busy}
                               onClick={() => startEdit(t)}
-                              className="rounded-full px-3 py-[6px] text-[12px] font-semibold text-vehicsim-decision hover:bg-vehicsim-soft disabled:opacity-40"
+                              className="rounded-full border border-vehicsim-line-strong bg-vehicsim-surface px-3 py-[6px] text-[12px] font-semibold text-vehicsim-ink hover:bg-vehicsim-soft disabled:opacity-40"
                             >
                               Sửa
                             </button>
@@ -540,7 +540,7 @@ export default function WorkspaceTasksPage() {
                               disabled={busy || t.report_count > 0}
                               title={t.report_count > 0 ? "Task đã có báo cáo, không xoá được" : undefined}
                               onClick={() => remove(t)}
-                              className="rounded-full px-3 py-[6px] text-[12px] font-semibold text-vehicsim-danger hover:bg-vehicsim-danger-bg disabled:cursor-not-allowed disabled:opacity-40"
+                              className="rounded-full border border-vehicsim-danger/40 bg-vehicsim-surface px-3 py-[6px] text-[12px] font-semibold text-vehicsim-danger hover:bg-vehicsim-danger-bg disabled:cursor-not-allowed disabled:opacity-40"
                             >
                               Xoá
                             </button>
@@ -550,7 +550,7 @@ export default function WorkspaceTasksPage() {
                             type="button"
                             disabled={busy}
                             onClick={() => handleOpenStatusModal(t)}
-                            className="rounded-full px-3 py-[6px] text-[12px] font-semibold text-vehicsim-decision hover:bg-vehicsim-soft disabled:opacity-40"
+                            className="rounded-full border border-vehicsim-line-strong bg-vehicsim-surface px-3 py-[6px] text-[12px] font-semibold text-vehicsim-ink hover:bg-vehicsim-soft disabled:opacity-40"
                           >
                             Tiến độ
                           </button>
