@@ -90,9 +90,14 @@ class WorkspaceChatHttpMysqlTest {
     String event(BufferedReader reader) throws Exception {
         return CompletableFuture.supplyAsync(() -> {
             try {
-                StringBuilder result = new StringBuilder();
-                for (String line; (line = reader.readLine()) != null && !line.isEmpty();) result.append(line).append('\n');
-                return result.toString();
+                // Skip comment-only frames (heartbeat, ":probe" when the stream limit is hit); EventSource ignores them too.
+                for (;;) {
+                    StringBuilder result = new StringBuilder();
+                    String line;
+                    while ((line = reader.readLine()) != null && !line.isEmpty()) result.append(line).append('\n');
+                    String frame = result.toString();
+                    if (line == null || frame.lines().anyMatch(l -> !l.startsWith(":"))) return frame;
+                }
             } catch (Exception e) { throw new RuntimeException(e); }
         }).get(10, TimeUnit.SECONDS);
     }

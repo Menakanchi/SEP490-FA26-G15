@@ -186,8 +186,12 @@ class MainFlowMysqlTest {
         }
         jdbc.update("UPDATE workspaces SET manager_id=? WHERE id=?",managerId,workspaceId);
         String manager=login("audit-manager@example.invalid");
-        json("POST",BASE+"/workspaces/"+workspaceId+"/members",manager,Json.obj("user_id",engineerId,"role","ENGINEER"),201);
-        json("POST",BASE+"/workspaces/"+workspaceId+"/members",manager,Json.obj("user_id",reviewerId,"role","REVIEWER"),201);
+        // ADR-078: for an EXPERIENCER account the Manager only proposes a role; Admin approves, which grants it and adds the member.
+        String adminToken=login("audit-admin@example.invalid");
+        long engineerRequest=id(json("POST",BASE+"/workspaces/"+workspaceId+"/role-requests",manager,Json.obj("user_id",engineerId,"role","ENGINEER"),200),"id");
+        long reviewerRequest=id(json("POST",BASE+"/workspaces/"+workspaceId+"/role-requests",manager,Json.obj("user_id",reviewerId,"role","REVIEWER"),200),"id");
+        json("POST",BASE+"/admin/workspace-role-requests/"+engineerRequest+"/decision",adminToken,Json.obj("approve",true),200);
+        json("POST",BASE+"/admin/workspace-role-requests/"+reviewerRequest+"/decision",adminToken,Json.obj("approve",true),200);
         user("audit-outsider@example.invalid","ENGINEER");
         bootstrap.ensureDefaultProject(admin); // Repeated bootstrap must never grant outsiders membership.
         String engineer=login("audit-engineer@example.invalid"),reviewer=login("audit-reviewer@example.invalid");

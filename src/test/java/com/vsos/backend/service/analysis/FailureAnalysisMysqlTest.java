@@ -37,7 +37,9 @@ class FailureAnalysisMysqlTest {
                 .replace("CREATE DATABASE IF NOT EXISTS vehicsim ","CREATE DATABASE IF NOT EXISTS fa_ber1_test ")
                 .replace("USE vehicsim;","USE fa_ber1_test;");
         try(var connection=ds.getConnection()) {ScriptUtils.executeSqlScript(connection,new ByteArrayResource(base.getBytes(StandardCharsets.UTF_8)));}
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE()",Integer.class)).isEqualTo(34);
+        // Expected count comes from the schema file itself, so adding a table does not break this isolation check.
+        int schemaTables=(int)base.lines().filter(line->line.stripLeading().startsWith("CREATE TABLE")).count();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE()",Integer.class)).isEqualTo(schemaTables);
         // These four tables have just been created in this empty disposable DB; no historical rows exist.
         for(String table:List.of("fa_json_handoffs","fa_json_reports","fa_json_executions","fa_json_sources"))jdbc.execute("DROP TABLE "+table);
         try(var connection=ds.getConnection()) {ScriptUtils.executeSqlScript(connection,new org.springframework.core.io.FileSystemResource("database/mysql/migrations/020_2026-11-25_failure_analysis_json.sql"));}

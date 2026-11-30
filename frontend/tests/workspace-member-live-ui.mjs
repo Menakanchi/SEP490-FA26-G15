@@ -17,7 +17,9 @@ try {
   await context.route("**/*", async route => {
     const url = new URL(route.request().url());
     if (url.pathname.startsWith("/api/v1/") && ["localhost", "127.0.0.1"].includes(url.hostname)) {
-      return route.fulfill({ response: await route.fetch({ url: `${backend.origin}${url.pathname}${url.search}` }) });
+      // A request still in flight when the context closes must not crash the run after every check has passed.
+      return route.fetch({ url: `${backend.origin}${url.pathname}${url.search}` })
+        .then(response => route.fulfill({ response }), () => route.abort().catch(() => {}));
     }
     if (url.origin === frontend) return route.continue();
     return route.abort();
@@ -32,9 +34,14 @@ try {
   await page.waitForURL("**/workspace");
   await page.goto(`${frontend}/workspace/${workspace}`);
   await page.getByRole("button", { name: "+ Thêm thành viên" }).click();
-  const title = await page.getByRole("heading", { name: "Thành viên", exact: true }).boundingBox();
-  const manage = await page.getByRole("link", { name: "Quản lý thành viên" }).boundingBox();
-  assert(title && manage && (title.x + title.width <= manage.x || title.y + title.height <= manage.y));
+  // Opening the form focuses the email field and may scroll; measure both boxes in one frame so they share a scroll offset.
+  const heading = page.getByRole("heading", { name: "Thành viên", exact: true }), link = page.getByRole("link", { name: "Quản lý thành viên" });
+  await link.waitFor();
+  const [title, manage] = await Promise.all([heading.elementHandle(), link.elementHandle()]).then(([h, l]) => page.evaluate(([h, l]) => {
+    const box = el => { const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; };
+    return [box(h), box(l)];
+  }, [h, l]));
+  assert(title.x + title.width <= manage.x || title.y + title.height <= manage.y, JSON.stringify({ title, manage }));
   for (const [role, label] of [["engineer", "Kỹ sư"], ["reviewer", "Người duyệt"]]) {
     const email = `member-${role}-${index}@example.invalid`;
     await page.getByLabel("Email của người dùng cần thêm").fill(email);
