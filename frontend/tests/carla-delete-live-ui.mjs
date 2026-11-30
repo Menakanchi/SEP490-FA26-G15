@@ -36,6 +36,13 @@ try {
   await page.goto(`${frontend.origin}/analysis/carla?family=${family}`);
   await page.getByRole("tab", { name: "Lượt chạy", exact: true }).click();
   await page.getByText(`#${referenced}`, { exact: true }).waitFor();
+  const otherFamilyRun = first === 91100 ? 91112 : 91102;
+  assert.equal(await page.getByText(`#${otherFamilyRun}`, { exact: true }).count(), 0);
+  await page.getByLabel("Hiển thị tất cả họ").check();
+  await page.getByText(`#${otherFamilyRun}`, { exact: true }).waitFor();
+  await page.getByText("Hủy và xóa theo họ vẫn chỉ áp dụng cho", { exact: false }).waitFor();
+  await page.getByLabel("Hiển thị tất cả họ").uncheck();
+  assert.equal(await page.getByText(`#${otherFamilyRun}`, { exact: true }).count(), 0);
   await page.getByText("Quản lý họ kịch bản", { exact: true }).click();
   const bulk = page.getByRole("button", { name: "Xóa lượt baseline lỗi / đã hủy", exact: true });
   await page.getByText("Có 2 lượt baseline đủ điều kiện xóa", { exact: false }).waitFor();

@@ -11,10 +11,11 @@ const errors = [];
 const selectedProject = 1;
 let failNextRuns = false;
 const families = {
-  1: [{ id: 11, code: "PX", name: "Họ một" }, { id: 12, code: "PX2", name: "Họ hai" }],
+  1: [{ id: 11, code: "PX", name: "Họ một" }, { id: 12, code: "PX2", name: "Họ hai" }, { id: 13, code: "PX3", name: "Họ trống" }],
  2: [{ id: 21, code: "PY", name: "Họ project khác" }],
 };
 const runs = [
+  { id: 100, project_id: 1, scenario_id: 11, status: "STOPPED", purpose: "BASELINE", regression_test_id: null, optimization_trial_id: null, created_by_user_id: 1, has_references: false },
   { id: 101, project_id: 1, scenario_id: 12, status: "FAILED", purpose: "BASELINE", regression_test_id: null, optimization_trial_id: null, created_by_user_id: 1, has_references: false },
   { id: 201, project_id: 2, scenario_id: 21, status: "RUNNING", purpose: "BASELINE", regression_test_id: null, optimization_trial_id: null, created_by_user_id: 1 },
 ];
@@ -37,7 +38,8 @@ try {
     }
     if (path === "/vehicsim/notifications") return reply({ items: [], unread_count: 0 });
     if (path === "/vehicsim/families/12/carla-baselines/deletable") return reply({ scenario_id: 12, deletable_count: 1 });
-    if (path === "/vehicsim/families/11/carla-baselines/deletable") return reply({ scenario_id: 11, deletable_count: 0 });
+    if (path === "/vehicsim/families/11/carla-baselines/deletable") return reply({ scenario_id: 11, deletable_count: 1 });
+    if (path === "/vehicsim/families/13/carla-baselines/deletable") return reply({ scenario_id: 13, deletable_count: 0 });
     if (path === "/vehicsim/families/12/cancel" && req.method() === "POST") { writes.push(`${req.method()} ${path}${url.search}`); failNextRuns = true; return reply({ stopped: 1, stopping: 0 }); }
     if (path === "/vehicsim/families/12/baseline-runs" && req.method() === "DELETE") { writes.push(`${req.method()} ${path}${url.search}`); return reply({ deleted: 1, skipped_completed: 1, skipped_active: 0, skipped_in_use: 0, skipped_not_owner: 0 }); }
     if (req.method() !== "GET") { errors.push(`Unexpected write: ${req.method()} ${path}`); return reply({}, 405); }
@@ -49,11 +51,21 @@ try {
   await page.goto(`${base}/analysis/carla?family=999`);
   await page.getByRole("tab", { name: "Lượt chạy", exact: true }).click();
   assert.equal(await page.getByLabel("Họ kịch bản để quản lý").inputValue(), "11");
+  await page.getByText("#0100", { exact: true }).waitFor();
+  assert.equal(await page.getByText("#0101", { exact: true }).count(), 0);
+  await page.getByLabel("Họ kịch bản để quản lý").selectOption("13");
+  await page.getByText("Không có lượt của họ này trong danh sách gần đây.", { exact: false }).waitFor();
+  await page.getByLabel("Hiển thị tất cả họ").check();
+  await page.getByText("#0100", { exact: true }).waitFor();
+  await page.getByText("#0101", { exact: true }).waitFor();
   await page.getByLabel("Họ kịch bản để quản lý").selectOption("12");
+  assert.equal(await page.getByLabel("Hiển thị tất cả họ").isChecked(), false);
+  await page.getByText("#0101", { exact: true }).waitFor();
+  assert.equal(await page.getByText("#0100", { exact: true }).count(), 0);
   await page.getByText("Bộ lọc trên chỉ thay đổi danh sách", { exact: false }).waitFor();
   await page.getByText("Quản lý họ kịch bản", { exact: true }).click();
   await page.getByText("Có 1 lượt baseline đủ điều kiện xóa", { exact: false }).waitFor();
-  assert.equal(await page.getByRole("button", { name: "Hủy lượt chạy #0201" }).isDisabled(), true);
+  assert.equal(await page.getByRole("button", { name: "Hủy lượt chạy #0201" }).count(), 0);
   await page.getByRole("button", { name: "Hủy lượt đang chạy", exact: true }).click();
   await page.getByText("Đã hủy 1 lượt đang chờ", { exact: false }).waitFor();
   await page.getByText("Đã gửi yêu cầu hủy nhưng không tải lại được danh sách", { exact: false }).waitFor();
@@ -62,6 +74,7 @@ try {
   assert.deepEqual(writes, ["POST /vehicsim/families/12/cancel?simulator_type=CARLA", "DELETE /vehicsim/families/12/baseline-runs?simulator_type=CARLA"]);
   await page.getByLabel("Xem lượt chạy của project").selectOption("2");
   await page.getByText("Project 1", { exact: false }).first().waitFor();
+  await page.getByLabel("Hiển thị tất cả họ").check();
   assert.equal(await page.getByRole("button", { name: "Hủy lượt chạy #0201" }).isDisabled(), true);
   assert.equal(await page.getByLabel("Họ kịch bản để quản lý").inputValue(), "12");
   await page.addStyleTag({ content: "html { overflow-y: scroll; } ::-webkit-scrollbar { width: 15px; height: 15px; }" });
