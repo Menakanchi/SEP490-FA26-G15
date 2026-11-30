@@ -43,6 +43,8 @@ export interface CarlaRun {
   aeb_mode?: "ON" | "OFF";
   regression_test_id?: number | null;
   created_by_user_id?: number | null;
+  /** Có run, hồi quy hoặc phân tích tham chiếu; backend vẫn kiểm tra lại lúc xóa. */
+  has_references?: boolean;
 }
 
 /** Run đang chờ / đang chạy của một họ (GET /families/{id}/runs/active); run của regression/tối ưu chỉ dừng theo cả test / đợt. */

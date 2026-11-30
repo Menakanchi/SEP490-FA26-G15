@@ -19,9 +19,8 @@ const statusLabel = { PENDING: "Đang chờ", RUNNING: "Đang chạy", COMPLETED
 export function CarlaRunnerPanel({ tab, onViewRuns }: { tab: "run" | "history" | "result" | "telemetry"; onViewRuns: () => void }) {
   const { ctx, canWrite } = useVehicSimContext();
   const { user } = useAuth();
-  const archivedWorkspace = ctx?.reviewer_can_decide === false
-    && (user?.roleCode === "ENGINEER" || (user?.roleCode === "ADMIN" && ctx.workspace !== null));
-  const canEditRuns = ctx !== null && canWrite && !archivedWorkspace;
+  const archivedWorkspace = ctx !== null && ctx.project_writable === false;
+  const canEditRuns = ctx !== null && canWrite;
   const [connection, setConnection] = useState<CarlaStatus | null>(null);
   const [runs, setRuns] = useState<CarlaRun[] | null>(null);
   const [family, setFamily] = useState("");
@@ -49,6 +48,8 @@ export function CarlaRunnerPanel({ tab, onViewRuns }: { tab: "run" | "history" |
   const isAdmin = user?.roleCode === "ADMIN";
   const [projectFilter, setProjectFilter] = useState("");
   const [runProjects, setRunProjects] = useState<CarlaRunProject[]>([]);
+  const [deletePreview, setDeletePreview] = useState<{ familyId: string; projectId: number; count: number | null } | null>(null);
+  const [previewAttempt, setPreviewAttempt] = useState(0);
   useEffect(() => {
     if (isAdmin) void vehicsimApi.carlaRunProjects().then(setRunProjects).catch(() => setRunProjects([]));
   }, [isAdmin]);
@@ -91,6 +92,25 @@ export function CarlaRunnerPanel({ tab, onViewRuns }: { tab: "run" | "history" |
   const xoscProfile = /-xosc\d+$/.test(connection?.simulator ?? "");
   const familyId = ctx?.families.some(f => String(f.id) === family) ? family : String(ctx?.families[0]?.id ?? "");
   const familyName = ctx?.families.find(f => f.id === Number(familyId))?.name ?? `#${familyId}`;
+  const currentProjectId = ctx?.project.id;
+
+  useEffect(() => {
+    if (tab !== "history" || !canEditRuns || !familyId || currentProjectId == null) return;
+    let current = true;
+    const projectId = currentProjectId;
+    queueMicrotask(() => {
+      if (!current) return;
+      setDeletePreview(null);
+      void vehicsimApi.deletableCarlaBaselines(Number(familyId)).then(result => {
+        if (current) setDeletePreview({ familyId, projectId, count: result.scenario_id === Number(familyId) && Number.isSafeInteger(result.deletable_count) && result.deletable_count >= 0 ? result.deletable_count : null });
+      }).catch(() => {
+        if (current) setDeletePreview({ familyId, projectId, count: null });
+      });
+    });
+    return () => { current = false; };
+  }, [tab, canEditRuns, familyId, currentProjectId, runs, previewAttempt]);
+
+  const currentPreview = deletePreview?.familyId === familyId && deletePreview.projectId === currentProjectId ? deletePreview : null;
 
   const start = async () => {
     if (!familyId) return;
@@ -123,9 +143,10 @@ export function CarlaRunnerPanel({ tab, onViewRuns }: { tab: "run" | "history" |
   // Chỉ kết quả baseline lỗi / đã hủy, do chính mình tạo (ADMIN: của mọi người) mới xoá được; lượt hoàn thành là số liệu thật nên luôn giữ.
   // Backend kiểm lại toàn bộ; mốc của regression bị từ chối ở đó.
   const inCurrentProject = (run: CarlaRun) => !isAdmin || run.project_id === ctx?.project.id;
-  const deletable = (run: CarlaRun) => canEditRuns && inCurrentProject(run) && run.purpose === "BASELINE" && !run.regression_test_id && !run.optimization_trial_id
+  const deletionCandidate = (run: CarlaRun) => canEditRuns && inCurrentProject(run) && run.purpose === "BASELINE" && !run.regression_test_id && !run.optimization_trial_id
     && (run.status === "FAILED" || run.status === "STOPPED")
     && (isAdmin || (user != null && String(run.created_by_user_id) === user.id));
+  const deletable = (run: CarlaRun) => deletionCandidate(run) && run.has_references === false;
 
   const removeRun = async (run: CarlaRun) => {
     if (!window.confirm(`Xóa kết quả lượt ${runCode(run.id)} (${statusLabel[run.status]})? Log, ảnh và file cảm biến của lượt này bị xóa vĩnh viễn, không khôi phục được.`)) return;
@@ -250,14 +271,17 @@ export function CarlaRunnerPanel({ tab, onViewRuns }: { tab: "run" | "history" |
         {(familyId && canEditRuns || familyRuns.length > 0) && (
           <details className="mt-4 rounded-lg bg-vehicsim-soft px-4 py-3 text-[13px]">
             <summary className="cursor-pointer font-semibold text-vehicsim-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vehicsim-primary">Quản lý họ kịch bản</summary>
-            <p className="mt-2 max-w-[75ch] text-[12px] leading-relaxed text-vehicsim-muted">Hủy áp dụng cho lượt CARLA độc lập đang chờ hoặc chạy; xóa chỉ áp dụng cho lượt baseline CARLA lỗi hoặc đã hủy của họ {familyName}, kể cả lượt không hiển thị bên dưới. Lượt hoàn thành, hồi quy và tối ưu được giữ lại. Danh sách bên dưới có thể gồm nhiều họ kịch bản.</p>
+            <p className="mt-2 max-w-[75ch] text-[12px] leading-relaxed text-vehicsim-muted">Hủy áp dụng cho lượt CARLA độc lập đang chờ hoặc chạy. Xóa chỉ áp dụng cho lượt baseline CARLA lỗi hoặc đã hủy {isAdmin ? "" : "do bạn tạo "}của họ {familyName}, kể cả lượt không hiển thị bên dưới. Lượt hoàn thành, hồi quy, tối ưu và lượt đang được tham chiếu được giữ lại. Danh sách bên dưới có thể gồm nhiều họ kịch bản.</p>
             <div className="mt-3 flex flex-wrap gap-2">
               {familyRuns.length > 0 && <PillButton onClick={() => { setError(null); void vehicsimApi.downloadFamilyXosc(Number(familyId)).catch(e => setError(vi(e.message))); }} title="Tải .zip cho các lượt độc lập của họ này, gồm cả động học và CARLA">Tải .xosc lượt độc lập</PillButton>}
               {familyId && canEditRuns && <>
                 <PillButton className="text-vehicsim-danger" disabled={busy} onClick={() => void cancelFamily()} title="Hủy các lượt CARLA độc lập đang chờ hoặc đang chạy của họ này">Hủy lượt đang chạy</PillButton>
-                <PillButton className="text-vehicsim-danger" disabled={busy} onClick={() => void removeFamilyResults()} title="Xóa các lượt baseline CARLA bị lỗi hoặc đã hủy của họ này, kể cả các lượt không hiển thị; lượt hoàn thành được giữ">Xóa lượt baseline lỗi / đã hủy</PillButton>
+                <PillButton className="text-vehicsim-danger" disabled={busy || !currentPreview || currentPreview.count === null || currentPreview.count === 0} onClick={() => void removeFamilyResults()} title="Xóa các lượt baseline CARLA đủ điều kiện của họ này, kể cả các lượt không hiển thị">Xóa lượt baseline lỗi / đã hủy</PillButton>
               </>}
             </div>
+            {familyId && canEditRuns && <p role="status" className="mt-2 text-[12px] text-vehicsim-muted">
+              {!currentPreview ? "Đang kiểm tra các lượt có thể xóa…" : currentPreview.count === null ? <>Không kiểm tra được lượt có thể xóa. <button type="button" className="underline underline-offset-2" onClick={() => setPreviewAttempt(n => n + 1)}>Thử lại</button></> : currentPreview.count === 0 ? "Không có lượt baseline nào đủ điều kiện xóa trong họ này." : `Có ${currentPreview.count} lượt baseline đủ điều kiện xóa; trạng thái sẽ được kiểm tra lại khi xóa.`}
+            </p>}
           </details>
         )}
       <div className="mt-4 max-h-[420px] divide-y divide-vehicsim-line overflow-y-auto rounded-lg border border-vehicsim-line">
@@ -286,6 +310,7 @@ export function CarlaRunnerPanel({ tab, onViewRuns }: { tab: "run" | "history" |
                 <button className={cx(compactActionClass, "!border-vehicsim-danger/40 !text-vehicsim-danger")} disabled={busy} aria-label={`Xóa kết quả lượt ${runCode(run.id)}`}
                   onClick={() => void removeRun(run)}>Xóa</button>
               )}
+              {deletionCandidate(run) && run.has_references !== false && <span className="text-[12px] text-vehicsim-muted">{run.has_references ? "Đang được tham chiếu, không thể xóa" : "Chưa xác định được điều kiện xóa"}</span>}
               {(run.status === "PENDING" || run.status === "RUNNING") && run.regression_test_id == null && run.optimization_trial_id == null && (
                 <button className={cx(compactActionClass, "!border-vehicsim-danger/40 !text-vehicsim-danger")} disabled={!canEditRuns || !inCurrentProject(run) || cancelling.has(run.id)}
                   title={!inCurrentProject(run) ? "Chỉ hủy được lượt thuộc project đang mở" : undefined}

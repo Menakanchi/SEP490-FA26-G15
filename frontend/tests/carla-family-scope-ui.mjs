@@ -15,7 +15,7 @@ const families = {
  2: [{ id: 21, code: "PY", name: "Họ project khác" }],
 };
 const runs = [
-  { id: 101, project_id: 1, scenario_id: 12, status: "FAILED", purpose: "BASELINE", regression_test_id: null, optimization_trial_id: null, created_by_user_id: 1 },
+  { id: 101, project_id: 1, scenario_id: 12, status: "FAILED", purpose: "BASELINE", regression_test_id: null, optimization_trial_id: null, created_by_user_id: 1, has_references: false },
   { id: 201, project_id: 2, scenario_id: 21, status: "RUNNING", purpose: "BASELINE", regression_test_id: null, optimization_trial_id: null, created_by_user_id: 1 },
 ];
 try {
@@ -36,6 +36,8 @@ try {
       return reply(url.searchParams.has("project_id") ? runs.filter(run => run.project_id === Number(url.searchParams.get("project_id"))) : runs);
     }
     if (path === "/vehicsim/notifications") return reply({ items: [], unread_count: 0 });
+    if (path === "/vehicsim/families/12/carla-baselines/deletable") return reply({ scenario_id: 12, deletable_count: 1 });
+    if (path === "/vehicsim/families/11/carla-baselines/deletable") return reply({ scenario_id: 11, deletable_count: 0 });
     if (path === "/vehicsim/families/12/cancel" && req.method() === "POST") { writes.push(`${req.method()} ${path}${url.search}`); failNextRuns = true; return reply({ stopped: 1, stopping: 0 }); }
     if (path === "/vehicsim/families/12/baseline-runs" && req.method() === "DELETE") { writes.push(`${req.method()} ${path}${url.search}`); return reply({ deleted: 1, skipped_completed: 1, skipped_active: 0, skipped_in_use: 0, skipped_not_owner: 0 }); }
     if (req.method() !== "GET") { errors.push(`Unexpected write: ${req.method()} ${path}`); return reply({}, 405); }
@@ -50,6 +52,7 @@ try {
   await page.getByLabel("Họ kịch bản để quản lý").selectOption("12");
   await page.getByText("Bộ lọc trên chỉ thay đổi danh sách", { exact: false }).waitFor();
   await page.getByText("Quản lý họ kịch bản", { exact: true }).click();
+  await page.getByText("Có 1 lượt baseline đủ điều kiện xóa", { exact: false }).waitFor();
   assert.equal(await page.getByRole("button", { name: "Hủy lượt chạy #0201" }).isDisabled(), true);
   await page.getByRole("button", { name: "Hủy lượt đang chạy", exact: true }).click();
   await page.getByText("Đã hủy 1 lượt đang chờ", { exact: false }).waitFor();
