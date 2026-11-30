@@ -181,8 +181,9 @@ try {
  await page.goto(base+"/aeb?dataset_id=91");assert.equal(await page.getByRole("link",{name:"Bắt đầu",exact:true}).getAttribute("href"),"/aeb/mobo/new?dataset_id=91");
  await page.getByRole("link",{name:"Bắt đầu",exact:true}).click();await page.getByRole("heading",{name:"Tập đã chốt #91 · FA frozen fixture",exact:true}).waitFor();
  assert(await page.getByRole("button",{name:"Kịch bản kiểm thử",exact:true}).isDisabled());
- assert(await page.getByRole("button",{name:/Mô phỏng Động học/}).isDisabled());
- assert(await page.getByRole("button",{name:/Mô phỏng CARLA 3D/}).isDisabled());
+ // Từ 01/12/2026 chỉ chạy CARLA 3D: không còn nút chọn bộ động học, môi trường hiện dạng thông tin.
+ assert.equal(await page.getByRole("button",{name:/Mô phỏng Động học/}).count(),0);
+ await page.getByText("Mô phỏng CARLA 3D (OpenSCENARIO)",{exact:true}).waitFor();
  assert.equal(await page.locator('input[type="file"]').count(),0);
  for(const width of [1366,390,320]){await page.setViewportSize({width,height:844});await noOverflow();await page.screenshot({path:path.join(output,"frozen-dataset-"+width+".png")});}
  campaignStatus=409;await page.getByRole("button",{name:"Bắt đầu tối ưu trên CARLA 3D",exact:true}).click();await page.getByText("Fixture dataset digest changed",{exact:true}).waitFor();
@@ -198,7 +199,7 @@ try {
  const beforeV3Reads=datasetReads.length;
  await page.goto(base+`/aeb/mobo/new?handoff_id=${handoffId}&handoff_digest=${handoffDigest}`);
  await page.getByRole("heading",{name:"Tập bàn giao · FA frozen fixture",exact:true}).waitFor();
- assert(await page.getByRole("button",{name:"Kịch bản kiểm thử",exact:true}).isDisabled());assert(await page.getByRole("button",{name:/Mô phỏng CARLA 3D/}).isDisabled());
+ assert(await page.getByRole("button",{name:"Kịch bản kiểm thử",exact:true}).isDisabled());await page.getByText("Mô phỏng CARLA 3D (OpenSCENARIO)",{exact:true}).waitFor();
  assert.equal(await page.locator('input[type="file"]').count(),0);await page.getByText("Nguồn và miền tham số đã xác nhận",{exact:true}).click();await page.getByText("BRAKE_BUILDUP_RATE",{exact:true}).waitFor();
  await page.screenshot({path:path.join(output,"v3-campaign-320.png"),fullPage:true});
  v3Campaign=true;await page.getByRole("button",{name:"Bắt đầu tối ưu trên CARLA 3D",exact:true}).click();await page.waitForURL(url=>url.pathname==="/aeb/mobo"&&url.searchParams.get("run_id")==="1");

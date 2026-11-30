@@ -531,7 +531,7 @@ function TeamNav({ role }: { role: string }) {
         },
         {
           id: "workflow",
-          title: "Quy trình kiểm thử (5 bước)",
+          title: "Quy trình kiểm thử",
           groups: steps,
         },
         {
@@ -631,7 +631,7 @@ function ExperiencerNav() {
     },
     {
       id: "journey",
-      title: "Hành trình kiểm thử (5 bước)",
+      title: "Hành trình kiểm thử",
       groups: [
         step("SCENARIO", 1, "Thiết kế kịch bản", [
           { label: "Kịch bản mẫu", href: `${home}/start` },
