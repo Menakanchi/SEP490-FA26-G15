@@ -509,13 +509,14 @@ Task Manager giao cho Engineer / Reviewer. **Code dùng:** `WorkspaceTaskService
 |---|---|---|---|---|---|
 | `id` | BIGINT UNSIGNED | ✓ |  | PK; AI; UQ `uq_wt_id_project` | Khoá chính. |
 | `workspace_id` | BIGINT UNSIGNED | ✓ |  | FK → `workspaces` | Workspace. |
-| `project_id` | BIGINT UNSIGNED |  |  | UQ `uq_wt_id_project`; FK → `projects` | Project mà task nói tới (tuỳ chọn). Báo cáo của task phải cùng project này. |
+| `project_id` | BIGINT UNSIGNED |  |  | UQ `uq_wt_id_project`; FK → `projects` | Project mà task nói tới (tuỳ chọn). Báo cáo của task phải cùng project này. Task có cả project lẫn người nhận thì người nhận tự được thêm vào `project_members` khi giao hoặc đổi (ADR-083); task hiện ở trang project. |
 | `title` | VARCHAR(255) | ✓ |  |  | Tên task. |
 | `description` | TEXT |  |  |  | Mô tả. |
 | `priority` | ENUM | ✓ | `'MEDIUM'` |  | Độ ưu tiên. Giá trị: 'LOW', 'MEDIUM', 'HIGH', 'URGENT'. |
 | `status` | ENUM | ✓ | `'TODO'` |  | `TODO → IN_PROGRESS → REVIEW → DONE`. Giá trị: 'TODO', 'IN_PROGRESS', 'REVIEW', 'DONE'. |
 | `progress_pct` | TINYINT UNSIGNED | ✓ | `0` |  | Tiến độ 0–100 (`ck_wt_progress`). |
 | `assigned_to_user_id` | BIGINT UNSIGNED |  |  | FK → `users` | Người được giao (Engineer / Reviewer). |
+| `started_at` | DATETIME |  |  |  | Ngày bắt đầu: lúc người phụ trách hiện tại được giao; đổi sang người khác thì tính lại, bỏ người nhận (hoặc gỡ khỏi project) thì về NULL (ADR-084). |
 | `created_by_user_id` | BIGINT UNSIGNED | ✓ |  | FK → `users` | Manager giao. |
 | `due_date` | DATE |  |  |  | Hạn. |
 | `created_date` | DATETIME | ✓ | `CURRENT_TIMESTAMP` |  | Lúc tạo. |
@@ -1223,6 +1224,7 @@ Cùng một PR (luật mềm ở `AGENTS.md`):
 | `036_2026-12-01_account_request_delivery.sql` | Thêm lease / số lần thử gửi email cho `account_request_items`; chạy sau 035. Số cũ 034. |
 | `037_2026-12-01_simulation_run_repetition_index.sql` | Thêm chỉ mục `idx_sr_repetition` cho `simulation_runs`; không đổi dữ liệu. Số cũ 035. |
 | `038_2026-12-01_task_report_attachments.sql` | Thêm bảng `task_report_attachments` (một tệp kèm mỗi báo cáo công việc), 44 → 45 bảng. Số cũ 036 trên nhánh. |
+| `039_2026-12-04_task_started_at.sql` | Thêm cột `workspace_tasks.started_at` (ngày bắt đầu tính từ lúc có người phụ trách); dữ liệu cũ lấy `created_date` cho task đang có người nhận; không đổi số bảng. |
 
 Hai nhánh có migration trùng số **019 và 020**. Xác định bằng **tên file đầy đủ**, không bỏ một file vì số đã có. DB đang ở mốc 018 cần cả sáu file 019–022 ở trên và 023 trước verification từ dataset nhiều seed; DB mới từ schema hiện tại đã chứa chúng. Không tự chạy lại migration ALTER TABLE trên DB đã nâng. Migration 023 chỉ đổi thành phần của một UNIQUE, giữ 445 cột, 86 FK, 37 CHECK và 48 UNIQUE; chưa tự áp vào DB nhóm.
 

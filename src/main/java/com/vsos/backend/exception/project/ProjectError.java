@@ -48,7 +48,8 @@ public enum ProjectError {
     MEMBER_IDS_REQUIRED(BAD_REQUEST, "Chọn ít nhất một thành viên để thêm vào project."),
     MEMBER_IDS_TOO_MANY(BAD_REQUEST, "Mỗi lần chỉ thêm tối đa %d thành viên vào project."),
     MEMBER_NOT_IN_WORKSPACE(BAD_REQUEST, "Tài khoản #%s không phải thành viên đang hoạt động của workspace nên chưa thêm vào project được."),
-    PROJECT_MEMBER_NOT_FOUND(NOT_FOUND, "Tài khoản #%s không thuộc project này.");
+    PROJECT_MEMBER_NOT_FOUND(NOT_FOUND, "Tài khoản #%s không thuộc project này."),
+    MEMBER_OPEN_TASKS_UNCONFIRMED(CONFLICT, "Người này còn %d task chưa xong trong project. Xem danh sách task rồi xác nhận gỡ.");
 
     private final HttpStatus status;
     private final String message;

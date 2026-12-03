@@ -160,6 +160,10 @@ public class ProjectRepository {
         return true;
     }
 
+    public boolean isProjectMember(long projectId, long userId) {
+        return db.first("SELECT 1 AS ok FROM project_members WHERE project_id = ? AND user_id = ?", projectId, userId) != null;
+    }
+
     /** Người này có ở workspace không (mọi trạng thái workspace: người đã ở workspace lưu trữ vẫn xem được lịch sử). */
     public boolean isWorkspaceMember(long workspaceId, long userId) {
         return db.first("SELECT 1 AS ok FROM workspace_members WHERE workspace_id = ? AND user_id = ?", workspaceId, userId) != null;
@@ -172,6 +176,25 @@ public class ProjectRepository {
                   FROM workspaces w JOIN users u ON u.id = w.manager_id
                  WHERE w.id = ?
                 """.formatted(FULL_NAME.formatted("u")), workspaceId);
+    }
+
+    /** Task chưa xong của người này trong project (ADR-084), cũ nhất trước; {@code lock} khoá các dòng khi sắp bỏ người nhận. */
+    public List<Row> openTasksOf(long projectId, long userId, boolean lock) {
+        return db.list("""
+                SELECT t.id, t.title, t.status, t.priority, t.progress_pct, t.due_date, t.started_at,
+                       (t.due_date IS NOT NULL AND t.due_date < CURDATE()) AS overdue
+                  FROM workspace_tasks t
+                 WHERE t.project_id = ? AND t.assigned_to_user_id = ? AND t.status <> 'DONE'
+                 ORDER BY t.id
+                """ + (lock ? " FOR UPDATE" : ""), projectId, userId);
+    }
+
+    /** Bỏ người nhận khỏi task chưa xong của người này trong project; ngày bắt đầu về NULL, tiến độ giữ nguyên. Trả số task. */
+    public int unassignOpenTasksOf(long projectId, long userId) {
+        return db.update("""
+                UPDATE workspace_tasks SET assigned_to_user_id = NULL, started_at = NULL
+                 WHERE project_id = ? AND assigned_to_user_id = ? AND status <> 'DONE'
+                """, projectId, userId);
     }
 
     public int removeProjectMember(long projectId, long userId) {

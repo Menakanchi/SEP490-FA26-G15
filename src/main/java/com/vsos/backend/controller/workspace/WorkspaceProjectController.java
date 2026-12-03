@@ -2,6 +2,7 @@ package com.vsos.backend.controller.workspace;
 
 import com.vsos.backend.dto.project.ProjectDtos.AddProjectMembersRequest;
 import com.vsos.backend.dto.project.ProjectDtos.DeleteProjectRequest;
+import com.vsos.backend.dto.project.ProjectDtos.OpenTaskItem;
 import com.vsos.backend.dto.project.ProjectDtos.ProjectMembers;
 import com.vsos.backend.dto.project.ProjectDtos.ProjectItem;
 import com.vsos.backend.dto.project.ProjectDtos.ProjectRequest;
@@ -61,10 +62,19 @@ public class WorkspaceProjectController {
         return projects.addManagedMembers(memberWriter(user), workspaceId, projectId, body.userIds());
     }
 
+    /** Task chưa xong của một thành viên trong project: Manager xem trước khi gỡ (ADR-084). */
+    @GetMapping("/{projectId}/members/{memberUserId}/open-tasks")
+    public List<OpenTaskItem> memberOpenTasks(@PathVariable long workspaceId, @PathVariable long projectId, @PathVariable long memberUserId,
+                                              @AuthenticationPrincipal UserDetails user) {
+        return projects.memberOpenTasks(VehicSimAccess.requireMemberManager(user), workspaceId, projectId, memberUserId);
+    }
+
+    /** {@code confirm_open_tasks}: số task chưa xong Manager đã xem; các task đó trở về chưa giao ai khi gỡ. */
     @DeleteMapping("/{projectId}/members/{memberUserId}")
     public ProjectMembers removeMember(@PathVariable long workspaceId, @PathVariable long projectId, @PathVariable long memberUserId,
+                                       @RequestParam(name = "confirm_open_tasks", defaultValue = "0") int confirmOpenTasks,
                                        @AuthenticationPrincipal UserDetails user) {
-        return projects.removeManagedMember(memberWriter(user), workspaceId, projectId, memberUserId);
+        return projects.removeManagedMember(memberWriter(user), workspaceId, projectId, memberUserId, confirmOpenTasks);
     }
 
     @PatchMapping("/{projectId}")

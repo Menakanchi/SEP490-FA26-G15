@@ -16,6 +16,8 @@ try {
     let workspaceMembers = 2;
     const writes = [];
     const memberCalls = [];
+    const taskPosts = [];
+    let projectTasks = [];
     // Backend chỉ trả danh sách người còn thêm được cho Manager.
     const roster = () => ({
       members: members.map((m) => ({ ...m, joined_at: "2026-12-03T08:00:00", added_by_name: "Quản lý" })),
@@ -48,7 +50,29 @@ try {
           projects: [{ id: 10, name: "Project demo", status: "ACTIVE", owner: { id: 7, full_name: "Quản lý", email: "manager@example.invalid" }, member_count: members.length, created_date: "2026-12-01T00:00:00" }],
         });
       }
-      if (path === "/vehicsim/workspaces/1/members") return reply([]);
+      if (path === "/vehicsim/workspaces/1/members") {
+        return reply(candidatesAll.map((c) => ({ ...c, is_active: true, joined_at: "2026-12-01T00:00:00", added_by: null, project_count: 0, owned_project_count: 0, open_task_count: 0 })));
+      }
+      if (path === "/vehicsim/workspaces/1/tasks") {
+        if (req.method() === "GET") {
+          const own = role === "MANAGER" ? projectTasks : projectTasks.filter((t) => t.assignee?.id === 8);
+          return reply(own);
+        }
+        if (req.method() === "POST") {
+          const body = req.postDataJSON();
+          taskPosts.push(body);
+          const c = candidatesAll.find((x) => x.user_id === body.assignee_id);
+          // Backend: task có project + người nhận → người nhận tự vào thành viên project.
+          if (c && body.project_id === 10 && !members.some((m) => m.user_id === c.user_id)) members.push({ user_id: c.user_id, full_name: c.full_name, email: c.email, role: c.role });
+          const task = { id: 70 + taskPosts.length, title: body.title, description: body.description, priority: body.priority, status: "TODO", progress_pct: 0,
+            assignee: c ? { id: c.user_id, full_name: c.full_name, email: c.email } : null, project: { id: 10, name: "Project demo" },
+            started_at: c ? "2026-12-04T08:00:00" : null,
+            created_by: { id: 7, full_name: "Quản lý", email: "manager@example.invalid" }, due_date: null, overdue: false, report_count: 0,
+            created_date: "2026-12-04T00:00:00", updated_at: "2026-12-04T00:00:00" };
+          projectTasks.push(task);
+          return reply(task, 201);
+        }
+      }
       if (path === "/vehicsim/workspaces/1/projects/10" && req.method() === "GET") {
         return reply({ id: 10, name: "Project demo", status: "ACTIVE", description: "Mô tả project", vehicle_id: 1, vehicle_name: "Xe demo", baseline_label: "v1.0", family_count: 2, run_count: 0, regression_count: 0, created_date: "2026-12-01T00:00:00", updated_at: "2026-12-02T00:00:00" });
       }
@@ -66,10 +90,21 @@ try {
           return reply(roster());
         }
       }
+      const openTasksOf = (userId) => projectTasks.filter((t) => t.assignee?.id === userId && t.status !== "DONE");
+      const openTasksRoute = path.match(/^\/vehicsim\/workspaces\/1\/projects\/10\/members\/(\d+)\/open-tasks$/);
+      if (openTasksRoute && req.method() === "GET") {
+        return reply(openTasksOf(Number(openTasksRoute[1])).map((t) => ({ id: t.id, title: t.title, status: t.status, priority: t.priority, progress_pct: t.progress_pct, due_date: t.due_date, overdue: t.overdue, started_at: t.started_at })));
+      }
       const del = path.match(/^\/vehicsim\/workspaces\/1\/projects\/10\/members\/(\d+)$/);
       if (del && req.method() === "DELETE") {
-        writes.push({ method: "DELETE", id: Number(del[1]) });
-        members = members.filter((m) => m.user_id !== Number(del[1]));
+        const userId = Number(del[1]);
+        const open = openTasksOf(userId);
+        const confirmed = Number(url.searchParams.get("confirm_open_tasks") ?? 0);
+        if (open.length !== confirmed) return reply({ detail: `Người này còn ${open.length} task chưa xong trong project. Xem danh sách task rồi xác nhận gỡ.` }, 409);
+        writes.push({ method: "DELETE", id: userId, confirmed });
+        // Backend: task chưa xong của người bị gỡ về chưa giao ai, ngày bắt đầu trống.
+        for (const t of open) { t.assignee = null; t.started_at = null; }
+        members = members.filter((m) => m.user_id !== userId);
         return reply(roster());
       }
       return reply([], req.method() === "GET" ? 200 : 405);
@@ -123,8 +158,42 @@ try {
     await page.goto(base + "/workspace/1/projects/10");
     await page.getByRole("button", { name: "Gỡ Kỹ sư Một khỏi project" }).click();
     await page.getByText("Đã gỡ Kỹ sư Một khỏi project.").waitFor();
-    assert.deepEqual(writes[1], { method: "DELETE", id: 8 });
+    assert.deepEqual(writes[1], { method: "DELETE", id: 8, confirmed: 0 });
     assert.equal(await table.locator("div.flex.min-h-\\[52px\\]").count(), 1);
+
+    // Giao task ngay trong project (ADR-083): không có ô chọn project, người nhận chưa thuộc project sẽ được thêm.
+    await page.getByRole("button", { name: "+ Giao task" }).click();
+    await page.getByText("không cần chọn project").waitFor();
+    assert.equal(await page.getByLabel("Project", { exact: true }).count(), 0, "giao trong project không có ô chọn project");
+    await page.getByLabel("Tên task", { exact: false }).fill("Task trong project");
+    const assignee = page.getByLabel("Người nhận").first();
+    const option = assignee.locator("option", { hasText: "Kỹ sư Một" });
+    assert.match(await option.innerText(), /sẽ được thêm vào project/, "người chưa thuộc project được ghi chú sẽ được thêm");
+    await assignee.selectOption(await option.getAttribute("value"));
+    await page.getByRole("button", { name: "Giao task", exact: true }).click();
+    await page.getByText("Đã giao task “Task trong project” cho Kỹ sư Một và thêm người này vào project.").waitFor();
+    assert.equal(taskPosts[0].project_id, 10);
+    assert.equal(taskPosts[0].assignee_id, 8);
+    await page.getByRole("region", { name: "Bảng task của project" }).getByText("Task trong project", { exact: true }).waitFor();
+    assert.equal(await table.locator("div.flex.min-h-\\[52px\\]").count(), 2, "người nhận đã vào danh sách thành viên project");
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), "trang project tràn ngang sau khi giao task");
+
+    // Gỡ người còn task chưa xong: Manager xem task rồi xác nhận; task về chưa giao (ADR-084).
+    const taskTable = page.getByRole("region", { name: "Bảng task của project" });
+    assert.ok(/BẮT ĐẦU/i.test(await taskTable.innerText()), "bảng task có cột Bắt đầu");
+    await page.getByRole("button", { name: "Gỡ Kỹ sư Một khỏi project" }).click();
+    const removeDialog = page.getByRole("dialog");
+    await removeDialog.getByText("còn 1 task chưa xong", { exact: false }).waitFor();
+    assert.match(await removeDialog.getByRole("list", { name: "Task chưa xong của người sắp gỡ" }).innerText(), /Task trong project[\s\S]*Tiến độ 0%[\s\S]*Bắt đầu/);
+    await removeDialog.getByRole("button", { name: "Giữ lại trong project" }).click();
+    await removeDialog.waitFor({ state: "hidden" });
+    assert.equal(writes.filter((w) => w.method === "DELETE" && w.id === 8 && w.confirmed === 1).length, 0, "giữ lại thì không gỡ");
+    await page.getByRole("button", { name: "Gỡ Kỹ sư Một khỏi project" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Gỡ và bỏ giao 1 task" }).click();
+    await page.getByText("Đã gỡ Kỹ sư Một khỏi project; 1 task chưa xong của họ đã chuyển về chưa giao ai.").waitFor();
+    assert.deepEqual(writes.at(-1), { method: "DELETE", id: 8, confirmed: 1 });
+    await taskTable.getByText("Chưa giao", { exact: true }).waitFor(); // bảng task tải lại sau khi gỡ
+    assert.equal(await taskTable.getByText("Chưa giao", { exact: true }).count(), 1, "task về Chưa giao ngay trên trang");
 
     // Kỹ sư được thêm vào project: thấy thông báo, bấm vào tới trang project (chỉ đọc), không có nút quản lý.
     role = "ENGINEER";

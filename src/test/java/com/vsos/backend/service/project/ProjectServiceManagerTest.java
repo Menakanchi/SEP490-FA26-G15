@@ -91,7 +91,7 @@ class ProjectServiceManagerTest {
         assertError(() -> service.viewMembers(8, "MANAGER", 6, 9), ProjectError.WORKSPACE_NOT_MANAGER);
         when(repo.find(9)).thenReturn(project("ARCHIVED", 0, 0));
         assertError(() -> service.addManagedMembers(5, 6, 9, java.util.List.of(3L)), ProjectError.PROJECT_ARCHIVED);
-        assertError(() -> service.removeManagedMember(5, 6, 9, 3), ProjectError.PROJECT_ARCHIVED);
+        assertError(() -> service.removeManagedMember(5, 6, 9, 3, 0), ProjectError.PROJECT_ARCHIVED);
         verify(repo, never()).addProjectMember(anyLong(), anyLong(), anyLong(), anyLong());
         verify(repo, never()).removeProjectMember(anyLong(), anyLong());
         assertThatCode(() -> service.viewMembers(5, "MANAGER", 6, 9)).doesNotThrowAnyException();
@@ -100,10 +100,9 @@ class ProjectServiceManagerTest {
     @Test void tooManyIdsAreRejectedAndRemovingAStrangerIsNotFound() {
         var many = java.util.stream.LongStream.rangeClosed(1, ProjectService.MEMBERS_PER_ADD_MAX + 1).boxed().toList();
         assertError(() -> service.addManagedMembers(5, 6, 9, many), ProjectError.MEMBER_IDS_TOO_MANY);
-        when(repo.removeProjectMember(9, 3)).thenReturn(0);
-        assertError(() -> service.removeManagedMember(5, 6, 9, 3), ProjectError.PROJECT_MEMBER_NOT_FOUND);
-        when(repo.removeProjectMember(9, 4)).thenReturn(1);
-        assertThatCode(() -> service.removeManagedMember(5, 6, 9, 4)).doesNotThrowAnyException();
+        assertError(() -> service.removeManagedMember(5, 6, 9, 3, 0), ProjectError.PROJECT_MEMBER_NOT_FOUND);
+        when(repo.isProjectMember(9, 4)).thenReturn(true);
+        assertThatCode(() -> service.removeManagedMember(5, 6, 9, 4, 0)).doesNotThrowAnyException();
     }
 
     // --- Thông báo thành viên project và xem chỉ đọc cho thành viên workspace ---
@@ -120,11 +119,10 @@ class ProjectServiceManagerTest {
 
     @Test void removedMemberIsNotifiedAndNothingIsSentWhenNobodyWasRemoved() {
         when(repo.workspaceInfo(6)).thenReturn(new Row(Map.of("name", "Lab", "manager_name", "Quản Lý")));
-        when(repo.removeProjectMember(9, 3)).thenReturn(1);
-        service.removeManagedMember(5, 6, 9, 3);
+        when(repo.isProjectMember(9, 3)).thenReturn(true);
+        service.removeManagedMember(5, 6, 9, 3, 0);
         verify(notifications).notify(eq(3L), eq(5L), eq(6L), eq("SYSTEM"), contains("không còn"), contains("Lab"), eq("PROJECT"), eq(9L));
-        when(repo.removeProjectMember(9, 4)).thenReturn(0);
-        assertError(() -> service.removeManagedMember(5, 6, 9, 4), ProjectError.PROJECT_MEMBER_NOT_FOUND);
+        assertError(() -> service.removeManagedMember(5, 6, 9, 4, 0), ProjectError.PROJECT_MEMBER_NOT_FOUND);
         verify(notifications, times(1)).notify(anyLong(), anyLong(), any(), anyString(), anyString(), anyString(), anyString(), any());
     }
 
@@ -139,5 +137,85 @@ class ProjectServiceManagerTest {
         when(repo.find(9)).thenReturn(new Row(Map.of("id", 9L, "workspace_id", 99L, "created_by_user_id", 22L, "name", "X",
                 "status", "ACTIVE", "run_count", 0L, "running_work", 0L, "family_count", 0L, "regression_count", 0L)));
         assertError(() -> service.viewProject(3, "ENGINEER", 6, 9), ProjectError.PROJECT_NOT_FOUND);
+    }
+
+    // --- ADR-083: giao task có project thì người nhận tự thành thành viên project ---
+
+    @Test void assigningATaskAddsAndNotifiesAPersonNotYetInTheProject() {
+        when(repo.isProjectMember(9, 3)).thenReturn(false);
+        when(repo.addProjectMember(9, 6, 3, 5)).thenReturn(true);
+        assertThat(service.ensureTaskAssigneeIsMember(5, 6, 9, 3)).isTrue();
+        verify(notifications).notify(eq(3L), eq(5L), eq(6L), eq("MEMBER_ADDED"), contains("Old project"), contains("Lab"), eq("PROJECT"), eq(9L));
+    }
+
+    @Test void anExistingProjectMemberIsLeftAloneAndNotNotified() {
+        when(repo.isProjectMember(9, 3)).thenReturn(true);
+        assertThat(service.ensureTaskAssigneeIsMember(5, 6, 9, 3)).isFalse();
+        verify(repo, never()).addProjectMember(anyLong(), anyLong(), anyLong(), anyLong());
+        verify(notifications, never()).notify(anyLong(), anyLong(), any(), anyString(), anyString(), anyString(), anyString(), any());
+    }
+
+    @Test void anArchivedProjectRefusesNewMembersButKeepsExistingOnes() {
+        when(repo.find(9)).thenReturn(project("ARCHIVED", 0, 0));
+        when(repo.isProjectMember(9, 4)).thenReturn(true);
+        assertThat(service.ensureTaskAssigneeIsMember(5, 6, 9, 4)).isFalse();
+        when(repo.isProjectMember(9, 3)).thenReturn(false);
+        assertError(() -> service.ensureTaskAssigneeIsMember(5, 6, 9, 3), ProjectError.PROJECT_ARCHIVED);
+        verify(repo, never()).addProjectMember(anyLong(), anyLong(), anyLong(), anyLong());
+    }
+
+    @Test void aProjectOfAnotherWorkspaceIsNotFoundWhenAssigningATask() {
+        when(repo.lockProject(9)).thenReturn(new Row(Map.of("id", 9L, "workspace_id", 99L)));
+        assertError(() -> service.ensureTaskAssigneeIsMember(5, 6, 9, 3), ProjectError.PROJECT_NOT_FOUND);
+        verify(repo, never()).addProjectMember(anyLong(), anyLong(), anyLong(), anyLong());
+    }
+
+    // --- ADR-084: gỡ thành viên còn task chưa xong → Manager xem rồi xác nhận, task về chưa giao ai ---
+
+    private static Row openTask(long id, String title, String status, int progress) {
+        var m = new java.util.HashMap<String, Object>();
+        m.put("id", id); m.put("title", title); m.put("status", status); m.put("priority", "HIGH"); m.put("progress_pct", (long) progress);
+        m.put("due_date", java.time.LocalDate.of(2026, 12, 20)); m.put("overdue", false); m.put("started_at", java.time.LocalDateTime.of(2026, 12, 1, 8, 0));
+        return new Row(m);
+    }
+
+    @Test void managerSeesTheOpenTasksOfAMemberBeforeRemovingThem() {
+        when(repo.isProjectMember(9, 3)).thenReturn(true);
+        when(repo.openTasksOf(9, 3, false)).thenReturn(java.util.List.of(openTask(70, "Chạy baseline", "IN_PROGRESS", 40), openTask(71, "Viết báo cáo", "REVIEW", 90)));
+        var tasks = service.memberOpenTasks(5, 6, 9, 3);
+        assertThat(tasks).extracting("title").containsExactly("Chạy baseline", "Viết báo cáo");
+        assertThat(tasks).extracting("progressPct").containsExactly(40, 90);
+        assertThat(tasks.get(0).startedAt()).isNotNull();
+        verify(repo, never()).removeProjectMember(anyLong(), anyLong());
+        assertError(() -> service.memberOpenTasks(5, 6, 9, 77), ProjectError.PROJECT_MEMBER_NOT_FOUND);
+        assertError(() -> service.memberOpenTasks(8, 6, 9, 3), ProjectError.WORKSPACE_NOT_MANAGER);
+    }
+
+    @Test void removalWithOpenTasksNeedsTheExactConfirmationAndOtherwiseChangesNothing() {
+        when(repo.isProjectMember(9, 3)).thenReturn(true);
+        when(repo.openTasksOf(9, 3, true)).thenReturn(java.util.List.of(openTask(70, "Chạy baseline", "IN_PROGRESS", 40), openTask(71, "Viết báo cáo", "REVIEW", 90)));
+        assertError(() -> service.removeManagedMember(5, 6, 9, 3, 0), ProjectError.MEMBER_OPEN_TASKS_UNCONFIRMED);
+        assertError(() -> service.removeManagedMember(5, 6, 9, 3, 1), ProjectError.MEMBER_OPEN_TASKS_UNCONFIRMED);
+        verify(repo, never()).removeProjectMember(anyLong(), anyLong());
+        verify(repo, never()).unassignOpenTasksOf(anyLong(), anyLong());
+        verify(notifications, never()).notify(anyLong(), anyLong(), any(), anyString(), anyString(), anyString(), anyString(), any());
+    }
+
+    @Test void confirmedRemovalUnassignsTheOpenTasksAndTellsThePerson() {
+        when(repo.isProjectMember(9, 3)).thenReturn(true);
+        when(repo.openTasksOf(9, 3, true)).thenReturn(java.util.List.of(openTask(70, "Chạy baseline", "IN_PROGRESS", 40), openTask(71, "Viết báo cáo", "REVIEW", 90)));
+        when(repo.unassignOpenTasksOf(9, 3)).thenReturn(2);
+        service.removeManagedMember(5, 6, 9, 3, 2);
+        var order = org.mockito.Mockito.inOrder(repo, notifications);
+        order.verify(repo).removeProjectMember(9, 3);
+        order.verify(repo).unassignOpenTasksOf(9, 3);
+        order.verify(notifications).notify(eq(3L), eq(5L), eq(6L), eq("SYSTEM"), contains("không còn"), contains("2 task chưa xong"), eq("PROJECT"), eq(9L));
+    }
+
+    @Test void memberWithoutOpenTasksIsRemovedWithoutTouchingAnyTask() {
+        when(repo.isProjectMember(9, 3)).thenReturn(true);
+        service.removeManagedMember(5, 6, 9, 3, 0);
+        verify(repo).removeProjectMember(9, 3);
+        verify(repo, never()).unassignOpenTasksOf(anyLong(), anyLong());
     }
 }

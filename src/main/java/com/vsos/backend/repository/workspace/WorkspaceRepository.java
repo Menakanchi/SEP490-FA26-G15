@@ -269,7 +269,7 @@ public class WorkspaceRepository {
     /** Gỡ người nhận khỏi task chưa DONE của người này trong workspace (khi bớt thành viên). Trả số task đã gỡ. */
     public int unassignOpenTasks(long workspaceId, long userId) {
         return db.update("""
-                UPDATE workspace_tasks SET assigned_to_user_id = NULL
+                UPDATE workspace_tasks SET assigned_to_user_id = NULL, started_at = NULL
                  WHERE workspace_id = ? AND assigned_to_user_id = ? AND status <> 'DONE'
                 """, workspaceId, userId);
     }

@@ -109,6 +109,18 @@ public final class ProjectDtos {
             String role) {
     }
 
+    /** Task chưa xong của một thành viên trong project: Manager xem trước khi gỡ người đó (ADR-084). */
+    public record OpenTaskItem(
+            long id,
+            String title,
+            String status,
+            String priority,
+            @JsonProperty("progress_pct") int progressPct,
+            @JsonProperty("due_date") java.time.LocalDate dueDate,
+            boolean overdue,
+            @JsonProperty("started_at") LocalDateTime startedAt) {
+    }
+
     public record ProjectMembers(List<ProjectMemberItem> members, List<ProjectMemberCandidate> candidates) {
     }
 

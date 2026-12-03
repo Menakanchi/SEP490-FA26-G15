@@ -1006,6 +1006,13 @@ export interface WorkspaceTask {
   id: number; title: string; description: string | null; priority: TaskPriority; status: TaskStatus; progress_pct: number;
   assignee: WorkspaceUserRef | null; project: { id: number; name: string } | null; created_by: WorkspaceUserRef;
   due_date: string | null; overdue: boolean; report_count: number; created_date: string; updated_at: string;
+  /** Ngày bắt đầu = lúc người phụ trách hiện tại được giao; null khi chưa có người phụ trách (ADR-084). */
+  started_at: string | null;
+}
+/** Task chưa xong của một thành viên trong project, Manager xem trước khi gỡ người đó (ADR-084). */
+export interface ProjectOpenTask {
+  id: number; title: string; status: TaskStatus; priority: TaskPriority; progress_pct: number; due_date: string | null; overdue: boolean;
+  started_at: string | null;
 }
 export interface WorkspaceTaskRequest {
   title: string; description: string | null; priority: TaskPriority; status: TaskStatus; progress_pct: number;

@@ -160,7 +160,10 @@ public final class WorkspaceDtos {
     public record ProjectRef(long id, String name) {
     }
 
-    /** Một task (M6, M7). {@code overdue}: quá hạn mà chưa DONE. {@code report_count} &gt; 0 thì không xoá / đổi project được. */
+    /**
+     * Một task (M6, M7). {@code overdue}: quá hạn mà chưa DONE. {@code report_count} &gt; 0 thì không xoá / đổi project được.
+     * {@code started_at}: ngày bắt đầu = lúc người phụ trách hiện tại được giao; null khi chưa có người phụ trách (ADR-084).
+     */
     public record TaskItem(
             long id,
             String title,
@@ -175,7 +178,8 @@ public final class WorkspaceDtos {
             boolean overdue,
             @JsonProperty("report_count") int reportCount,
             @JsonProperty("created_date") LocalDateTime createdDate,
-            @JsonProperty("updated_at") LocalDateTime updatedAt) {
+            @JsonProperty("updated_at") LocalDateTime updatedAt,
+            @JsonProperty("started_at") LocalDateTime startedAt) {
     }
 
     /** Task rút gọn gắn với báo cáo. */

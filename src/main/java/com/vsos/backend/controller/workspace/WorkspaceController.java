@@ -123,13 +123,14 @@ public class WorkspaceController {
 
     // ------------------------------------------------------------------ task (M6, M7)
 
-    @Operation(summary = "M7 — Task của workspace (Manager: mọi task, lọc theo người nhận, assignee_id=0 là chưa giao; thành viên: task của mình)")
+    @Operation(summary = "M7 — Task của workspace (Manager: mọi task, lọc theo người nhận, assignee_id=0 là chưa giao, project_id lọc theo project; thành viên: task của mình)")
     @GetMapping("/workspaces/{workspaceId}/tasks")
     public List<TaskItem> listTasks(@PathVariable long workspaceId,
                                     @RequestParam(name = "status", required = false) String status,
                                     @RequestParam(name = "assignee_id", required = false) Long assigneeId,
+                                    @RequestParam(name = "project_id", required = false) Long projectId,
                                     @AuthenticationPrincipal UserDetails user) {
-        return tasks.list(VehicSimAccess.requireWorkspaceRole(user), workspaceId, status, assigneeId);
+        return tasks.list(VehicSimAccess.requireWorkspaceRole(user), workspaceId, status, assigneeId, projectId);
     }
 
     @Operation(summary = "M6 — Giao task mới")

@@ -59,7 +59,8 @@ class WorkspaceProjectSecurityTest {
                 request(HttpMethod.POST, BASE + "/9/unarchive"),
                 request(HttpMethod.GET, BASE + "/9/members"),
                 request(HttpMethod.POST, BASE + "/9/members").contentType(MediaType.APPLICATION_JSON).content("{\"user_ids\":[4]}"),
-                request(HttpMethod.DELETE, BASE + "/9/members/4"),
+                request(HttpMethod.GET, BASE + "/9/members/4/open-tasks"),
+                request(HttpMethod.DELETE, BASE + "/9/members/4?confirm_open_tasks=2"),
                 request(HttpMethod.DELETE, BASE + "/9").contentType(MediaType.APPLICATION_JSON).content("{\"confirm_name\":\"Demo\"}"));
     }
     /** Thành công của Manager: tạo project 201, xóa project 204, các route còn lại (kể cả xóa thành viên) 200. */
