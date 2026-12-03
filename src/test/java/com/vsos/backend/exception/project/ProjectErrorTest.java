@@ -29,7 +29,7 @@ class ProjectErrorTest {
 
     @Test
     void onlyMissingProjectsAndTestsAreNotFound() {
-        assertThat(withStatus(HttpStatus.NOT_FOUND)).containsExactlyInAnyOrder(PROJECT_NOT_FOUND, TEST_NOT_FOUND);
+        assertThat(withStatus(HttpStatus.NOT_FOUND)).containsExactlyInAnyOrder(PROJECT_NOT_FOUND, TEST_NOT_FOUND, PROJECT_MEMBER_NOT_FOUND);
     }
 
     @Test
@@ -42,7 +42,7 @@ class ProjectErrorTest {
     void wrongInputIsABadRequest() {
         assertThat(withStatus(HttpStatus.BAD_REQUEST)).containsExactlyInAnyOrder(NAME_REQUIRED, NAME_TOO_LONG, NAME_INVALID,
                 DESCRIPTION_TOO_LONG, VEHICLE_NOT_FOUND, CONFIRM_NAME_MISMATCH, REASON_REQUIRED, REASON_TOO_LONG, CONFIRM_REQUIRED,
-                WORKSPACE_REQUIRED, PERSONAL_HAS_NO_WORKSPACE);
+                WORKSPACE_REQUIRED, PERSONAL_HAS_NO_WORKSPACE, MEMBER_IDS_REQUIRED, MEMBER_IDS_TOO_MANY, MEMBER_NOT_IN_WORKSPACE);
     }
 
     @Test

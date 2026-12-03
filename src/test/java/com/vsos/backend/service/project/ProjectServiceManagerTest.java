@@ -58,4 +58,48 @@ class ProjectServiceManagerTest {
                 .isInstanceOfSatisfying(ProjectException.class, e -> assertThat(e.getError()).isEqualTo(ProjectError.PROJECT_BUSY));
         verify(repo, never()).setStatus(anyLong(), anyString(), any());
     }
+
+    // --- Thành viên project (ADR-082): danh sách phân công, tách khỏi số thành viên workspace ---
+
+    private static void assertError(org.assertj.core.api.ThrowableAssert.ThrowingCallable call, ProjectError expected) {
+        assertThatThrownBy(call).isInstanceOfSatisfying(ProjectException.class, e -> assertThat(e.getError()).isEqualTo(expected));
+    }
+
+    @Test void managerAddsOnlyWorkspaceMembersAndDedupesIds() {
+        when(repo.lockActiveWorkspaceMemberAccount(6, 3)).thenReturn(true);
+        when(repo.lockActiveWorkspaceMemberAccount(6, 4)).thenReturn(true);
+        service.addManagedMembers(5, 6, 9, java.util.Arrays.asList(4L, 3L, 4L, null));
+        verify(repo).addProjectMember(9, 6, 3, 5);
+        verify(repo).addProjectMember(9, 6, 4, 5);
+        verify(repo, times(2)).addProjectMember(anyLong(), anyLong(), anyLong(), anyLong());
+    }
+
+    @Test void nothingIsAddedWhenOneAccountIsNotInTheWorkspace() {
+        when(repo.lockActiveWorkspaceMemberAccount(6, 3)).thenReturn(true);
+        when(repo.lockActiveWorkspaceMemberAccount(6, 4)).thenReturn(false);
+        assertError(() -> service.addManagedMembers(5, 6, 9, java.util.List.of(3L, 4L)), ProjectError.MEMBER_NOT_IN_WORKSPACE);
+        verify(repo, never()).addProjectMember(anyLong(), anyLong(), anyLong(), anyLong());
+    }
+
+    @Test void memberChangesNeedAnActiveProjectManagedByTheCaller() {
+        assertError(() -> service.addManagedMembers(5, 6, 9, null), ProjectError.MEMBER_IDS_REQUIRED);
+        assertError(() -> service.addManagedMembers(5, 6, 9, java.util.List.of()), ProjectError.MEMBER_IDS_REQUIRED);
+        assertError(() -> service.addManagedMembers(8, 6, 9, java.util.List.of(3L)), ProjectError.WORKSPACE_NOT_MANAGER);
+        assertError(() -> service.managedMembers(8, 6, 9), ProjectError.WORKSPACE_NOT_MANAGER);
+        when(repo.find(9)).thenReturn(project("ARCHIVED", 0, 0));
+        assertError(() -> service.addManagedMembers(5, 6, 9, java.util.List.of(3L)), ProjectError.PROJECT_ARCHIVED);
+        assertError(() -> service.removeManagedMember(5, 6, 9, 3), ProjectError.PROJECT_ARCHIVED);
+        verify(repo, never()).addProjectMember(anyLong(), anyLong(), anyLong(), anyLong());
+        verify(repo, never()).removeProjectMember(anyLong(), anyLong());
+        assertThatCode(() -> service.managedMembers(5, 6, 9)).doesNotThrowAnyException();
+    }
+
+    @Test void tooManyIdsAreRejectedAndRemovingAStrangerIsNotFound() {
+        var many = java.util.stream.LongStream.rangeClosed(1, ProjectService.MEMBERS_PER_ADD_MAX + 1).boxed().toList();
+        assertError(() -> service.addManagedMembers(5, 6, 9, many), ProjectError.MEMBER_IDS_TOO_MANY);
+        when(repo.removeProjectMember(9, 3)).thenReturn(0);
+        assertError(() -> service.removeManagedMember(5, 6, 9, 3), ProjectError.PROJECT_MEMBER_NOT_FOUND);
+        when(repo.removeProjectMember(9, 4)).thenReturn(1);
+        assertThatCode(() -> service.removeManagedMember(5, 6, 9, 4)).doesNotThrowAnyException();
+    }
 }

@@ -45,7 +45,8 @@ try {
     await page.getByRole("button", { name: "Tạo project", exact: true }).click();
     await page.getByText("Đã tạo project “Project mới” trong workspace.").waitFor();
     assert.equal(writes[0].method, "POST");
-    await page.getByRole("button", { name: "Project cũ", exact: true }).click();
+    await page.getByRole("link", { name: "Xem chi tiết project Project cũ" }).waitFor();
+    await page.getByRole("button", { name: "Sửa project Project cũ" }).click();
     await page.getByLabel("Tên project", { exact: true }).fill("Project sửa");
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
     await page.getByRole("button", { name: "Lưu thay đổi" }).click();
@@ -58,6 +59,8 @@ try {
     await page.getByText("Project sửa", { exact: true }).filter({ visible: true }).first().waitFor();
     assert.equal(await page.getByRole("button", { name: "+ Tạo project" }).count(), 0);
     assert.equal(await page.getByRole("button", { name: "Project sửa" }).count(), 0);
+    assert.equal(await page.getByRole("button", { name: /^(Sửa|Xóa) project/ }).count(), 0);
+    assert.equal(await page.getByRole("link", { name: /^Xem chi tiết project/ }).count(), 0);
     await page.goto(base + "/projects/new");
     await page.getByText("Không có quyền tạo project", { exact: true }).waitFor();
     assert.deepEqual(errors, []);

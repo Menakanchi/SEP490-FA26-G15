@@ -1,6 +1,8 @@
 package com.vsos.backend.controller.workspace;
 
+import com.vsos.backend.dto.project.ProjectDtos.AddProjectMembersRequest;
 import com.vsos.backend.dto.project.ProjectDtos.DeleteProjectRequest;
+import com.vsos.backend.dto.project.ProjectDtos.ProjectMembers;
 import com.vsos.backend.dto.project.ProjectDtos.ProjectItem;
 import com.vsos.backend.dto.project.ProjectDtos.ProjectRequest;
 import com.vsos.backend.dto.project.ProjectDtos.VehicleOption;
@@ -45,6 +47,23 @@ public class WorkspaceProjectController {
         return projects.managedProject(VehicSimAccess.requireMemberManager(user), workspaceId, projectId);
     }
 
+    @GetMapping("/{projectId}/members")
+    public ProjectMembers members(@PathVariable long workspaceId, @PathVariable long projectId, @AuthenticationPrincipal UserDetails user) {
+        return projects.managedMembers(VehicSimAccess.requireMemberManager(user), workspaceId, projectId);
+    }
+
+    @PostMapping("/{projectId}/members")
+    public ProjectMembers addMembers(@PathVariable long workspaceId, @PathVariable long projectId,
+                                     @RequestBody AddProjectMembersRequest body, @AuthenticationPrincipal UserDetails user) {
+        return projects.addManagedMembers(memberWriter(user), workspaceId, projectId, body.userIds());
+    }
+
+    @DeleteMapping("/{projectId}/members/{memberUserId}")
+    public ProjectMembers removeMember(@PathVariable long workspaceId, @PathVariable long projectId, @PathVariable long memberUserId,
+                                       @AuthenticationPrincipal UserDetails user) {
+        return projects.removeManagedMember(memberWriter(user), workspaceId, projectId, memberUserId);
+    }
+
     @PatchMapping("/{projectId}")
     public ProjectItem update(@PathVariable long workspaceId, @PathVariable long projectId,
                               @RequestBody ProjectRequest body, @AuthenticationPrincipal UserDetails user) {
@@ -63,6 +82,13 @@ public class WorkspaceProjectController {
         List<Long> failed = projects.deleteManaged(writer(user), workspaceId, projectId, body.confirmName());
         return failed.isEmpty() ? ResponseEntity.noContent().build()
                 : ResponseEntity.ok(Map.of("deleted", true, "cleanup_failed_run_ids", failed));
+    }
+
+    /** Thêm / gỡ thành viên nhẹ hơn tạo, sửa, xóa project nên có nhóm hạn mức riêng, không ăn vào hạn mức của project. */
+    private long memberWriter(UserDetails user) {
+        long uid = VehicSimAccess.requireMemberManager(user);
+        access.limitWrites(uid, "project_member");
+        return uid;
     }
 
     private long writer(UserDetails user) {

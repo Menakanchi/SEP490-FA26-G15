@@ -93,6 +93,7 @@ giữ lại). VehicSim: ADR-023 trở đi.
 | [ADR-063](ADR-063-bu-pha-tang-luc-rieng-theo-xe.md) | `.xosc` v15: bù pha tăng lực riêng Patrol 0,11 s / Sprinter 0,17 s (kiểm `-xosc14`: còn dài hơn 0,23–0,69 m) | ✅ **Accepted 23/11** — chủ dự án chốt; kiểm `-xosc15` đạt (≤ 0,27 m) |
 | [ADR-078](ADR-078-admin-duyet-vai-tro-thanh-vien.md) | Manager đề nghị cấp role; Admin duyệt trước khi cấp role và thêm thành viên | ✅ **Accepted 30/11** — thay phần Manager tự cấp role của ADR-045 |
 | [ADR-081](ADR-081-cap-tai-khoan-hang-loat-kich-hoat.md) | Cấp tài khoản hệ thống theo ticket, gửi email sau commit và xác minh trước khi truy cập | ✅ **Accepted 01/12** theo yêu cầu Phase 02; độc lập ADR-078 |
+| [ADR-082](ADR-082-thanh-vien-project-do-manager-phan-cong.md) | Manager thêm / gỡ thành viên project (danh sách phân công, không phải quyền truy cập); số thành viên project tách khỏi số thành viên workspace; màn chi tiết project | ✅ **Accepted 03/12** theo yêu cầu người dùng; bổ sung ADR-079, không đổi schema |
 
 ## Luật
 

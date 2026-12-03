@@ -973,9 +973,16 @@ export interface WorkspaceSummary {
   member_count: number; project_count: number; pending_report_count: number; created_date: string;
 }
 export interface WorkspaceProject {
+  /** `member_count` = số thành viên đã thêm vào project (không phải số thành viên workspace). */
   id: number; name: string; status: "ACTIVE" | "ARCHIVED"; owner: WorkspaceUserRef; member_count: number; created_date: string;
 }
 export interface WorkspaceDetail { workspace: WorkspaceSummary; projects: WorkspaceProject[] }
+/** Thành viên được Manager thêm vào project (ADR-082): danh sách phân công, không đổi quyền truy cập của thành viên workspace. */
+export interface ProjectMemberItem {
+  user_id: number; full_name: string; email: string; role: WorkspaceMemberRole; joined_at: string; added_by_name: string | null;
+}
+export interface ProjectMemberCandidate { user_id: number; full_name: string; email: string; role: WorkspaceMemberRole }
+export interface ProjectMembers { members: ProjectMemberItem[]; candidates: ProjectMemberCandidate[] }
 export type WorkspaceMemberRole = "ENGINEER" | "REVIEWER";
 export interface WorkspaceMember {
   user_id: number; full_name: string; email: string; role: WorkspaceMemberRole; is_active: boolean; joined_at: string;

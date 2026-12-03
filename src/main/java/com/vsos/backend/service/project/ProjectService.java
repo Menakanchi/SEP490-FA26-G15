@@ -9,6 +9,9 @@ import com.vsos.backend.dto.project.ProjectDtos.JourneyStep;
 import com.vsos.backend.dto.project.ProjectDtos.JourneyStepKey;
 import com.vsos.backend.dto.project.ProjectDtos.ProjectItem;
 import com.vsos.backend.dto.project.ProjectDtos.ProjectJourney;
+import com.vsos.backend.dto.project.ProjectDtos.ProjectMemberCandidate;
+import com.vsos.backend.dto.project.ProjectDtos.ProjectMemberItem;
+import com.vsos.backend.dto.project.ProjectDtos.ProjectMembers;
 import com.vsos.backend.dto.project.ProjectDtos.ProjectList;
 import com.vsos.backend.dto.project.ProjectDtos.ProjectRequest;
 import com.vsos.backend.dto.project.ProjectDtos.VehicleOption;
@@ -156,6 +159,54 @@ public class ProjectService {
     @Transactional
     public ProjectItem managedProject(long managerId, long workspaceId, long projectId) {
         return toItem(managed(managerId, workspaceId, projectId));
+    }
+
+    public static final int MEMBERS_PER_ADD_MAX = 100;
+
+    /**
+     * Thành viên của project (danh sách phân công, ADR-082) kèm người của workspace còn có thể thêm. Mọi thành viên workspace vẫn
+     * truy cập mọi project của workspace; danh sách này không đổi quyền truy cập.
+     */
+    @Transactional
+    public ProjectMembers managedMembers(long managerId, long workspaceId, long projectId) {
+        managed(managerId, workspaceId, projectId);
+        return membersOf(workspaceId, projectId);
+    }
+
+    @Transactional
+    public ProjectMembers addManagedMembers(long managerId, long workspaceId, long projectId, List<Long> userIds) {
+        Row project = managed(managerId, workspaceId, projectId);
+        if (ARCHIVED.equals(project.str("status"))) throw new ProjectException(PROJECT_ARCHIVED, project.str("name"));
+        if (userIds == null || userIds.isEmpty()) throw new ProjectException(MEMBER_IDS_REQUIRED);
+        List<Long> ids = userIds.stream().filter(java.util.Objects::nonNull).distinct().sorted().toList();
+        if (ids.isEmpty()) throw new ProjectException(MEMBER_IDS_REQUIRED);
+        if (ids.size() > MEMBERS_PER_ADD_MAX) throw new ProjectException(MEMBER_IDS_TOO_MANY, MEMBERS_PER_ADD_MAX);
+        for (long id : ids) {
+            if (!projects.lockActiveWorkspaceMemberAccount(workspaceId, id)) throw new ProjectException(MEMBER_NOT_IN_WORKSPACE, id);
+        }
+        for (long id : ids) projects.addProjectMember(projectId, workspaceId, id, managerId);
+        AuditLog.event("project.member.add", "success", "project_id", projectId, "count", ids.size(), "by", managerId);
+        return membersOf(workspaceId, projectId);
+    }
+
+    @Transactional
+    public ProjectMembers removeManagedMember(long managerId, long workspaceId, long projectId, long userId) {
+        Row project = managed(managerId, workspaceId, projectId);
+        if (ARCHIVED.equals(project.str("status"))) throw new ProjectException(PROJECT_ARCHIVED, project.str("name"));
+        if (projects.removeProjectMember(projectId, userId) == 0) throw new ProjectException(PROJECT_MEMBER_NOT_FOUND, userId);
+        AuditLog.event("project.member.remove", "success", "project_id", projectId, "user_id", userId, "by", managerId);
+        return membersOf(workspaceId, projectId);
+    }
+
+    private ProjectMembers membersOf(long workspaceId, long projectId) {
+        return new ProjectMembers(
+                projects.projectMembers(projectId).stream()
+                        .map(r -> new ProjectMemberItem(r.lng("user_id"), r.str("full_name"), r.str("email"), r.str("role"),
+                                r.ts("joined_at"), r.str("added_by_name")))
+                        .toList(),
+                projects.memberCandidates(projectId, workspaceId).stream()
+                        .map(r -> new ProjectMemberCandidate(r.lng("user_id"), r.str("full_name"), r.str("email"), r.str("role")))
+                        .toList());
     }
 
     @Transactional

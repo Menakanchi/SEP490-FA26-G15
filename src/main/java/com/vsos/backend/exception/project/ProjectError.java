@@ -44,7 +44,11 @@ public enum ProjectError {
     TEST_NOT_PASSED(CONFLICT, "Ứng viên %s chưa đạt tiêu chí kiểm chứng nên không dùng làm baseline được."),
     TEST_EVIDENCE_INCOMPLETE(CONFLICT, "Bằng chứng kiểm chứng thiếu hoặc không hợp lệ. Hãy chạy lại kiểm chứng trước khi đổi baseline."),
     CANDIDATE_ALREADY_DECIDED(CONFLICT, "Ứng viên %s đã được xử lý trước đó."),
-    BASELINE_CHANGED(CONFLICT, "Baseline %s đã được thay sau lần kiểm chứng này. Hãy kiểm chứng lại với baseline hiện hành.");
+    BASELINE_CHANGED(CONFLICT, "Baseline %s đã được thay sau lần kiểm chứng này. Hãy kiểm chứng lại với baseline hiện hành."),
+    MEMBER_IDS_REQUIRED(BAD_REQUEST, "Chọn ít nhất một thành viên để thêm vào project."),
+    MEMBER_IDS_TOO_MANY(BAD_REQUEST, "Mỗi lần chỉ thêm tối đa %d thành viên vào project."),
+    MEMBER_NOT_IN_WORKSPACE(BAD_REQUEST, "Tài khoản #%s không phải thành viên đang hoạt động của workspace nên chưa thêm vào project được."),
+    PROJECT_MEMBER_NOT_FOUND(NOT_FOUND, "Tài khoản #%s không thuộc project này.");
 
     private final HttpStatus status;
     private final String message;

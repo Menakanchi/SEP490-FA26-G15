@@ -91,6 +91,30 @@ public final class ProjectDtos {
             ProjectJourney journey) {
     }
 
+    /** Thành viên được Manager thêm vào project (danh sách phân công, không phải quyền truy cập: ADR-082). */
+    public record ProjectMemberItem(
+            @JsonProperty("user_id") long userId,
+            @JsonProperty("full_name") String fullName,
+            String email,
+            String role,
+            @JsonProperty("joined_at") LocalDateTime joinedAt,
+            @JsonProperty("added_by_name") String addedByName) {
+    }
+
+    /** Thành viên workspace chưa nằm trong project, đủ điều kiện để thêm. */
+    public record ProjectMemberCandidate(
+            @JsonProperty("user_id") long userId,
+            @JsonProperty("full_name") String fullName,
+            String email,
+            String role) {
+    }
+
+    public record ProjectMembers(List<ProjectMemberItem> members, List<ProjectMemberCandidate> candidates) {
+    }
+
+    public record AddProjectMembersRequest(@JsonProperty("user_ids") List<Long> userIds) {
+    }
+
     public record ProjectList(
             List<ProjectItem> items,
             int total,

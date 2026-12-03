@@ -31,6 +31,7 @@ import type {
   OptimizationTrial,
   Playback,
   ProjectItem,
+  ProjectMembers,
   ProjectJourney,
   ProjectList,
   ProjectRequest,
@@ -274,6 +275,12 @@ export const vehicsimApi = {
     apiRequest<ProjectItem>(`/vehicsim/workspaces/${id}/projects/${projectId}/${archive ? "archive" : "unarchive"}`, { method: "POST" }),
   deleteWorkspaceProject: (id: number, projectId: number, name: string) =>
     apiRequest<{ deleted: true; cleanup_failed_run_ids: number[] } | undefined>(`/vehicsim/workspaces/${id}/projects/${projectId}`, { method: "DELETE", body: JSON.stringify({ confirm_name: name }) }),
+  workspaceProjectMembers: (id: number, projectId: number) =>
+    apiRequest<ProjectMembers>(`/vehicsim/workspaces/${id}/projects/${projectId}/members`),
+  addWorkspaceProjectMembers: (id: number, projectId: number, userIds: number[]) =>
+    apiRequest<ProjectMembers>(`/vehicsim/workspaces/${id}/projects/${projectId}/members`, { method: "POST", body: JSON.stringify({ user_ids: userIds }) }),
+  removeWorkspaceProjectMember: (id: number, projectId: number, userId: number) =>
+    apiRequest<ProjectMembers>(`/vehicsim/workspaces/${id}/projects/${projectId}/members/${userId}`, { method: "DELETE" }),
   /** Hồ sơ một thành viên: chỉ Manager được gán của workspace / ADMIN (ADR-074). */
   workspaceMemberProfile: (id: number, userId: number) => apiRequest<WorkspaceMemberProfile>(`/vehicsim/workspaces/${id}/members/${userId}`),
   workspaceMemberCandidates: (id: number, q: string) =>
