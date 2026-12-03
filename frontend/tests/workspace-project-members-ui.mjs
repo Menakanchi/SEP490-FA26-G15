@@ -16,10 +16,16 @@ try {
     let workspaceMembers = 2;
     const writes = [];
     const memberCalls = [];
+    // Backend chỉ trả danh sách người còn thêm được cho Manager.
     const roster = () => ({
       members: members.map((m) => ({ ...m, joined_at: "2026-12-03T08:00:00", added_by_name: "Quản lý" })),
-      candidates: candidatesAll.filter((c) => !members.some((m) => m.user_id === c.user_id)),
+      candidates: role === "MANAGER" ? candidatesAll.filter((c) => !members.some((m) => m.user_id === c.user_id)) : [],
     });
+    const notification = {
+      id: 5, type: "MEMBER_ADDED", title: "Bạn được thêm vào project Project demo", content: "Quản lý đã thêm bạn vào project “Project demo” của workspace Demo.",
+      reference_type: "PROJECT", reference_id: 10, workspace_id: 1, workspace_name: "Demo", is_read: false, created_date: "2026-12-03T08:00:00",
+    };
+    let notificationRead = false;
     const context = await browser.newContext({ viewport: { width, height: 844 } });
     await context.addInitScript(() => localStorage.setItem("vehicsim_access_token", "fixture-only"));
     await context.route("**/*", async (route) => {
@@ -31,7 +37,8 @@ try {
       const reply = (body, status = 200) => route.fulfill({ status, headers, json: body });
       const vehicle = { id: 1, name: "Xe demo", is_default: true };
       if (path === "/auth/me") return reply({ id: role === "MANAGER" ? 7 : 8, email: "fixture@example.invalid", full_name: "Demo", role, is_active: true });
-      if (path === "/vehicsim/notifications") return reply({ items: [], unread_count: 0 });
+      if (path === "/vehicsim/notifications") return reply(role === "ENGINEER" ? { items: [{ ...notification, is_read: notificationRead }], unread_count: notificationRead ? 0 : 1 } : { items: [], unread_count: 0 });
+      if (path === "/vehicsim/notifications/5/read") { notificationRead = true; return reply({ unread_count: 0 }); }
       if (path === "/vehicsim/my-workspaces") return reply([]);
       if (path === "/vehicsim/context") return reply({ project: { id: 10, name: "Project demo" }, workspace: { id: 1, name: "Demo" }, vehicle, system: { id: 1, baseline: null }, versions: [], families: [], parameters: [], reviewer_projects: [], project_writable: true });
       if (path === "/vehicsim/workspaces/1") {
@@ -119,19 +126,39 @@ try {
     assert.deepEqual(writes[1], { method: "DELETE", id: 8 });
     assert.equal(await table.locator("div.flex.min-h-\\[52px\\]").count(), 1);
 
-    // Không phải Manager: không thấy nút quản lý, trang chi tiết không gọi API thành viên.
+    // Kỹ sư được thêm vào project: thấy thông báo, bấm vào tới trang project (chỉ đọc), không có nút quản lý.
     role = "ENGINEER";
     memberCalls.length = 0;
     await page.goto(base + "/workspace/1");
-    await page.getByText("Project demo", { exact: true }).filter({ visible: true }).first().waitFor();
-    assert.equal(await page.getByRole("link", { name: /^Xem chi tiết project/ }).count(), 0);
+    await page.getByRole("link", { name: "Project demo", exact: true }).waitFor();
+    assert.equal(await page.getByRole("link", { name: /^Xem chi tiết project/ }).count(), 0, "cột Thao tác chỉ dành cho Manager");
     assert.equal(await page.getByRole("button", { name: /^(Sửa|Xóa) project/ }).count(), 0);
+    await page.getByRole("button", { name: /^Thông báo: 1 chưa đọc/ }).click();
+    const dialog = page.getByRole("dialog", { name: "Thông báo" });
+    await dialog.getByText("Bạn được thêm vào project Project demo").waitFor();
+    await dialog.getByText("Xem project").waitFor();
+    await dialog.getByRole("button", { name: /Bạn được thêm vào project Project demo/ }).click();
+    await page.waitForURL("**/workspace/1/projects/10");
+    await page.getByRole("heading", { name: "Project demo", level: 2 }).waitFor();
+    assert.equal(notificationRead, true, "bấm thông báo phải đánh dấu đã đọc");
+    await page.getByRole("region", { name: "Bảng thành viên project" }).waitFor();
+    await page.getByText("Người duyệt Hai", { exact: true }).waitFor();
+    for (const name of ["Sửa project", "Xóa project", "+ Thêm thành viên"])
+      assert.equal(await page.getByRole("button", { name, exact: true }).count(), 0, `${name} chỉ dành cho Manager`);
+    assert.equal(await page.getByRole("button", { name: /^Gỡ / }).count(), 0, "Kỹ sư không gỡ được thành viên");
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), "trang chỉ đọc tràn ngang");
+    assert.ok(memberCalls.every((method) => method === "GET"), "Kỹ sư chỉ được đọc: " + memberCalls.join(","));
+
+    // Vai trò không thuộc workspace (Experiencer) bị khung ứng dụng đưa về /projects, không gọi API thành viên.
+    role = "EXPERIENCER";
+    memberCalls.length = 0;
     await page.goto(base + "/workspace/1/projects/10");
-    await page.getByText("Không có quyền xem", { exact: true }).waitFor();
-    assert.deepEqual(memberCalls, [], "Kỹ sư không được gọi API thành viên project");
+    await page.waitForLoadState("networkidle");
+    assert.ok(!page.url().includes("/workspace/"), "Experiencer bị đưa khỏi trang workspace: " + page.url());
+    assert.deepEqual(memberCalls, [], "Experiencer không được gọi API thành viên project");
     assert.deepEqual(errors, []);
     await page.screenshot();
     await context.close();
-    console.log(`PASS ${width}px: danh sách, chi tiết, thêm / gỡ thành viên project; Kỹ sư bị chặn`);
+    console.log(`PASS ${width}px: danh sách, chi tiết, thêm / gỡ thành viên project; Kỹ sư xem được qua thông báo, chỉ đọc; Experiencer bị chặn`);
   }
 } finally { await browser.close(); }

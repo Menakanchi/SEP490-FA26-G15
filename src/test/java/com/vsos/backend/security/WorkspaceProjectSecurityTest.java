@@ -69,10 +69,18 @@ class WorkspaceProjectSecurityTest {
         if (built.getMethod().equals("DELETE") && built.getRequestURI().equals(BASE + "/9")) return 204;
         return 200;
     }
-    @Test void onlyManagerCanUseWorkspaceProjectRoutes() throws Exception {
+    /** Chỉ hai route đọc (chi tiết, thành viên) mở cho Kỹ sư / Người duyệt của workspace; mọi route còn lại chỉ Manager. */
+    private static boolean readOnlyRoute(MockHttpServletRequestBuilder route) {
+        var built = route.buildRequest(new org.springframework.mock.web.MockServletContext());
+        return built.getMethod().equals("GET")
+                && (built.getRequestURI().equals(BASE + "/9") || built.getRequestURI().equals(BASE + "/9/members"));
+    }
+    @Test void managerManagesAndWorkspaceMembersOnlyReadProjectDetails() throws Exception {
         for (RoleCode code : RoleCode.values()) for (var route : routes()) {
             int status = mvc.perform(route.with(user(as(code)))).andReturn().getResponse().getStatus();
-            assertThat(status).as("%s %s", code, route).isEqualTo(code == RoleCode.MANAGER ? managerStatus(route) : 403);
+            boolean allowed = code == RoleCode.MANAGER
+                    || (readOnlyRoute(route) && (code == RoleCode.ENGINEER || code == RoleCode.REVIEWER));
+            assertThat(status).as("%s %s", code, route).isEqualTo(allowed ? managerStatus(route) : 403);
         }
         for (var route : routes()) assertThat(mvc.perform(route).andReturn().getResponse().getStatus()).isEqualTo(401);
     }

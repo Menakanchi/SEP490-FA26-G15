@@ -72,7 +72,7 @@ class ProjectServiceTest {
         runs = mock(RunService.class);
         regressions = mock(RegressionRepository.class);
         cleanup = mock(ProjectLocalCleanup.class);
-        service = new ProjectService(projects, runs, regressions, cleanup);
+        service = new ProjectService(projects, runs, regressions, cleanup, mock(com.vsos.backend.service.notification.NotificationService.class));
         when(cleanup.storageIdForWrite()).thenReturn("fixture-storage");
         when(projects.delete(anyLong(), anyLong(), anyString(), anyString()))
                 .thenAnswer(call -> projects.runIds(call.getArgument(0)));

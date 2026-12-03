@@ -7,14 +7,15 @@ import { VehicSimPage } from "@/components/VehicSimPage";
 import { Card, CardTitle, EmptyState, ErrorNote, PillButton, StatCard, TableScroll, Tag, fmt } from "@/components/VehicSimUi";
 import { MEMBER_ROLE_LABEL } from "@/components/workspace/memberLabels";
 import { WorkspaceProjectManagement } from "@/components/workspace/WorkspaceProjectManagement";
-import { WORKSPACE_MANAGER_ROLES } from "@/components/workspaceAccess";
+import { WORKSPACE_MANAGER_ROLES, WORKSPACE_ROLES } from "@/components/workspaceAccess";
 import { useAuth } from "@/context/AuthContext";
 import { vehicsimApi } from "@/services/vehicsim";
 import type { ProjectItem, ProjectMembers } from "@/types/vehicsim";
 
 /**
- * Chi tiết một project của workspace cho Manager (ADR-079, ADR-082): thông tin, sửa / lưu trữ / xóa, và danh sách thành viên.
- * Mọi thành viên workspace vẫn truy cập mọi project; danh sách ở đây chỉ là người được Manager phân công vào project.
+ * Chi tiết một project của workspace (ADR-079, ADR-082). Manager: thông tin, sửa / lưu trữ / xóa và thêm / gỡ thành viên.
+ * Kỹ sư, Người duyệt của workspace: chỉ xem (người được thêm vào project bấm thông báo để tới đây).
+ * Mọi thành viên workspace vẫn truy cập mọi project; danh sách thành viên chỉ là người được Manager phân công vào project.
  */
 export default function WorkspaceProjectDetailPage() {
   const { workspaceId, projectId } = useParams<{ workspaceId: string; projectId: string }>();
@@ -22,7 +23,8 @@ export default function WorkspaceProjectDetailPage() {
   const pid = Number(projectId);
   const router = useRouter();
   const { user } = useAuth();
-  const allowed = WORKSPACE_MANAGER_ROLES.includes(user?.roleCode ?? "");
+  const allowed = WORKSPACE_ROLES.includes(user?.roleCode ?? "");
+  const isManager = WORKSPACE_MANAGER_ROLES.includes(user?.roleCode ?? "");
 
   const [project, setProject] = useState<ProjectItem | null>(null);
   const [roster, setRoster] = useState<ProjectMembers | null>(null);
@@ -96,7 +98,7 @@ export default function WorkspaceProjectDetailPage() {
       crumbs={[{ label: "Workspace nhóm", href: "/workspace" }, { label: "Workspace", href: workspaceHref }, { label: project?.name ?? "Project" }]}
       actions={<PillButton href={workspaceHref}>← Danh sách project</PillButton>}
     >
-      {!allowed && <EmptyState title="Không có quyền xem">Chỉ Quản lý được giao workspace này xem chi tiết và quản lý project.</EmptyState>}
+      {!allowed && <EmptyState title="Không có quyền xem">Chỉ Quản lý, Kỹ sư và Người duyệt của workspace xem được project.</EmptyState>}
       {allowed && (
         <>
           <ErrorNote message={error} />
@@ -116,12 +118,14 @@ export default function WorkspaceProjectDetailPage() {
                       Xe: {project.vehicle_name ?? "chưa chọn"} · Baseline AEB: {project.baseline_label ?? "chưa có"} · Tạo {fmt.date(project.created_date)} · Cập nhật {fmt.date(project.updated_at)}
                     </p>
                   </div>
-                  <div className="flex flex-wrap gap-2">
-                    <PillButton aria-expanded={panel !== null && !panel.deleting} onClick={() => setPanel(panel && !panel.deleting ? null : { deleting: false })}>Sửa project</PillButton>
-                    <PillButton aria-expanded={panel?.deleting === true} onClick={() => setPanel(panel?.deleting ? null : { deleting: true })}>Xóa project</PillButton>
-                  </div>
+                  {isManager && (
+                    <div className="flex flex-wrap gap-2">
+                      <PillButton aria-expanded={panel !== null && !panel.deleting} onClick={() => setPanel(panel && !panel.deleting ? null : { deleting: false })}>Sửa project</PillButton>
+                      <PillButton aria-expanded={panel?.deleting === true} onClick={() => setPanel(panel?.deleting ? null : { deleting: true })}>Xóa project</PillButton>
+                    </div>
+                  )}
                 </div>
-                {panel && (
+                {isManager && panel && (
                   <WorkspaceProjectManagement
                     key={String(panel.deleting)}
                     workspaceId={ws}
@@ -143,21 +147,21 @@ export default function WorkspaceProjectDetailPage() {
 
               <Card className="flex flex-col gap-4 p-5">
                 <CardTitle
-                  aside={
+                  aside={isManager ? (
                     <PillButton variant={adding ? "light" : "dark"} className="px-4 py-2" aria-expanded={adding} disabled={archived}
                       onClick={() => { setAdding(!adding); setPicked([]); }}>
                       {adding ? "Đóng" : "+ Thêm thành viên"}
                     </PillButton>
-                  }
+                  ) : undefined}
                 >
                   Thành viên project
                 </CardTitle>
                 <p className="text-[12px] text-vehicsim-faint">
                   Đây là danh sách người được phân công vào project. Mọi thành viên workspace vẫn xem được project này, và thêm người vào workspace không làm đổi danh sách này.
-                  {archived && " Project đã lưu trữ nên không thêm hoặc gỡ thành viên được; mở lại project để thay đổi."}
+                  {isManager && archived && " Project đã lưu trữ nên không thêm hoặc gỡ thành viên được; mở lại project để thay đổi."}
                 </p>
 
-                {adding && !archived && (
+                {isManager && adding && !archived && (
                   <section aria-label="Chọn thành viên workspace" className="flex flex-col gap-3 rounded-[14px] border border-solid border-vehicsim-line bg-vehicsim-soft p-4">
                     {candidates.length === 0 ? (
                       <p className="text-[13px] text-vehicsim-muted">
@@ -195,17 +199,17 @@ export default function WorkspaceProjectDetailPage() {
                 )}
 
                 <div className="overflow-hidden rounded-[14px] border border-solid border-vehicsim-line">
-                  <TableScroll label="Bảng thành viên project" minWidth={860}>
+                  <TableScroll label="Bảng thành viên project" minWidth={isManager ? 860 : 740}>
                     <div className="flex h-11 items-center border-b border-solid border-slate-700 bg-slate-800 px-4 text-[12.5px] font-black uppercase tracking-wider text-white">
                       <span className="w-[45px] shrink-0 pr-2 text-center font-bold">STT</span>
                       <span className="w-[200px] shrink-0 pr-3">Họ tên</span>
                       <span className="w-[230px] shrink-0 pr-3">Email</span>
                       <span className="w-[110px] shrink-0">Vai trò</span>
                       <span className="w-[100px] shrink-0">Ngày thêm</span>
-                      <span className="w-[100px] shrink-0">Thao tác</span>
+                      {isManager && <span className="w-[100px] shrink-0">Thao tác</span>}
                     </div>
                     {roster && members.length === 0 && (
-                      <EmptyState title="Chưa có thành viên nào trong project">Bấm “Thêm thành viên” để chọn từ thành viên của workspace.</EmptyState>
+                      <EmptyState title="Chưa có thành viên nào trong project">{isManager ? "Bấm “Thêm thành viên” để chọn từ thành viên của workspace." : "Quản lý của workspace chưa phân công ai vào project này."}</EmptyState>
                     )}
                     {members.map((m, idx) => {
                       const role = MEMBER_ROLE_LABEL[m.role] ?? { label: m.role, tone: "neutral" as const };
@@ -213,15 +217,19 @@ export default function WorkspaceProjectDetailPage() {
                         <div key={m.user_id} className="flex min-h-[52px] items-center border-b border-solid border-vehicsim-line px-4 py-2 last:border-b-0">
                           <span className="w-[45px] shrink-0 pr-2 text-center text-[12px] font-bold text-vehicsim-faint tabular-nums">{idx + 1}</span>
                           <span className="w-[200px] shrink-0 truncate pr-3 text-[13px] font-bold text-vehicsim-ink">
-                            <Link className="text-vehicsim-decision underline-offset-2 hover:underline" href={`/workspace/${workspaceId}/members/${m.user_id}`}>{m.full_name}</Link>
+                            {isManager
+                              ? <Link className="text-vehicsim-decision underline-offset-2 hover:underline" href={`/workspace/${workspaceId}/members/${m.user_id}`}>{m.full_name}</Link>
+                              : m.full_name}
                           </span>
                           <span className="w-[230px] shrink-0 truncate pr-3 text-[13px] text-vehicsim-muted">{m.email}</span>
                           <span className="w-[110px] shrink-0"><Tag tone={role.tone}>{role.label}</Tag></span>
                           <span className="w-[100px] shrink-0 text-[13px] text-vehicsim-faint">{fmt.date(m.joined_at)}</span>
-                          <span className="w-[100px] shrink-0">
-                            <PillButton className="min-h-9 px-3 py-1.5" disabled={archived || removing !== null} aria-label={`Gỡ ${m.full_name} khỏi project`}
-                              onClick={() => void removeMember(m.user_id, m.full_name)}>Gỡ</PillButton>
-                          </span>
+                          {isManager && (
+                            <span className="w-[100px] shrink-0">
+                              <PillButton className="min-h-9 px-3 py-1.5" disabled={archived || removing !== null} aria-label={`Gỡ ${m.full_name} khỏi project`}
+                                onClick={() => void removeMember(m.user_id, m.full_name)}>Gỡ</PillButton>
+                            </span>
+                          )}
                         </div>
                       );
                     })}

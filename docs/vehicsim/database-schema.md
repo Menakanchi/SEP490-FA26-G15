@@ -486,7 +486,7 @@ xlsx, pptx, zip).
 
 #### `notifications` — FE-03-08
 
-Thông báo cho từng người. **Code dùng:** `NotificationService` (chuông ở thanh trên, `/api/v1/vehicsim/notifications`): mỗi người chỉ đọc / đánh dấu thông báo của mình. Đang ghi: `MEMBER_ADDED` (Manager thêm thành viên), `TASK_ASSIGNED` (giao hoặc đổi người nhận task), `SYSTEM` cho bớt thành viên và kết quả duyệt báo cáo (enum chưa có loại riêng). Chưa ghi: `REPORT_SUBMITTED`, `WORKSPACE_ASSIGNED`, các loại của luồng mô phỏng / regression.
+Thông báo cho từng người. **Code dùng:** `NotificationService` (chuông ở thanh trên, `/api/v1/vehicsim/notifications`): mỗi người chỉ đọc / đánh dấu thông báo của mình. Đang ghi: `MEMBER_ADDED` (Manager thêm thành viên vào workspace, hoặc vào project với `reference_type = PROJECT`, ADR-082), `TASK_ASSIGNED` (giao hoặc đổi người nhận task), `SYSTEM` cho bớt thành viên khỏi workspace hoặc gỡ khỏi project (`reference_type = PROJECT`) và kết quả duyệt báo cáo (enum chưa có loại riêng). Chưa ghi: `REPORT_SUBMITTED`, `WORKSPACE_ASSIGNED`, các loại của luồng mô phỏng / regression.
 
 | Cột | Kiểu | Bắt buộc | Mặc định | Khoá | Nghĩa |
 |---|---|---|---|---|---|
@@ -496,7 +496,7 @@ Thông báo cho từng người. **Code dùng:** `NotificationService` (chuông 
 | `type` | ENUM | ✓ |  |  | Loại sự kiện. `WORKSPACE_ASSIGNED` = Admin gán Manager cho workspace (ADR-038), `FAILURE_DETECTED` = run có lỗi mới, `CANDIDATE_CREATED` = có AEB candidate mới (UC-22, ADR-037). Giá trị: 'SIMULATION_DONE', 'SIMULATION_FAILED', 'REGRESSION_DONE', 'RECOMMENDATION_PENDING', 'RECOMMENDATION_DECIDED', 'TASK_ASSIGNED', 'REPORT_SUBMITTED', 'WORKSPACE_ASSIGNED', 'MEMBER_ADDED', 'FAILURE_DETECTED', 'CANDIDATE_CREATED', 'SYSTEM'. |
 | `title` | VARCHAR(255) | ✓ |  |  | Tiêu đề hiển thị. |
 | `content` | TEXT | ✓ |  |  | Nội dung. |
-| `reference_type` | VARCHAR(50) |  |  |  | Loại đối tượng được nhắc tới: `SIMULATION_RUN`, `TASK`, `RECOMMENDATION`, `WORKSPACE`… _SIMULATION_RUN, TASK, RECOMMENDATION, WORKSPACE…_ |
+| `reference_type` | VARCHAR(50) |  |  |  | Loại đối tượng được nhắc tới: `SIMULATION_RUN`, `TASK`, `RECOMMENDATION`, `WORKSPACE`, `PROJECT` (với `workspace_id`, chuông dẫn tới `/workspace/{workspace_id}/projects/{reference_id}`; xóa project xóa luôn các thông báo này)… _SIMULATION_RUN, TASK, RECOMMENDATION, WORKSPACE, PROJECT…_ |
 | `reference_id` | BIGINT UNSIGNED |  |  |  | Id của đối tượng đó (không có FK vì trỏ nhiều bảng). |
 | `is_read` | BOOLEAN | ✓ | `FALSE` |  | Đã đọc chưa. |
 | `created_date` | DATETIME | ✓ | `CURRENT_TIMESTAMP` |  | Lúc tạo. |

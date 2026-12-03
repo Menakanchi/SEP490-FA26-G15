@@ -601,7 +601,7 @@ export default function WorkspaceDetailPage() {
                       {(projectPage - 1) * PROJECT_PAGE_SIZE + idx + 1}
                     </span>
                     <span className="w-[200px] shrink-0 truncate pr-4 text-[13px] font-bold text-vehicsim-ink">
-                      {canCreateProject ? <Link className="text-vehicsim-decision underline-offset-2 hover:underline" href={`/workspace/${id}/projects/${p.id}`}>{p.name}</Link> : p.name}
+                      <Link className="text-vehicsim-decision underline-offset-2 hover:underline" href={`/workspace/${id}/projects/${p.id}`}>{p.name}</Link>
                     </span>
                     <span className="w-[160px] shrink-0 truncate pr-3 text-[13px] text-vehicsim-muted">{p.owner.full_name}</span>
                     <span className="w-[110px] shrink-0 text-[13px] text-vehicsim-ink">{p.member_count}</span>

@@ -149,12 +149,29 @@ public class ProjectRepository {
                 """, workspaceId, userId) != null;
     }
 
-    /** Thêm một thành viên; thêm lại người đã có thì giữ nguyên dòng cũ. */
-    public void addProjectMember(long projectId, long workspaceId, long userId, long addedBy) {
-        db.update("""
-                INSERT INTO project_members (project_id, workspace_id, user_id, added_by_user_id) VALUES (?, ?, ?, ?)
-                ON DUPLICATE KEY UPDATE id = id
-                """, projectId, workspaceId, userId, addedBy);
+    /**
+     * Thêm một thành viên; true nếu vừa thêm, false nếu người này đã ở trong project (giữ nguyên dòng cũ, không báo lại).
+     * Gọi khi đã khoá dòng project ({@link #lockProject}) nên hai lượt thêm cùng lúc không chen nhau.
+     */
+    public boolean addProjectMember(long projectId, long workspaceId, long userId, long addedBy) {
+        if (db.first("SELECT 1 AS ok FROM project_members WHERE project_id = ? AND user_id = ?", projectId, userId) != null) return false;
+        db.update("INSERT INTO project_members (project_id, workspace_id, user_id, added_by_user_id) VALUES (?, ?, ?, ?)",
+                projectId, workspaceId, userId, addedBy);
+        return true;
+    }
+
+    /** Người này có ở workspace không (mọi trạng thái workspace: người đã ở workspace lưu trữ vẫn xem được lịch sử). */
+    public boolean isWorkspaceMember(long workspaceId, long userId) {
+        return db.first("SELECT 1 AS ok FROM workspace_members WHERE workspace_id = ? AND user_id = ?", workspaceId, userId) != null;
+    }
+
+    /** Tên workspace và tên Manager được gán, để viết nội dung thông báo. */
+    public Row workspaceInfo(long workspaceId) {
+        return db.first("""
+                SELECT w.name, %s AS manager_name
+                  FROM workspaces w JOIN users u ON u.id = w.manager_id
+                 WHERE w.id = ?
+                """.formatted(FULL_NAME.formatted("u")), workspaceId);
     }
 
     public int removeProjectMember(long projectId, long userId) {
@@ -340,6 +357,8 @@ public class ProjectRepository {
                 projectId);
         db.update("DELETE FROM scenarios WHERE project_id = ?", projectId);
         db.update("DELETE FROM aeb_versions WHERE project_id = ? ORDER BY id DESC", projectId);
+        // Thông báo thêm / gỡ thành viên trỏ tới project này; xóa cùng project để người nhận không bấm vào đường dẫn chết.
+        db.update("DELETE FROM notifications WHERE reference_type = 'PROJECT' AND reference_id = ?", projectId);
         db.update("DELETE FROM projects WHERE id = ?", projectId);
         return runIds;
     }

@@ -21,6 +21,7 @@ import com.vsos.backend.exception.project.ProjectException;
 import com.vsos.backend.repository.common.Row;
 import com.vsos.backend.repository.project.ProjectRepository;
 import com.vsos.backend.repository.regression.RegressionRepository;
+import com.vsos.backend.service.notification.NotificationService;
 import com.vsos.backend.service.regression.RegressionCodes;
 import com.vsos.backend.service.regression.RegressionService;
 import com.vsos.backend.service.simulation.RunService;
@@ -61,6 +62,7 @@ public class ProjectService {
     private final RunService runs;
     private final RegressionRepository regressions;
     private final ProjectLocalCleanup cleanup;
+    private final NotificationService notifications;
 
     public static void requireOwner(Row project, Object projectId, long userId) {
         if (project == null) {
@@ -156,21 +158,35 @@ public class ProjectService {
         return projects.find(projectId);
     }
 
-    @Transactional
-    public ProjectItem managedProject(long managerId, long workspaceId, long projectId) {
-        return toItem(managed(managerId, workspaceId, projectId));
-    }
-
+    /** Số người tối đa Manager thêm vào project trong một lượt. */
     public static final int MEMBERS_PER_ADD_MAX = 100;
 
     /**
-     * Thành viên của project (danh sách phân công, ADR-082) kèm người của workspace còn có thể thêm. Mọi thành viên workspace vẫn
-     * truy cập mọi project của workspace; danh sách này không đổi quyền truy cập.
+     * Thành viên project là danh sách phân công (ADR-082), không đổi quyền truy cập: mọi thành viên workspace vẫn truy cập mọi project
+     * của workspace. Thêm hoặc gỡ gửi thông báo cho người đó (người vừa được thêm bấm vào sẽ tới trang project).
+     * <p>
+     * 
+     * Xem project của workspace, chỉ đọc: Manager được giao (cùng dữ liệu như trang quản lý) hoặc thành viên workspace (Kỹ sư, Người duyệt) —
+     * người được thêm vào project bấm thông báo để tới đây. Người ngoài workspace nhận 404 như mọi route workspace.
      */
     @Transactional
-    public ProjectMembers managedMembers(long managerId, long workspaceId, long projectId) {
-        managed(managerId, workspaceId, projectId);
-        return membersOf(workspaceId, projectId);
+    public ProjectItem viewProject(long userId, String role, long workspaceId, long projectId) {
+        return toItem(readable(userId, role, workspaceId, projectId));
+    }
+
+    /** Thành viên project; chỉ Manager nhận thêm danh sách người còn thêm được. */
+    @Transactional
+    public ProjectMembers viewMembers(long userId, String role, long workspaceId, long projectId) {
+        readable(userId, role, workspaceId, projectId);
+        return membersOf(workspaceId, projectId, "MANAGER".equals(role));
+    }
+
+    private Row readable(long userId, String role, long workspaceId, long projectId) {
+        if ("MANAGER".equals(role)) return managed(userId, workspaceId, projectId);
+        Row project = projects.isWorkspaceMember(workspaceId, userId) ? projects.find(projectId) : null;
+        if (project == null || !Long.valueOf(workspaceId).equals(project.getLong("workspace_id")))
+            throw new ProjectException(PROJECT_NOT_FOUND, projectId);
+        return project;
     }
 
     @Transactional
@@ -184,9 +200,18 @@ public class ProjectService {
         for (long id : ids) {
             if (!projects.lockActiveWorkspaceMemberAccount(workspaceId, id)) throw new ProjectException(MEMBER_NOT_IN_WORKSPACE, id);
         }
-        for (long id : ids) projects.addProjectMember(projectId, workspaceId, id, managerId);
-        AuditLog.event("project.member.add", "success", "project_id", projectId, "count", ids.size(), "by", managerId);
-        return membersOf(workspaceId, projectId);
+        List<Long> added = ids.stream().filter(id -> projects.addProjectMember(projectId, workspaceId, id, managerId)).toList();
+        if (!added.isEmpty()) {
+            Row ws = projects.workspaceInfo(workspaceId);
+            String name = project.str("name");
+            for (long id : added) {
+                notifications.notify(id, managerId, workspaceId, "MEMBER_ADDED", "Bạn được thêm vào project " + name,
+                        "Quản lý " + ws.str("manager_name") + " đã thêm bạn vào project “" + name + "” của workspace " + ws.str("name") + ".",
+                        "PROJECT", projectId);
+            }
+        }
+        AuditLog.event("project.member.add", "success", "project_id", projectId, "count", added.size(), "by", managerId);
+        return membersOf(workspaceId, projectId, true);
     }
 
     @Transactional
@@ -194,17 +219,23 @@ public class ProjectService {
         Row project = managed(managerId, workspaceId, projectId);
         if (ARCHIVED.equals(project.str("status"))) throw new ProjectException(PROJECT_ARCHIVED, project.str("name"));
         if (projects.removeProjectMember(projectId, userId) == 0) throw new ProjectException(PROJECT_MEMBER_NOT_FOUND, userId);
+        // Bảng thông báo không có loại "rời project" riêng nên dùng SYSTEM (như khi bớt khỏi workspace).
+        Row ws = projects.workspaceInfo(workspaceId);
+        String name = project.str("name");
+        notifications.notify(userId, managerId, workspaceId, "SYSTEM", "Bạn không còn trong project " + name,
+                "Quản lý " + ws.str("manager_name") + " đã gỡ bạn khỏi danh sách thành viên project “" + name + "” của workspace "
+                        + ws.str("name") + ". Bạn vẫn ở trong workspace và xem được project.", "PROJECT", projectId);
         AuditLog.event("project.member.remove", "success", "project_id", projectId, "user_id", userId, "by", managerId);
-        return membersOf(workspaceId, projectId);
+        return membersOf(workspaceId, projectId, true);
     }
 
-    private ProjectMembers membersOf(long workspaceId, long projectId) {
+    private ProjectMembers membersOf(long workspaceId, long projectId, boolean withCandidates) {
         return new ProjectMembers(
                 projects.projectMembers(projectId).stream()
                         .map(r -> new ProjectMemberItem(r.lng("user_id"), r.str("full_name"), r.str("email"), r.str("role"),
                                 r.ts("joined_at"), r.str("added_by_name")))
                         .toList(),
-                projects.memberCandidates(projectId, workspaceId).stream()
+                !withCandidates ? List.of() : projects.memberCandidates(projectId, workspaceId).stream()
                         .map(r -> new ProjectMemberCandidate(r.lng("user_id"), r.str("full_name"), r.str("email"), r.str("role")))
                         .toList());
     }

@@ -19,7 +19,7 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 import java.util.Map;
 
-/** Project của workspace do Manager được giao quản lý; không mở các API kỹ thuật cho Manager. */
+/** Project của workspace do Manager được giao quản lý; không mở các API kỹ thuật cho Manager. Thành viên workspace chỉ xem chi tiết và thành viên. */
 @RestController
 @RequestMapping("/api/v1/vehicsim/workspaces/{workspaceId}/projects")
 @RequiredArgsConstructor
@@ -42,14 +42,17 @@ public class WorkspaceProjectController {
         return projects.create(uid, "MANAGER", new ProjectRequest(body.name(), body.description(), body.vehicleId(), workspaceId));
     }
 
+    /** Manager hoặc thành viên workspace (chỉ đọc, ADR-082): người được thêm vào project vào đây từ thông báo. */
     @GetMapping("/{projectId}")
     public ProjectItem detail(@PathVariable long workspaceId, @PathVariable long projectId, @AuthenticationPrincipal UserDetails user) {
-        return projects.managedProject(VehicSimAccess.requireMemberManager(user), workspaceId, projectId);
+        long uid = VehicSimAccess.requireWorkspaceRole(user);
+        return projects.viewProject(uid, VehicSimAccess.roleOf(user), workspaceId, projectId);
     }
 
     @GetMapping("/{projectId}/members")
     public ProjectMembers members(@PathVariable long workspaceId, @PathVariable long projectId, @AuthenticationPrincipal UserDetails user) {
-        return projects.managedMembers(VehicSimAccess.requireMemberManager(user), workspaceId, projectId);
+        long uid = VehicSimAccess.requireWorkspaceRole(user);
+        return projects.viewMembers(uid, VehicSimAccess.roleOf(user), workspaceId, projectId);
     }
 
     @PostMapping("/{projectId}/members")

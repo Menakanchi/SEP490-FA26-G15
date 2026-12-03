@@ -42,7 +42,7 @@ class ProjectServiceEngineerCreateTest {
     void setUp() {
         projects = mock(ProjectRepository.class);
         RunService runs = mock(RunService.class);
-        service = new ProjectService(projects, runs, mock(RegressionRepository.class), mock(ProjectLocalCleanup.class));
+        service = new ProjectService(projects, runs, mock(RegressionRepository.class), mock(ProjectLocalCleanup.class), mock(com.vsos.backend.service.notification.NotificationService.class));
         when(runs.configuredSimulator()).thenReturn("vehicsim-kinematic-1.4");
         when(projects.supportedVehicle(isNull())).thenReturn(VEHICLE);
         when(projects.lockActiveManagedWorkspace(ENGINEER, WORKSPACE)).thenReturn(true);

@@ -24,9 +24,17 @@ Bổ sung ADR-079 và ADR-037 (`project_members`); không thay quyết định n
    `GET` / `POST /api/v1/vehicsim/workspaces/{id}/projects/{projectId}/members` và
    `DELETE /api/v1/vehicsim/workspaces/{id}/projects/{projectId}/members/{userId}`; cả ba trả `{members, candidates}`
    (người đã thêm và thành viên workspace còn có thể thêm).
-5. **Giao diện.** Danh sách project có cột "Thao tác" (Chi tiết, Sửa, Xóa); tên project dẫn tới
+5. **Giao diện.** Danh sách project có cột "Thao tác" (Chi tiết, Sửa, Xóa) cho Manager; tên project dẫn tới
    `/workspace/{id}/projects/{projectId}` gồm thông tin project, sửa / lưu trữ / xóa và danh sách thành viên.
    Nhãn cột đổi từ "Thành viên workspace" thành "Thành viên".
+6. **Thông báo.** Người vừa được thêm nhận thông báo `MEMBER_ADDED`; người bị gỡ nhận `SYSTEM` (enum chưa có loại "rời project",
+   như khi bớt khỏi workspace). Cả hai mang `reference_type = PROJECT`, `reference_id` = project và `workspace_id`, nên chuông dẫn tới
+   `/workspace/{workspace_id}/projects/{reference_id}`. Chỉ báo người thực sự đổi trạng thái (thêm lại người đã có, hoặc lượt lỗi, không báo);
+   thông báo ghi cùng transaction với thao tác; Manager không tự nhận thông báo của mình. Không đổi enum nên không có migration.
+7. **Thành viên workspace xem project, chỉ đọc.** `GET .../projects/{projectId}` và `GET .../projects/{projectId}/members` mở thêm cho Kỹ sư và
+   Người duyệt thuộc workspace (người ngoài workspace nhận 404) để người được thêm vào project bấm thông báo tới được trang này. Họ không thấy
+   danh sách người còn thêm được và không có nút sửa / xóa / thêm / gỡ; mọi route ghi vẫn chỉ Manager. Dữ liệu trả về họ vốn đã xem được
+   (danh sách project, danh sách thành viên workspace).
 
 ## Hệ quả
 
@@ -36,8 +44,8 @@ Bổ sung ADR-079 và ADR-037 (`project_members`); không thay quyết định n
 - Cột "Project" ở danh sách thành viên workspace và mục "Project tham gia" ở hồ sơ thành viên (ADR-074) bắt đầu phản ánh phân công thật.
 - Người tạo project không tự thành thành viên (ADR-037: chủ project không cần dòng riêng).
 - Ghi audit `project.member.add` / `project.member.remove`.
+- Xóa project xóa luôn các thông báo `PROJECT` trỏ tới nó, để người nhận không bấm vào đường dẫn chết.
 
 ## Chưa làm
 
-- Chưa gửi thông báo cho người được thêm hoặc bị gỡ khỏi project.
 - Chưa dùng danh sách này để lọc project của Kỹ sư / Người duyệt; nếu muốn, cần ADR mới thay phần giữ quyền truy cập của ADR-079.
