@@ -45,6 +45,60 @@ class RunDatasetTest {
     }
 
     @Test
+    void brakingDecelerationStopsBeforeTheFirstContactSoTheImpactAndTheVideoTailDoNotCount() {
+        // Phanh đều 5 m/s² (bước 0,01 s), tiếp xúc ở t = 0,30: hai khung sau đó là cú đâm (tốc độ tụt 4 m/s mỗi khung) — chỉ có khi lượt quay đoạn đuôi.
+        List<GtRow> ego = new ArrayList<>();
+        for (int i = 0; i < 30; i++) {
+            ego.add(new GtRow(i, i * 0.01, 0, 0, 0, 10.0 - 0.05 * i));
+        }
+        List<GtRow> withImpact = new ArrayList<>(ego);
+        withImpact.add(new GtRow(30, 0.30, 0, 0, 0, 6.0));
+        withImpact.add(new GtRow(31, 0.31, 0, 0, 0, 2.0));
+        Geometry g = new Geometry(1.8, 5.0, 1.0, null, null);
+        Map<String, Object> result = syntheticResult();
+        metrics(result).put("brake_onset_t", 0.0);
+
+        Map<String, Object> cut = RunDataset.derived(result, g, new GroundTruth(withImpact, List.of()), 0.30);
+        Map<String, Object> noTail = RunDataset.derived(result, g, new GroundTruth(ego, List.of()), 0.30);
+        assertThat((Double) cut.get("d_gt_peak_decel_0p1s_mps2")).isCloseTo(5.0, within(1e-3));
+        assertThat((Double) cut.get("d_gt_mean_decel_onset_to_end_mps2")).isCloseTo(5.0, within(1e-3));
+        // cùng số dù recorder ghi thêm khung sau tiếp xúc hay không (lượt có camera / lượt tối ưu, hồi quy không camera)
+        assertThat(cut.get("d_gt_peak_decel_0p1s_mps2")).isEqualTo(noTail.get("d_gt_peak_decel_0p1s_mps2"));
+        assertThat(cut.get("d_gt_mean_decel_onset_to_end_mps2")).isEqualTo(noTail.get("d_gt_mean_decel_onset_to_end_mps2"));
+        // không biết tiếp xúc (không có collisions.json) thì giữ cách tính cũ trên cả chuỗi
+        assertThat((Double) RunDataset.derived(result, g, new GroundTruth(withImpact, List.of())).get("d_gt_peak_decel_0p1s_mps2")).isGreaterThan(30.0);
+    }
+
+    @Test
+    void geometricClearanceIsTheLastGapBeforeContactNotThePenetrationAfterIt() {
+        // xe đứng ở x = 0 (mũi tại x = 2,5); người tiến về mũi xe, chạm lúc t = 0,02 rồi bị đẩy lún vào thân xe ở các khung sau
+        List<GtRow> ego = new ArrayList<>();
+        List<GtRow> ped = new ArrayList<>();
+        double[] pedX = {3.5, 3.0, 2.8, 2.6, 2.5};
+        for (int i = 0; i < pedX.length; i++) {
+            ego.add(new GtRow(i, i * 0.01, 0, 0, 0, 5));
+            ped.add(new GtRow(i, i * 0.01, pedX[i], 0, 0, 0));
+        }
+        Geometry g = new Geometry(2.0, 5.0, 1.0, 5.0, 2.0);
+        Map<String, Object> d = RunDataset.derived(syntheticResult(), g, new GroundTruth(ego, ped), 0.02);
+        assertThat((Double) d.get("d_min_geometric_clearance_m")).isCloseTo(0.5, within(1e-9)); // khung 1, trước tiếp xúc
+        assertThat(d.get("d_min_geometric_clearance_t")).isEqualTo(0.01);
+    }
+
+    @Test
+    void tooFewRowsBeforeContactGiveNullWithAReason() {
+        List<GtRow> ego = List.of(new GtRow(0, 0.0, 0, 0, 0, 10), new GtRow(1, 0.01, 0, 0, 0, 10), new GtRow(2, 0.02, 0, 0, 0, 4));
+        Map<String, Object> d = RunDataset.derived(syntheticResult(), new Geometry(1.8, 5.0, 1.0, null, null), new GroundTruth(ego, List.of()), 0.01);
+        assertThat(d.get("d_gt_peak_decel_0p1s_mps2")).isNull();
+        assertThat(RunDataset.nullReasons(d).get("d_gt_peak_decel_0p1s_mps2")).contains("trước tiếp xúc");
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> metrics(Map<String, Object> result) {
+        return (Map<String, Object>) ((Map<String, Object>) result.get("outcome")).get("metrics");
+    }
+
+    @Test
     void postEncroachmentTimeIsZeroWhenTheIntervalsOverlapAndNullWhenTheCarNeverPassed() {
         assertThat(RunDataset.pet(1.0, 2.0, 3.0, 3.5)).isCloseTo(1.0, within(1e-9)); // xe vào sau khi người ra
         assertThat(RunDataset.pet(4.0, 5.0, 3.0, 3.5)).isCloseTo(0.5, within(1e-9)); // người vào sau khi đuôi xe qua

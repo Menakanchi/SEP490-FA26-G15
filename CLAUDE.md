@@ -220,7 +220,8 @@ Chi tiết thao tác và API ở [CARLA local](docs/vehicsim/carla-local.md).
 - File tải xuống `scenario.xosc` được giữ nguyên; wrapper tạo `scenario.runtime.xosc` để gắn đường dẫn controller local.
   Một run còn có `result.json`, `scenario_runner.log`, `follow_hero.log`, `lifecycle.json` (mốc thời gian từng bước `timing_s`) và thư mục sensor.
   Từ 05/12/2026 `video.mp4` do backend ghép sau khi trả khóa CARLA (`CarlaVideoService`, log `video.log`); web báo "đang ghép" trong lúc chờ.
-  Lượt va chạm có camera quay thêm 2 s cho video (`evaluation_end.json`, `sensors/frames_tail.csv`; CSV đo vẫn cắt như cũ); lượt tối ưu/hồi quy không ghi camera
+  Lượt va chạm có camera quay thêm 2 s cho video (`sensors/frames_tail.csv`); lượt tối ưu/hồi quy không ghi camera. Mọi lượt va chạm cắt CSV đo ở khung chốt + 3
+  (`evaluation_end.json`) nên có camera hay không đều cùng đầu ra; F12/F13/F14 chỉ dùng khung trước tiếp xúc
   ([ADR-082](docs/adr/ADR-082-video-carla-doan-duoi-va-camera-theo-muc-dich.md)).
 - Xem CSV/ảnh trong `sensors/frames.csv`, `ground_truth.csv`, `collisions.json`, `summary.json`, `camera/*.png`
   (recorder có thể đặt trong thư mục con theo lượt). Không ghi camera thì không có RGB/video để hiển thị.

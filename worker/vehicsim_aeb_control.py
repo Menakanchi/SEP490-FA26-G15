@@ -71,7 +71,7 @@ class VehicsimAebControl(NpcVehicleControl):
         self.sensor = None
         # Đoạn đuôi video sau va chạm (giây mô phỏng); run_xosc.py chỉ đặt > 0 khi lượt có ghi camera.
         self.video_tail_s = max(0.0, float(options.get("video_tail_s") or 0))
-        self._finish_frame: int | None = None
+        self._finish_frame: int | None = None  # khác None: lõi đã chốt va chạm, đang giữ kịch bản tới khung chốt + EVALUATION_STOP_FRAMES
         self._tail_until: float | None = None
         self._released = False
 
@@ -116,8 +116,8 @@ class VehicsimAebControl(NpcVehicleControl):
             if self.speed_override:
                 self._actor.disable_constant_velocity()
                 self.speed_override = False
-            if self._tail_until is not None:
-                self._video_tail_step()
+            if self._finish_frame is not None:
+                self._after_collision_step()
             self._actor.apply_control(carla.VehicleControl(brake=1.0))
             return
         if not self.initialized and not self._initialize():
@@ -167,23 +167,29 @@ class VehicsimAebControl(NpcVehicleControl):
         self._actor.apply_control(control)
         if reply["finished"]:
             self.finished = True
-            if self.video_tail_s > 0 and reply["finished"] == COLLISION:
-                # result.json đã ghi; quay thêm đoạn đuôi cho video trước khi dừng kịch bản (_video_tail_step).
+            if reply["finished"] == COLLISION:
+                # result.json đã ghi. Giữ kịch bản tới khung chốt + EVALUATION_STOP_FRAMES để recorder ghi đủ ground truth và sự kiện tiếp xúc của
+                # CARLA (cảm biến va chạm có thể báo sau lõi 1–2 tick), có camera hay không; lượt có camera quay thêm đoạn đuôi video (_after_collision_step).
                 self._finish_frame = GameTime.get_frame()
-                self._tail_until = GameTime.get_time() + self.video_tail_s
+                if self.video_tail_s > 0:
+                    self._tail_until = GameTime.get_time() + self.video_tail_s
                 doc = {"frame": self._finish_frame, "end_reason": reply["finished"], "video_tail_s": self.video_tail_s,
                        "stop_frames": EVALUATION_STOP_FRAMES}
                 (self.out / EVALUATION_END_FILE).write_text(json.dumps(doc), encoding="utf-8")
             else:
                 CarlaDataProvider.update_osc_global_params({"vs_done": 1.0})
 
-    def _video_tail_step(self) -> None:
-        """Đoạn đuôi video sau va chạm (exec plan 2026-12-05-chay-song-song-carla, giai đoạn 1b): chỉ để xem lại, không vào kết quả.
+    def _after_collision_step(self) -> None:
+        """Sau khi lõi chốt va chạm (exec plan 2026-12-05-chay-song-song-carla, giai đoạn 1b): không vào kết quả.
 
-        ``EVALUATION_STOP_FRAMES`` tick đầu giữ y như khi chưa có đoạn đuôi (CSV đo cắt ở đó). Sau đó thôi giữ tốc độ không đổi và bật vật lý cho người
-        đi bộ để CARLA tự tính chuyển động sau cú đâm (không thêm lực giả); hết ``video_tail_s`` thì dừng kịch bản như cũ.
+        ``EVALUATION_STOP_FRAMES`` tick đầu giữ y như trước (CSV đo cắt ở đó). Lượt không camera dừng kịch bản ngay sau đó. Lượt có camera thôi giữ tốc
+        độ không đổi và bật vật lý cho người đi bộ để CARLA tự tính chuyển động sau cú đâm (không thêm lực giả); hết ``video_tail_s`` thì dừng kịch bản.
         """
         if GameTime.get_frame() <= self._finish_frame + EVALUATION_STOP_FRAMES:
+            return
+        if self._tail_until is None:  # không có đoạn đuôi video
+            self._finish_frame = None
+            CarlaDataProvider.update_osc_global_params({"vs_done": 1.0})
             return
         if not self._released:
             self._released = True
@@ -196,7 +202,7 @@ class VehicsimAebControl(NpcVehicleControl):
                 except RuntimeError:
                     pass  # không bật được thì video vẫn có đoạn đuôi, chỉ không có cảnh văng
         if GameTime.get_time() >= self._tail_until:
-            self._tail_until = None
+            self._tail_until = self._finish_frame = None
             CarlaDataProvider.update_osc_global_params({"vs_done": 1.0})
 
     def reset(self) -> None:

@@ -122,10 +122,13 @@ def save_camera_png(image, path: str) -> None:  # noqa: ANN001 — carla.Image
     os.replace(tmp, path)
 
 EVALUATION_END_FILE = "evaluation_end.json"
-"""Controller ghi file này (cạnh ``result.json``) khi lõi chốt kết quả mà lượt còn quay thêm đoạn đuôi video sau va chạm (``video_tail_s`` > 0)."""
+"""Controller ghi file này (cạnh ``result.json``) khi lõi chốt va chạm, có camera hay không: kịch bản còn chạy thêm sau mốc chốt (ít nhất
+``EVALUATION_STOP_FRAMES`` tick; lượt có camera thêm đoạn đuôi video ``video_tail_s``)."""
 EVALUATION_STOP_FRAMES = 3
-"""Không có đoạn đuôi, ScenarioRunner dừng 3 tick sau khi lõi chốt (kiểm CARLA thật 05/12/2026: chốt ở đúng frame va chạm, CSV hết ở + 3). Có đoạn đuôi thì ``frames.csv``,
-``ground_truth.csv``, ``collisions.json`` cắt đúng ở khung chốt + 3 để số đo/FA giống hệt (khung + 3 có xung lực va chạm); các khung sau ghi ``frames_tail.csv`` chỉ để vẽ số lên video."""
+"""``frames.csv``, ``ground_truth.csv``, ``collisions.json`` của lượt va chạm cắt đúng ở khung chốt + 3 — cùng mốc ``frames.csv`` của lượt cũ (trước 05/12/2026
+ScenarioRunner dừng 3 tick sau khi lõi chốt; khung + 3 có xung lực va chạm). Kịch bản còn sống tới mốc đó nên ground truth và sự kiện tiếp xúc của CARLA (cảm biến
+có thể báo sau lõi 1–2 tick ở ca xe-xe) luôn có đủ, nên lượt có camera và không camera cho cùng đầu ra. Các khung sau mốc của lượt có đoạn đuôi ghi
+``frames_tail.csv``, chỉ để vẽ số lên video."""
 TAIL_FRAMES_FILE = "frames_tail.csv"
 
 FRAME_COLUMNS = [
@@ -644,14 +647,20 @@ class SensorRecorder:
             return out
 
     def evaluation_cut_frame(self) -> int | None:
-        """Khung cuối được ghi vào CSV đo khi lượt có đoạn đuôi video (xem ``EVALUATION_STOP_FRAMES``); ``None`` = không cắt."""
+        """Khung cuối được ghi vào CSV đo khi lõi chốt va chạm (xem ``EVALUATION_STOP_FRAMES``); ``None`` = không cắt (lượt không có ``evaluation_end.json``)."""
         try:
             doc = json.loads((self.out_dir.parent / EVALUATION_END_FILE).read_text(encoding="utf-8"))
-            if float(doc.get("video_tail_s") or 0) <= 0:
-                return None
             return int(doc["frame"]) + EVALUATION_STOP_FRAMES
         except (OSError, ValueError, KeyError, TypeError, AttributeError):
             return None
+
+    def video_tail_requested(self) -> bool:
+        """Lượt có quay đoạn đuôi video (``video_tail_s`` > 0 trong ``evaluation_end.json``): chỉ khi đó mới ghi ``frames_tail.csv``."""
+        try:
+            doc = json.loads((self.out_dir.parent / EVALUATION_END_FILE).read_text(encoding="utf-8"))
+            return float(doc.get("video_tail_s") or 0) > 0
+        except (OSError, ValueError, TypeError, AttributeError):
+            return False
 
     def _write(self) -> None:
         all_rows = self.rows()
@@ -671,7 +680,7 @@ class SensorRecorder:
             writer = csv.DictWriter(fh, fieldnames=FRAME_COLUMNS, extrasaction="ignore")
             writer.writeheader()
             writer.writerows(rows)
-        if tail:  # đoạn đuôi sau va chạm: chỉ make_video.py đọc để vẽ tốc độ, không vào số đo/FA
+        if tail and self.video_tail_requested():  # đoạn đuôi sau va chạm: chỉ make_video.py đọc để vẽ tốc độ, không vào số đo/FA
             with (self.out_dir / TAIL_FRAMES_FILE).open("w", newline="", encoding="utf-8") as fh:
                 writer = csv.DictWriter(fh, fieldnames=FRAME_COLUMNS, extrasaction="ignore")
                 writer.writeheader()

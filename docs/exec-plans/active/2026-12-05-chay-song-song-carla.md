@@ -91,9 +91,14 @@ thêm lực giả). Quyết định ở [ADR-082](../../adr/ADR-082-video-carla-
 
 1. Sửa mất khung cuối: callback camera chỉ đưa ảnh vào hàng đợi, luồng `camera-writer` nén PNG; gỡ camera ngay như cũ rồi chờ luồng ghi (tối đa 20 s).
 2. Đoạn đuôi: `run_xosc.py --video-tail` (mặc định 2 s, chỉ khi `--camera`) → thuộc tính `video_tail_s` trong `.xosc` runtime. Controller: lõi chốt `COLLISION`
-   → ghi `evaluation_end.json`, giữ 2 tick như cũ, rồi bỏ giữ tốc độ, `walker.set_simulate_physics(True)`, dừng sau 2 s. Recorder cắt CSV đo ở khung chốt + 2,
-   phần sau ghi `frames_tail.csv`; `make_video.py` vẽ tốc độ từ cả hai.
+   → ghi `evaluation_end.json`, giữ 3 tick như cũ, rồi bỏ giữ tốc độ, `walker.set_simulate_physics(True)`, dừng sau 2 s. Recorder cắt CSV đo ở khung chốt + 3
+   (bản đầu ghi + 2 là sai, đã sửa khi kiểm CARLA thật), phần sau ghi `frames_tail.csv`; `make_video.py` vẽ tốc độ từ cả hai.
 3. Backend bỏ `--camera` cho `OPTIMIZATION`/`REGRESSION` (`RunService.recordsCamera`); `carlaData` trả `camera_skipped`, web giải thích.
+
+> **Cập nhật 05/12/2026 tối (kiểm dữ liệu module 2 → module 3):** lượt va chạm có camera ghi thêm 2 khung ground truth sau tiếp xúc và đủ sự kiện tiếp xúc,
+> lượt không camera thì không (ca xe-xe mất tiếp xúc như run 21 cũ), và số tham khảo F12/F13/F14 bị cú đâm kéo lệch (run 277: 63,82 thay vì 6,38 m/s²). Sửa:
+> (4) mọi lượt va chạm giữ kịch bản tới khung chốt + 3 và cắt CSV đo ở đó, có camera hay không; (5) F12/F13/F14 chỉ dùng ground truth trước tiếp xúc
+> (`run-dataset-derived/2`). Ghi ở ADR-082 mục 4–5; bằng chứng ở mục Kiểm chứng.
 
 **Xong khi (CARLA thật):** (a) ca va chạm (run 243): sự kiện rời rạc trùng code cũ, `frames.csv` cùng số dòng và `summary.json` trong dung sai, video dài hơn
 ~2 s, xem cảnh người đi bộ; (b) ca dừng (run 249) chạy liên tiếp có ghép song song: đủ ~135 khung; (c) cùng ca, tắt camera: sự kiện rời rạc trùng, số liên
@@ -150,6 +155,8 @@ tục trong dung sai so với có camera.
   lưu ảnh cách ảnh trước ≥ 3 bước như cũ.
 - 05/12/2026 18:00: kiểm CARLA thật đạt về kết quả AEB và tốc độ nhưng video mất đoạn cuối khi ghép song song (mục Kiểm chứng) → không deploy, production giữ
   `a06d1ee7`. Không giữ camera sống sau khi ScenarioRunner thoát (làm CARLA sập).
+- 05/12/2026 tối: người dùng chốt làm F12/F13 chỉ trên khung trước tiếp xúc và yêu cầu lượt có camera / không camera cho cùng đầu ra → lượt va chạm không
+  camera cũng giữ tới khung chốt + 3; F14 cắt cùng cửa sổ vì FORMULA_SPEC_V3 (XLS-F14) định nghĩa khoảng hở "pre-force".
 
 ## Kiểm chứng
 

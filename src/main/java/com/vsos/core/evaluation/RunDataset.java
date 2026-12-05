@@ -53,8 +53,19 @@ public final class RunDataset {
         }
     }
 
-    /** {@code d_*} của một run. {@code result} là {@code result.json} đã đọc; {@code gt} có thể rỗng (khi đó các cột từ ground truth là null). */
+    /** Như {@link #derived(Map, Geometry, GroundTruth, Double)} khi không biết thời điểm tiếp xúc (không có collisions.json): dùng cả chuỗi ground truth. */
     public static Map<String, Object> derived(Map<String, Object> result, Geometry geometry, GroundTruth gt) {
+        return derived(result, geometry, gt, null);
+    }
+
+    /**
+     * {@code d_*} của một run. {@code result} là {@code result.json} đã đọc; {@code gt} có thể rỗng (khi đó các cột từ ground truth là null).
+     *
+     * @param contactT thời điểm tiếp xúc đầu tiên trong {@code collisions.json} (cùng đồng hồ {@code sim_time_s} với ground truth); null = không
+     *                 có tiếp xúc ghi được. F12/F13/F14 chỉ dùng các dòng ego có {@code t < contactT}: giảm tốc và khoảng hở sau cú đâm không phải
+     *                 của phanh/hình học trước va chạm, và số khung ghi được sau tiếp xúc phụ thuộc cách lượt kết thúc chứ không phụ thuộc AEB.
+     */
+    public static Map<String, Object> derived(Map<String, Object> result, Geometry geometry, GroundTruth gt, Double contactT) {
         Map<String, Object> outcome = map(result.get("outcome"));
         Map<String, Object> metrics = map(outcome.get("metrics"));
         Map<String, Object> params = map(outcome.get("params"));
@@ -187,10 +198,11 @@ public final class RunDataset {
         d.put("d_actual_minus_latest_feasible_decision_s", r(tDecision == null || latest == null ? null : tDecision - latest));
         d.put("d_detection_minus_latest_feasible_s", r(tDetect == null || latest == null ? null : tDetect - latest));
 
-        // --- Phanh theo ground truth (F12, F13) ---
+        // --- Phanh theo ground truth (F12, F13): chỉ các dòng trước tiếp xúc đầu tiên (cũng dùng cho F14) ---
         Double brakeOnset = num(metrics.get("brake_onset_t"));
-        Double peak = gt.hasEgo() ? peakDecel(gt.ego()) : null;
-        Double meanOnsetToEnd = gt.hasEgo() && brakeOnset != null ? meanDecelFrom(gt.ego(), brakeOnset) : null;
+        List<GtRow> braking = gt.hasEgo() ? beforeContact(gt.ego(), contactT) : List.of();
+        Double peak = braking.size() > 1 ? peakDecel(braking) : null;
+        Double meanOnsetToEnd = braking.size() > 1 && brakeOnset != null ? meanDecelFrom(braking, brakeOnset) : null;
         d.put("d_gt_peak_decel_0p1s_mps2", r(peak));
         Double fullBrake = num(carla.get("full_brake_decel"));
         Double cap = maxDecel == null ? null : minOf(maxDecel, roadFriction == null ? null : roadFriction * GRAVITY, fullBrake);
@@ -198,8 +210,9 @@ public final class RunDataset {
         d.put("d_decel_tracking_error_peak_mps2", r(cap == null || peak == null || brakeOnset == null ? null : cap - peak));
         d.put("d_gt_mean_decel_onset_to_end_mps2", r(meanOnsetToEnd));
 
-        // --- Khoảng hở hình học nhỏ nhất (F14) ---
-        double[] clearance = gt.hasEgo() && gt.target() != null && !gt.target().isEmpty() ? minClearance(gt, geometry) : null;
+        // --- Khoảng hở hình học nhỏ nhất (F14): trước tiếp xúc, khoảng hở danh nghĩa "pre-force" (FORMULA_SPEC_V3 XLS-F14) ---
+        double[] clearance = !braking.isEmpty() && gt.target() != null && !gt.target().isEmpty()
+                ? minClearance(new GroundTruth(braking, gt.target()), geometry) : null;
         d.put("d_min_geometric_clearance_m", clearance == null ? null : r(clearance[0]));
         d.put("d_min_geometric_clearance_t", clearance == null ? null : r(clearance[1]));
         return d;
@@ -245,12 +258,12 @@ public final class RunDataset {
             Map.entry("d_latest_feasible_decision_t", "xe không tới mốc muộn nhất trước khi run kết thúc, hoặc thiếu dữ liệu đầu vào"),
             Map.entry("d_actual_minus_latest_feasible_decision_s", "thiếu quyết định AEB hoặc mốc muộn nhất"),
             Map.entry("d_detection_minus_latest_feasible_s", "thiếu phát hiện hoặc mốc muộn nhất"),
-            Map.entry("d_gt_peak_decel_0p1s_mps2", NO_GT),
+            Map.entry("d_gt_peak_decel_0p1s_mps2", NO_GT + ", hoặc dưới 2 dòng trước tiếp xúc"),
             Map.entry("d_decel_cap_commanded_mps2", "thiếu max_deceleration"),
             Map.entry("d_decel_tracking_error_peak_mps2", "không phanh (brake_onset_t = null), thiếu giảm tốc đỉnh GT hoặc giới hạn lệnh"),
-            Map.entry("d_gt_mean_decel_onset_to_end_mps2", "không phanh (brake_onset_t = null) hoặc " + NO_GT),
-            Map.entry("d_min_geometric_clearance_m", "không có ground truth của cả ego và người đi bộ"),
-            Map.entry("d_min_geometric_clearance_t", "không có ground truth của cả ego và người đi bộ"));
+            Map.entry("d_gt_mean_decel_onset_to_end_mps2", "không phanh (brake_onset_t = null) hoặc " + NO_GT + ", hoặc dưới 2 dòng trước tiếp xúc"),
+            Map.entry("d_min_geometric_clearance_m", "không có ground truth của cả ego và người đi bộ trước tiếp xúc"),
+            Map.entry("d_min_geometric_clearance_t", "không có ground truth của cả ego và người đi bộ trước tiếp xúc"));
 
     /**
      * Quãng cần để dừng tính từ lúc quyết định (CT 31b / F04): trễ τ + 0,10 s ở tốc độ đều, pha tăng lực với tốc độ tăng J, rồi giảm tốc đều a.
@@ -328,6 +341,23 @@ public final class RunDataset {
         double ya = y0 + slope * (lo - t0);
         double yb = y0 + slope * (hi - t0);
         return Math.min(ya, yb) <= halfWidth && Math.max(ya, yb) >= -halfWidth;
+    }
+
+    /**
+     * Các dòng ego trước tiếp xúc đầu tiên ({@code t < contactT}), cùng định nghĩa "sau tiếp xúc" với mặt nạ {@code post_contact} của khối dataset.
+     * {@code contactT} null thì giữ nguyên chuỗi.
+     */
+    static List<GtRow> beforeContact(List<GtRow> ego, Double contactT) {
+        if (contactT == null) {
+            return ego;
+        }
+        List<GtRow> out = new ArrayList<>();
+        for (GtRow row : ego) {
+            if (row.t() < contactT - 1e-6) {
+                out.add(row);
+            }
+        }
+        return out;
     }
 
     /** F12: max_i (v_i − v_j)/(t_j − t_i), j là dòng đầu tiên cách i ít nhất 0,1 s. Độc lập với lõi (chỉ dùng tốc độ ground truth). */

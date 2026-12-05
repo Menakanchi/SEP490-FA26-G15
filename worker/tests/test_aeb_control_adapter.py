@@ -205,12 +205,26 @@ def _tick(ctrl, clock, frame: int) -> None:  # noqa: ANN001
     ctrl.run_step()
 
 
-def test_without_a_video_tail_the_scenario_stops_at_the_collision(adapter, tmp_path) -> None:  # noqa: ANN001
+def test_without_a_video_tail_a_collision_holds_until_the_cut_frame_then_stops(adapter, tmp_path) -> None:  # noqa: ANN001
+    """Lượt không camera (tối ưu/hồi quy): giữ kịch bản tới khung chốt + 3 để recorder ghi đủ ground truth và tiếp xúc như lượt có camera, rồi dừng."""
+    import json
+
     module, clock = adapter
-    ctrl = _finishing_controller(module, tmp_path, SpeedVehicle(), "COLLISION", None)
+    ego = SpeedVehicle()
+    ctrl = _finishing_controller(module, tmp_path, ego, "COLLISION", None)
+    ctrl.cruising = True
     _tick(ctrl, clock, 100)
+    assert clock.params == []
+    assert json.loads((tmp_path / module.EVALUATION_END_FILE).read_text(encoding="utf-8")) == {
+        "frame": 100, "end_reason": "COLLISION", "video_tail_s": 0.0, "stop_frames": module.EVALUATION_STOP_FRAMES}
+    for frame in (101, 102, 103):  # cùng 3 tick như lượt có camera
+        _tick(ctrl, clock, frame)
+        assert clock.params == [] and ego.applied[-1].brake == 1.0
+    _tick(ctrl, clock, 104)
     assert clock.params == [{"vs_done": 1.0}]
-    assert not (tmp_path / module.EVALUATION_END_FILE).exists()
+    assert ctrl.walker.physics == [] and ego.velocity_calls == []  # không đoạn đuôi: không thả vật lý, không đổi lệnh xe
+    _tick(ctrl, clock, 105)
+    assert clock.params == [{"vs_done": 1.0}]  # không đặt lại
 
 
 def test_only_a_collision_gets_a_video_tail(adapter, tmp_path) -> None:  # noqa: ANN001

@@ -204,10 +204,22 @@ def test_measured_csv_ends_where_it_did_before_the_video_tail(tmp_path) -> None:
     assert recorder.summary["collisions"] == 1
 
 
-def test_without_a_video_tail_every_frame_stays_in_the_measured_csv(tmp_path) -> None:
+def test_without_a_video_tail_a_collision_is_cut_at_the_same_frame(tmp_path) -> None:
+    # Lượt không camera giữ kịch bản tới khung chốt + 3 rồi dừng: CSV đo cắt cùng mốc với lượt có camera, không ghi frames_tail.csv.
     import json
-    recorder = _recorded(tmp_path, range(90, 105))
+    recorder = _recorded(tmp_path, range(90, 106))
+    recorder._collisions = [{"frame": 102, "sim_time_s": 1.02, "other_actor_id": 2}, {"frame": 105, "sim_time_s": 1.05, "other_actor_id": 2}]
     (tmp_path / sensor_recorder.EVALUATION_END_FILE).write_text(json.dumps({"frame": 100, "video_tail_s": 0}), encoding="utf-8")
+    recorder._write()
+    sensors = tmp_path / "sensors"
+    assert _csv_frames(sensors / "frames.csv") == list(range(90, 104))
+    assert {r for r in _csv_frames(sensors / "ground_truth.csv")} == set(range(90, 104))
+    assert [c["frame"] for c in json.loads((sensors / "collisions.json").read_text(encoding="utf-8"))] == [102]  # tiếp xúc báo sau lõi 2 tick vẫn có
+    assert not (sensors / sensor_recorder.TAIL_FRAMES_FILE).exists()
+
+
+def test_runs_without_an_evaluation_end_keep_every_frame(tmp_path) -> None:
+    recorder = _recorded(tmp_path, range(90, 105))
     recorder._write()
     assert _csv_frames(tmp_path / "sensors" / "frames.csv") == list(range(90, 105))
     assert not (tmp_path / "sensors" / sensor_recorder.TAIL_FRAMES_FILE).exists()

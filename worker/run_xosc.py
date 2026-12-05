@@ -147,7 +147,8 @@ def probe(host: str, port: int, sr_root: Path) -> dict:
 
 def prepare_runtime(source: Path, target: Path, out: Path, simulator: str, video_tail_s: float = 0.0) -> None:
     """Bản runtime của ``.xosc`` (file tải xuống giữ nguyên): đường dẫn controller local và ``video_tail_s`` — số giây quay thêm sau va chạm,
-    chỉ để xem lại (controller ghi ``evaluation_end.json``, recorder cắt CSV đo ở đúng chỗ cũ)."""
+    chỉ để xem lại. Lượt va chạm nào controller cũng ghi ``evaluation_end.json`` và recorder cắt CSV đo ở khung chốt + 3, nên đầu ra giống nhau dù có
+    đoạn đuôi hay không."""
     tree = ET.parse(source)
     properties = tree.find(".//Controller[@name='VehicSimAEB']/Properties")
     if properties is None:
@@ -297,7 +298,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--defer-video", action="store_true",
                         help="không ghép video.mp4; ghi nhịp camera vào lifecycle.json để backend ghép sau khi trả khóa CARLA (make_video.py)")
     parser.add_argument("--video-tail", type=float, default=VIDEO_TAIL_S,
-                        help="giây quay thêm sau va chạm cho video (chỉ khi --camera; 0 = dừng ngay như trước 05/12/2026)")
+                        help="giây quay thêm sau va chạm cho video (chỉ khi --camera; 0 = dừng sau khung chốt + 3 như lượt không camera)")
     parser.add_argument("--follow", action=argparse.BooleanOptionalAction, default=True,
                         help="bật follow_hero (camera spectator bám xe trong cửa sổ CARLA); --no-follow khi server chạy -RenderOffScreen")
     parser.add_argument("--hud", action=argparse.BooleanOptionalAction, default=True,

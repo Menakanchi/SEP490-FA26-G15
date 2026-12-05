@@ -39,7 +39,8 @@ import lombok.extern.slf4j.Slf4j;
 @Slf4j
 final class RunDatasetWriter {
 
-    static final String DERIVED_VERSION = "run-dataset-derived/1";
+    /** /2: F12/F13/F14 chỉ dùng ground truth trước tiếp xúc đầu tiên (/1 dùng cả các khung sau va chạm mà recorder ghi được). */
+    static final String DERIVED_VERSION = "run-dataset-derived/2";
     /** Cách băm dữ liệu nhúng (C02): bên nhận tính lại được mà không cần file CSV/JSON gốc. */
     static final String PAYLOAD_DIGEST_SPEC = "SHA-256 (hex) của chuỗi UTF-8 mà Python json.dumps(value, ensure_ascii=False) sinh ra "
             + "(dấu phân cách mặc định ', ' và ': ', số thực theo repr); bảng: value = {\"columns\": columns, \"rows\": rows}";
@@ -159,7 +160,7 @@ final class RunDatasetWriter {
         status.put("sensors", summary == null ? state("MISSING", "không có sensors/summary.json (run không ghi cảm biến)") : state("OK", null));
         block.put("collisions", collisions(collisionList, metrics, status));
         block.put("time_series", timeSeries(frames, groundTruth, summary, outcome, contactT, status));
-        block.put("derived", derived(result, bundle, carla, xosc, groundTruth, status));
+        block.put("derived", derived(result, bundle, carla, xosc, groundTruth, contactT, status));
         block.put("status", status);
         return block;
     }
@@ -735,7 +736,7 @@ final class RunDatasetWriter {
     // ---------------------------------------------------------------- chỉ số dẫn xuất (nhóm C)
 
     private static Map<String, Object> derived(Map<String, Object> result, Map<String, Object> bundle, Map<String, Object> carla, int xosc,
-                                               Table groundTruth, Map<String, Object> status) {
+                                               Table groundTruth, Double contactT, Map<String, Object> status) {
         Map<String, Object> vehicle = bundle == null ? Map.of() : Json.asMap(bundle.get("vehicle"));
         Double width = Json.asDouble(vehicle.get("width_m"));
         Double length = Json.asDouble(vehicle.get("length_m"));
@@ -744,11 +745,17 @@ final class RunDatasetWriter {
         d.put("role", "REFERENCE_ONLY");
         d.put("note", "Số tham khảo tính độc lập từ dữ liệu của chính run này; không thay công thức của lõi/bộ chấm, không dùng làm objective hay bằng chứng đã xác nhận.");
         d.put("formulas", List.of("F02 hành lang AEB", "F04 quãng cần để dừng (CT 31b)", "F05 biên dừng mô hình", "F06 biên dừng quan sát", "F07 giảm tốc lý tưởng",
-                "F08 mốc quyết định muộn nhất", "F09/F10 độ lệch so với mốc muộn nhất", "F12 giảm tốc đỉnh ground truth", "F13 sai số bám giảm tốc",
-                "F14 khoảng hở hình học", "F15/F16 xung đột nếu không phanh", "F17 PET"));
-        d.put("inputs", List.of("result.outcome.frames", "result.outcome.metrics", "result.outcome.params", "bundle.vehicle", "sensors/ground_truth.csv"));
+                "F08 mốc quyết định muộn nhất", "F09/F10 độ lệch so với mốc muộn nhất", "F12 giảm tốc đỉnh ground truth trước tiếp xúc",
+                "F13 sai số bám giảm tốc (trước tiếp xúc)", "F14 khoảng hở hình học (trước tiếp xúc)", "F15/F16 xung đột nếu không phanh", "F17 PET"));
+        d.put("inputs", List.of("result.outcome.frames", "result.outcome.metrics", "result.outcome.params", "bundle.vehicle", "sensors/ground_truth.csv",
+                "sensors/collisions.json"));
+        // Mốc cắt: cùng định nghĩa với time_series.quality.post_contact (sim_time_s ≥ tiếp xúc đầu tiên trong collisions.json)
+        d.put("pre_contact_window", Json.obj("rule", "dòng ego ground truth có sim_time_s < contact_time_s; không có tiếp xúc ghi được thì dùng cả chuỗi",
+                "contact_time_s", contactT, "applies_to", List.of("d_gt_peak_decel_0p1s_mps2", "d_decel_tracking_error_peak_mps2",
+                        "d_gt_mean_decel_onset_to_end_mps2", "d_min_geometric_clearance_m", "d_min_geometric_clearance_t")));
         d.put("caveats", List.of("ego_x được coi là vị trí mũi xe; trục y của người đi bộ có tâm là làn ego.",
-                "d_gt_peak_decel_0p1s_mps2 gồm cả khoảnh khắc va chạm; d_decel_tracking_error_peak_mps2 tin cậy thấp khi run kết thúc bằng va chạm hoặc sớm.",
+                "d_gt_peak_decel_0p1s_mps2, d_gt_mean_decel_onset_to_end_mps2 và d_min_geometric_clearance_m dừng ở khung cuối trước tiếp xúc (xem pre_contact_window): "
+                        + "không gồm giảm tốc/độ lún của cú đâm; d_decel_tracking_error_peak_mps2 tin cậy thấp khi run kết thúc bằng va chạm hoặc sớm (cửa sổ phanh ngắn).",
                 "d_required_braking_distance_m dùng giảm tốc khả dụng của chính hệ thống nên không độc lập với mô hình đã fit; chỉ để so với d_stopping_margin_observed_m.",
                 "d_noBrake_conflict_by_gt ngoại suy tuyến tính theo ped_vy cuối khi cửa sổ xe chiếm vạch vượt quá thời gian run (xem d_noBrake_conflict_window_observed_fully)."));
         d.put("excluded", "d_impact_speed_reduction_mps và các cột gộp nhiều run (AEB OFF − ON, thống kê lặp) cần nhiều run: tính ở phần phân tích, không ở một result.json");
@@ -762,7 +769,7 @@ final class RunDatasetWriter {
         Map<String, Object> applied = Json.asMap(carla.get("physics_applied"));
         RunDataset.Geometry geometry = new RunDataset.Geometry(width, length, corridor, Json.asDouble(applied.get("length_m")), Json.asDouble(applied.get("width_m")));
         RunDataset.GroundTruth gt = groundTruth == null ? RunDataset.GroundTruth.NONE : groundTruth(groundTruth);
-        Map<String, Object> values = RunDataset.derived(result, geometry, gt);
+        Map<String, Object> values = RunDataset.derived(result, geometry, gt, contactT);
         d.put("values", values);
         d.put("null_reasons", RunDataset.nullReasons(values));
         d.put("ground_truth_used", gt.ego() != null && !gt.ego().isEmpty());
