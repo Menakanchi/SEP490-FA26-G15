@@ -94,7 +94,8 @@ giữ lại). VehicSim: ADR-023 trở đi.
 | [ADR-078](ADR-078-admin-duyet-vai-tro-thanh-vien.md) | Manager đề nghị cấp role; Admin duyệt trước khi cấp role và thêm thành viên | ✅ **Accepted 30/11** — thay phần Manager tự cấp role của ADR-045 |
 | [ADR-081](ADR-081-cap-tai-khoan-hang-loat-kich-hoat.md) | Cấp tài khoản hệ thống theo ticket, gửi email sau commit và xác minh trước khi truy cập | ✅ **Accepted 01/12** theo yêu cầu Phase 02; độc lập ADR-078 |
 | [ADR-082](ADR-082-video-carla-doan-duoi-va-camera-theo-muc-dich.md) | Video CARLA ghép sau khi trả khóa; đoạn đuôi 2 s sau va chạm (người đi bộ bật vật lý); lượt tối ưu/hồi quy không ghi camera; mọi lượt va chạm cắt CSV đo ở khung chốt + 3; F12/F13/F14 chỉ dùng khung trước tiếp xúc | 🟡 **Proposed 05/12** — đã kiểm CARLA thật, chờ nhóm xác nhận |
-| [ADR-083](ADR-083-bat-dau-ngoai-vung-aeb-va-co-phanh-khoi-tao-carla.md) | Họ xe phía trước không được bắt đầu với TTC < 1,5 + 0,5 s khi xe trước trong làn; run CARLA phanh trong 0,5 s đầu có objective `INVALID` ở khối dataset (FA báo lỗi chất lượng) | 🟡 **Proposed 05/12** — người dùng chọn chặn + gắn cờ; sửa adapter để ở TD-70 |
+| [ADR-083](ADR-083-bat-dau-ngoai-vung-aeb-va-co-phanh-khoi-tao-carla.md) | Họ xe phía trước không được bắt đầu với TTC < 1,5 + 0,5 s khi xe trước trong làn; run CARLA phanh trong 0,5 s đầu có objective `INVALID` ở khối dataset (FA báo lỗi chất lượng) | 🟡 **Proposed 05/12** — người dùng chọn chặn + gắn cờ; từ v17 cờ dựa trên ground truth (ADR-084) |
+| [ADR-084](ADR-084-xosc17-giu-toc-do-theo-phuong-ngang.md) | `.xosc` v17 / `-xosc17`: adapter giữ tốc độ xe ego và xe phía trước theo phương ngang mỗi tick (thuộc tính `speed_hold`), xe tiếp đất thay vì lơ lửng với `enable_constant_velocity`; chạy lại baseline CARLA | 🟡 **Proposed 05/12** — đã kiểm CARLA thật và deploy, chờ nhóm xác nhận |
 
 ## Luật
 

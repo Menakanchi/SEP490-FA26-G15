@@ -3,7 +3,8 @@
 > Video CARLA mới có thể lưu ở bucket S3 riêng tư; xem [cách cấu hình và kiểm tra](carla-video-object-storage.md). Các artifact khác vẫn lưu local.
 
 > **Cập nhật 05/12/2026 ([exec plan chạy song song CARLA](../exec-plans/active/2026-12-05-chay-song-song-carla.md), giai đoạn 1):**
-> - Profile hiện hành là `.xosc` v16 / `carla-0.9.16-xosc16` (v15 + xác nhận va chạm người đi bộ bằng cảm biến, ADR-066); phần "Hợp đồng và giới hạn" bên dưới còn ghi v15.
+> - Profile hiện hành là `.xosc` v17 / `carla-0.9.16-xosc17` (v16 + adapter giữ tốc độ xe theo phương ngang mỗi tick, thuộc tính `speed_hold`, ADR-084;
+>   v16 = v15 + xác nhận va chạm người đi bộ bằng cảm biến, ADR-066); phần "Hợp đồng và giới hạn" bên dưới còn ghi v15.
 > - **Video ghép sau khi trả khóa CARLA:** backend gọi worker kèm `--defer-video`; worker giữ ảnh camera, ghi nhịp ảnh vào `lifecycle.json` (`camera`) rồi thoát,
 >   lượt kế tiếp chạy ngay. `CarlaVideoService` gọi `worker/make_video.py <thư mục run> --background` (ưu tiên thấp, ffmpeg 2 luồng) trên pool `videoExecutor`
 >   một luồng, tải object storage nếu có rồi ghi `simulation_artifacts`; log ở `video.log`. Trong lúc chờ, web báo "Đang ghép video" và vẫn xem được từng ảnh.

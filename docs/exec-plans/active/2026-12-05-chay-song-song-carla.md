@@ -162,6 +162,9 @@ tục trong dung sai so với có camera.
   số liên tục nên không lật kết luận; mục 3b của exec plan chạy baseline có khối cập nhật.
 - 05/12/2026 khuya: run 285 / 289 phanh ở 0,3 s khi xe ego còn lơ lửng sau khi xuất hiện (giữ tốc độ bằng `enable_constant_velocity`) → rơi tự do 5 tick rồi
   dừng gấp 29 m/s². Người dùng chọn chặn + gắn cờ ([ADR-083](../../adr/ADR-083-bat-dau-ngoai-vung-aeb-va-co-phanh-khoi-tao-carla.md)); sửa adapter để ở TD-70.
+- 05/12/2026 23:2x: người dùng yêu cầu sửa tất cả → `.xosc` v17 ([ADR-084](../../adr/ADR-084-xosc17-giu-toc-do-theo-phuong-ngang.md)): giữ tốc độ theo phương ngang,
+  xe tiếp đất; đóng TD-70, TD-71 thu hẹp về thời điểm cảm biến/radar. Deploy `636b02fc` 23:26:17 (backend tắt 23:21:22–23:26:17); nhóm phải chạy lại
+  baseline CARLA bằng `-xosc17`. Bảng số kiểm CARLA thật ở ADR-084.
 
 ## Kiểm chứng
 

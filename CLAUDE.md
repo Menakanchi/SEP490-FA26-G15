@@ -9,6 +9,10 @@ kiểm tra luồng và xử lý những bẫy vận hành đã gặp; dùng chun
 > [hướng dẫn cập nhật](docs/vehicsim/huong-dan-cap-nhat-sau-doi-ten-goi.md) và tra mục 7 của
 > [quy tắc đặt tên](docs/vehicsim/quy-tac-dat-ten.md) để đổi `package`/`import`.
 
+> **Bắt buộc sau khi pull (05/12/2026, [ADR-084](docs/adr/ADR-084-xosc17-giu-toc-do-theo-phuong-ngang.md)):** định danh CARLA đổi sang `.xosc` v17 / `-xosc17`
+> (xe ego và xe phía trước giữ tốc độ theo phương ngang, hết lơ lửng sau khi xuất hiện). **Chạy lại baseline CARLA**; run `-xosc16` giữ số, không ghép,
+> backend không chạy lại. Không cần migration.
+
 > **Bắt buộc sau khi pull (01/12/2026, [ADR-080](docs/adr/ADR-080-an-model-xe-tach-khoi-ho-tro.md), [ADR-081](docs/adr/ADR-081-cap-tai-khoan-hang-loat-kich-hoat.md)):**
 > DB đã có dữ liệu: sao lưu rồi chạy theo thứ tự [033](database/mysql/migrations/033_2026-12-01_an-model-xe-tach-khoi-ho-tro.sql) (`is_hidden`),
 > [034](database/mysql/migrations/034_2026-12-01_ung-vien-toi-uu-chua-chon-ve-ban-thu.sql) (chỉ sửa dữ liệu: phiên bản AEB từ trial tối ưu chưa được chọn về DRAFT),
@@ -208,7 +212,8 @@ Chi tiết thao tác và API ở [CARLA local](docs/vehicsim/carla-local.md).
 - Đường web hiện tại: bộ xuất Java (`XoscExport`) → `.xosc` → `run_xosc.py` → ScenarioRunner → `vehicsim_aeb_control.py`
   (chỉ đọc trạng thái CARLA, áp bàn đạp) → cầu nối `vsos-bridge/1` → cùng `AebStack` và luật chấm của lõi Java.
   Mỗi run chụp lõi thành `core/vsos-core.jar` riêng, nên `mvnw clean` giữa run không làm hỏng run đó.
-- Artifact hiện tại là `vehicsim.xosc/v16`, profile `carla-0.9.16-xosc16` (v16 = v15 + xác nhận va chạm người đi bộ bằng cảm biến CARLA,
+- Artifact hiện tại là `vehicsim.xosc/v17`, profile `carla-0.9.16-xosc17` (v17 = v16 + adapter giữ tốc độ xe theo phương ngang để xe tiếp đất,
+  [ADR-084](docs/adr/ADR-084-xosc17-giu-toc-do-theo-phuong-ngang.md); v16 = v15 + xác nhận va chạm người đi bộ bằng cảm biến CARLA,
   [ADR-066](docs/adr/ADR-066-xac-nhan-va-cham-nguoi-di-bo-carla.md); lịch sử: bước 0,01 s; v4 = v3 + người "dừng ở lề" đứng lại, TD-47;
   v5 = v4 + mô-men phanh đã hiệu chuẩn `vs_physics_wheel_max_brake_torque`, ADR-051; từ 11/11 thêm thời tiết theo preset CARLA và
   `decel_available` theo phanh 100% đo được, [exec plan 11/11](docs/exec-plans/active/2026-11-11-cong-thuc-cp-crossing-carla.md); v6 = v5 + lệnh giảm tốc ra bàn đạp kẹp ở μ·g, ADR-052; v7 = v6 + dưới 6 m/s adapter đặt tốc độ thay cú dừng gấp, ADR-053; v8 = v7 + bảng bàn đạp e-tron theo tốc độ, người đi bộ khởi hành sớm v × 0,34 s, trượt dừng lề 0,056 s, ADR-054; v9 = v8 + AEB của ca người đi bộ nhận perception từ radar, [ADR-043](docs/adr/ADR-043-perception-tu-radar-chay-bong-truoc.md) và ADR-055; v10 = v9 + bù pha tăng lực phanh e-tron, [ADR-056](docs/adr/ADR-056-xosc10-bu-pha-tang-luc-phanh.md); v11 = v10 + hành lang AEB theo bề rộng xe, [ADR-057](docs/adr/ADR-057-hanh-lang-aeb-theo-be-rong-xe.md); v12 = v11 + phanh đúng mốc, bàn đạp thuần feed-forward khi có bảng, [ADR-058](docs/adr/ADR-058-thoi-diem-phanh-va-ban-dap-feed-forward.md); v13 = v12 + bảng bàn đạp Model 3 / Patrol / Sprinter, [ADR-059](docs/adr/ADR-059-ban-dap-theo-toc-do-3-xe.md), ngưỡng đặt tốc độ theo bàn đạp và khôi phục khâu bù, [ADR-060](docs/adr/ADR-060-nguong-dat-toc-do-theo-ban-dap.md); v14 = v13 + bù pha tăng lực Patrol / Sprinter, [ADR-061](docs/adr/ADR-061-bu-pha-tang-luc-patrol-sprinter.md); v15 = v14 bỏ khởi hành sớm của người đi bộ, đi cùng bộ động học 1.4 (người tăng tốc dần), [ADR-062](docs/adr/ADR-062-nguoi-di-bo-tang-toc-dan.md), và bù pha tăng lực riêng Patrol 0,11 s / Sprinter 0,17 s, [ADR-063](docs/adr/ADR-063-bu-pha-tang-luc-rieng-theo-xe.md)). File v1 phải xuất lại từ web; không ghép baseline
