@@ -30,9 +30,16 @@ import com.vsos.core.common.Py;
  */
 public final class Xosc {
 
-    /** Current profile: v16 distinguishes the CARLA collision behavior from v15. */
-    public static final String FORMAT = "vehicsim.xosc/v16";
-    public static final String SIMULATOR_SUFFIX = "-xosc16";
+    /**
+     * v17 hiện hành (05/12/2026, ADR-084): như v16 nhưng controller xe ego và xe phía trước có thuộc tính {@code speed_hold = horizontal}: adapter giữ
+     * tốc độ bằng cách đặt lại vận tốc ngang mỗi tick, để trọng lực và giảm xóc tác dụng, thay cho {@code enable_constant_velocity} theo trục xe (làm xe
+     * lơ lửng 0,2 m sau khi ScenarioRunner đặt xe, TD-70). Lõi chấm và luật không đổi.
+     */
+    public static final String FORMAT = "vehicsim.xosc/v17";
+    public static final String SIMULATOR_SUFFIX = "-xosc17";
+    /** v16 (25/11/2026, ADR-066): như v15 nhưng va chạm người đi bộ phải được cảm biến va chạm CARLA xác nhận. Xe giữ tốc độ bằng {@code enable_constant_velocity}. */
+    public static final String V16_FORMAT = "vehicsim.xosc/v16";
+    public static final String V16_SIMULATOR_SUFFIX = "-xosc16";
     /**
      * v15 (23/11/2026, ADR-062): như v14 nhưng bỏ khởi hành sớm của người đi bộ ({@code DistanceCondition} = khoảng kích hoạt + nửa xe) vì bộ động học 1.4 đã
      * cho người tăng tốc dần như CARLA; bù pha tăng lực riêng Patrol 0,11 s / Sprinter 0,17 s (ADR-063). Đi cùng {@code vehicsim-kinematic-1.4}.
@@ -223,7 +230,7 @@ public final class Xosc {
         if ("vehicsim.xosc/v1".equals(format)) {
             throw new Bundle.BundleError("File .xosc v1 có hướng đi bộ cũ; cần xuất lại từ web để chạy người đi bộ băng ngang đường");
         }
-        if (!FORMAT.equals(format) && !V15_FORMAT.equals(format) && !V14_FORMAT.equals(format) && !V13_FORMAT.equals(format) && !V12_FORMAT.equals(format) && !V11_FORMAT.equals(format) && !V10_FORMAT.equals(format) && !V9_FORMAT.equals(format) && !V8_FORMAT.equals(format) && !V7_FORMAT.equals(format) && !V6_FORMAT.equals(format) && !V5_FORMAT.equals(format)
+        if (!FORMAT.equals(format) && !V16_FORMAT.equals(format) && !V15_FORMAT.equals(format) && !V14_FORMAT.equals(format) && !V13_FORMAT.equals(format) && !V12_FORMAT.equals(format) && !V11_FORMAT.equals(format) && !V10_FORMAT.equals(format) && !V9_FORMAT.equals(format) && !V8_FORMAT.equals(format) && !V7_FORMAT.equals(format) && !V6_FORMAT.equals(format) && !V5_FORMAT.equals(format)
                 && !V4_FORMAT.equals(format) && !V3_FORMAT.equals(format)
                 && !LEGACY_FORMAT.equals(format)) {
             throw new Bundle.BundleError("Cần file .xosc VehicSim xuất từ web (thiếu vs_format)");
@@ -340,6 +347,7 @@ public final class Xosc {
         }
         String format = values.get("format");
         String suffix = FORMAT.equals(format) ? SIMULATOR_SUFFIX
+                : V16_FORMAT.equals(format) ? V16_SIMULATOR_SUFFIX
                 : V15_FORMAT.equals(format) ? V15_SIMULATOR_SUFFIX
                 : V14_FORMAT.equals(format) ? V14_SIMULATOR_SUFFIX
                 : V13_FORMAT.equals(format) ? V13_SIMULATOR_SUFFIX

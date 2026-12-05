@@ -61,7 +61,7 @@ class CarlaWebTest {
 
     @Test
     void xoscProfileHasADifferentIdentityFromDirectCarla() {
-        assertThat(runs.configuredSimulator()).isEqualTo("carla-0.9.16-xosc16");
+        assertThat(runs.configuredSimulator()).isEqualTo("carla-0.9.16-xosc17");
         when(props.simulator()).thenReturn("carla");
         assertThat(runs.configuredSimulator()).isEqualTo("carla-0.9.16");
     }
@@ -70,7 +70,7 @@ class CarlaWebTest {
     void carlaReplayKeepsOriginalVariantVehicleAebAndSeedWithoutCrossSimulatorBaselineLink() {
         assertThat(runs.runOnCarla(1, 42, 7)).isEqualTo(70);
         var call = mockingDetails(db).getInvocations().stream().filter(i -> i.getMethod().getName().equals("insert")).findFirst().orElseThrow();
-        assertThat(java.util.Arrays.asList(call.getArguments()).subList(1, 8)).containsExactly(1L, 3L, 4L, 5L, 6L, "CARLA", "carla-0.9.16-xosc16");
+        assertThat(java.util.Arrays.asList(call.getArguments()).subList(1, 8)).containsExactly(1L, 3L, 4L, 5L, 6L, "CARLA", "carla-0.9.16-xosc17");
         assertThat(call.getArguments()[8]).isEqualTo(0.01); // CARLA chạy ở 100 Hz, ghi đúng vào fixed_delta_seconds
         assertThat(call.getArguments()[11]).isNull(); // baseline_run_id chỉ dành cho cặp cùng simulator
         assertThat(call.getArguments()[12]).isNull(); // optimization_trial_id: replay không thuộc trial tối ưu nào
@@ -102,6 +102,7 @@ class CarlaWebTest {
 
     @Test
     void stepFollowsTheSimulatorIdentity() {
+        assertThat(RunService.stepFor("carla-0.9.16-xosc17")).isEqualTo(0.01);
         assertThat(RunService.stepFor("carla-0.9.16-xosc16")).isEqualTo(0.01);
         assertThat(RunService.stepFor("carla-0.9.16-xosc15")).isEqualTo(0.01);
         assertThat(RunService.stepFor("carla-0.9.16-xosc14")).isEqualTo(0.01);
@@ -154,7 +155,7 @@ class CarlaWebTest {
         when(props.simulator()).thenReturn("carla");
         assertThatThrownBy(runs::simulatorForNewRuns).isInstanceOf(Vs.InvalidRequestException.class).hasMessageContaining("carla-xosc");
         when(props.simulator()).thenReturn("carla-xosc");
-        assertThat(runs.simulatorForNewRuns()).isEqualTo("carla-0.9.16-xosc16");
+        assertThat(runs.simulatorForNewRuns()).isEqualTo("carla-0.9.16-xosc17");
     }
 
     @Test
@@ -175,8 +176,8 @@ class CarlaWebTest {
         java.util.List<String> probed = new java.util.ArrayList<>();
         runs.useCommandProbe(executable -> { probed.add(executable); return true; });
 
-        assertThat(runs.simulatorForNewRuns()).isEqualTo("carla-0.9.16-xosc16");
-        assertThat(runs.simulatorForNewRuns()).isEqualTo("carla-0.9.16-xosc16");
+        assertThat(runs.simulatorForNewRuns()).isEqualTo("carla-0.9.16-xosc17");
+        assertThat(runs.simulatorForNewRuns()).isEqualTo("carla-0.9.16-xosc17");
         assertThat(probed).containsExactly("python");
     }
 
@@ -702,7 +703,7 @@ class CarlaWebTest {
         var workerMethod = RunService.class.getDeclaredMethod("runWorker", Row.class, Map.class);
         workerMethod.setAccessible(true);
         var failure = new java.util.concurrent.atomic.AtomicReference<Throwable>();
-        var run = new Row(Json.obj("id", 42L, "simulator_version", "carla-0.9.16-xosc16"));
+        var run = new Row(Json.obj("id", 42L, "simulator_version", "carla-0.9.16-xosc17"));
         var worker = new Thread(() -> {
             try { workerMethod.invoke(runs, run, Map.of()); }
             catch (java.lang.reflect.InvocationTargetException e) { failure.set(e.getCause()); }

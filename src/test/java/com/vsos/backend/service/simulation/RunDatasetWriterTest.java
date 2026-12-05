@@ -129,6 +129,30 @@ class RunDatasetWriterTest {
     }
 
     @Test
+    void fromV17AnEarlyBrakeIsOnlyFlaggedWhenTheGroundTruthShowsTheCarStillFalling(@TempDir Path folder) throws IOException {
+        // ADR-084: v17 giữ tốc độ theo phương ngang, xe tiếp đất sau ~0,2 s; phanh ở 0,3 s khi xe đã bám đường là hợp lệ
+        writeSensors(folder, true, 0);
+        Files.writeString(folder.resolve("sensors/ground_truth.csv"), GT_HEADER + "\n"
+                + "1,0.29,10,ego,vehicle.x,0.0,0.0,8.0,0.0,0.0,0.0,0.3,16.67\n"
+                + "2,0.3,10,ego,vehicle.x,0.2,0.0,7.9,0.0,-0.5,0.0,0.2,16.66\n"
+                + "3,0.31,10,ego,vehicle.x,0.4,0.0,7.8,0.0,-2.0,0.0,0.1,16.64\n");
+        Map<String, Object> settled = result(false, true);
+        settled.put("simulator", "carla-0.9.16-xosc17");
+        metrics(settled).put("brake_onset_t", 0.3);
+        evaluation(settled).put("brake_onset_t", 0.3);
+        Map<String, Object> block = RunDatasetWriter.build(run(), bundle(), aebVersion("BASELINE"), settled, folder, null);
+        assertThat(map(map(block, "objectives"), "carla_start")).containsEntry("brake_during_initialization", false)
+                .containsEntry("ego_free_fall_ticks_at_brake_onset", 0);
+        assertThat(state(block, "objectives")).isEqualTo("OK");
+
+        // cùng v17 nhưng ground truth cho thấy xe còn rơi tự do lúc phanh: vẫn gắn cờ
+        Files.writeString(folder.resolve("sensors/ground_truth.csv"), GT_HEADER + "\n"
+                + "2,0.3,10,ego,vehicle.x,0.2,0.0,7.9,0.0,0.0,0.0,-9.797,16.68\n"
+                + "3,0.31,10,ego,vehicle.x,0.4,0.0,7.8,0.0,0.0,0.0,-9.797,16.68\n");
+        assertThat(state(RunDatasetWriter.build(run(), bundle(), aebVersion("BASELINE"), settled, folder, null), "objectives")).isEqualTo("INVALID");
+    }
+
+    @Test
     void signalQualityMasksInitialisationImplausibleAndPostContactRowsWithoutTouchingRawData(@TempDir Path folder) throws IOException {
         writeSensors(folder, true, 1);
         Map<String, Object> block = RunDatasetWriter.build(run(), bundle(), aebVersion("BASELINE"), result(false, true), folder, null);

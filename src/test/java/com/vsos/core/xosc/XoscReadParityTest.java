@@ -108,6 +108,7 @@ class XoscReadParityTest {
                 expected = ((String) e.get("xml")).replace(Xosc.V3_FORMAT, Xosc.FORMAT);
             }
             expected = withWalkerStartLead(expected, spec, name);
+            expected = withSpeedHold(expected, name);
             assertThat(withoutWeather(XoscExport.export(spec))).as(name).isEqualTo(withoutWeather(expected));
             exported++;
         }
@@ -129,6 +130,14 @@ class XoscReadParityTest {
             expected = withCurbFinish(expected, spec, name, V7_WALKER_STOP_LAG_S, XoscExport.CARLA_WALKER_STOP_LAG_S);
         }
         return expected;
+    }
+
+    /** v17 (ADR-084): controller AEB thêm đúng một thuộc tính {@code speed_hold = horizontal} ngay sau {@code out_dir}; mọi byte khác như trước. */
+    private static String withSpeedHold(String expected, String name) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("\n( *)<Property name=\"out_dir\" value=\"\" />").matcher(expected);
+        assertThat(m.find()).as(name + " có thuộc tính out_dir của controller AEB").isTrue();
+        return expected.substring(0, m.end()) + "\n" + m.group(1) + "<Property name=\"" + XoscExport.SPEED_HOLD + "\" value=\""
+                + XoscExport.SPEED_HOLD_HORIZONTAL + "\" />" + expected.substring(m.end());
     }
 
     /** Hệ số trượt dừng lề của fixture {@code xosc_v4_stops_at_curb.json} (v4–v7). */

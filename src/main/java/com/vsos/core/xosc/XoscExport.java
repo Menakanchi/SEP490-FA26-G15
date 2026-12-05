@@ -19,6 +19,13 @@ import com.vsos.core.simulation.VehicleSpec;
  */
 public final class XoscExport {
 
+    /**
+     * Thuộc tính controller (từ v17, ADR-084): cách adapter giữ tốc độ xe ego / xe phía trước. {@code horizontal} = mỗi tick đặt lại vận tốc ngang theo
+     * hướng xe, giữ vận tốc đứng để xe tiếp đất và bám mặt đường; thiếu thuộc tính (file ≤ v16) = {@code enable_constant_velocity} theo trục xe như cũ.
+     */
+    public static final String SPEED_HOLD = "speed_hold";
+    public static final String SPEED_HOLD_HORIZONTAL = "horizontal";
+
     /** Town04 road 40: đoạn line dài 228 m, bốn làn phải, lane -4 ngoài cùng. LanePosition để ScenarioRunner lấy đúng cao độ đường (đoạn này có dốc). */
     private static final String ROAD_ID = "40";
     private static final String LANE_ID = "-4";
@@ -318,6 +325,7 @@ public final class XoscExport {
         node(properties, "Property", "name", "module", "value", "vehicsim_aeb_control");
         node(properties, "Property", "name", "xosc_file", "value", "");
         node(properties, "Property", "name", "out_dir", "value", "");
+        node(properties, "Property", "name", SPEED_HOLD, "value", SPEED_HOLD_HORIZONTAL);
         El overrides = node(controllerAction, "OverrideControllerValueAction");
         for (String control : List.of("Throttle", "Brake", "Clutch", "ParkingBrake", "SteeringWheel")) {
             node(overrides, control, "value", "0", "active", "false");
@@ -448,6 +456,7 @@ public final class XoscExport {
         node(properties, "Property", "name", "decel_mps2", "value", number(LeadVehicleCase.CCRB.equals(c.category()) && c.targetDecelMps2() != null
                 ? c.targetDecelMps2() : 0.0));
         node(properties, "Property", "name", "brake_start_s", "value", number(LeadVehicleCase.TARGET_BRAKE_START_S));
+        node(properties, "Property", "name", SPEED_HOLD, "value", SPEED_HOLD_HORIZONTAL);
         El overrides = node(controllerAction, "OverrideControllerValueAction");
         for (String control : List.of("Throttle", "Brake", "Clutch", "ParkingBrake", "SteeringWheel")) {
             node(overrides, control, "value", "0", "active", "false");

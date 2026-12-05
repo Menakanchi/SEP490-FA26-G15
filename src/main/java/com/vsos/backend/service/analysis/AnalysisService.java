@@ -222,7 +222,7 @@ public class AnalysisService {
         if (simulator == null) return "UNKNOWN";
         if (Set.of("vehicsim-kinematic-1.1","vehicsim-kinematic-1.2","vehicsim-kinematic-1.3","vehicsim-kinematic-1.4",
                 "carla-0.9.16-xosc9","carla-0.9.16-xosc10","carla-0.9.16-xosc11","carla-0.9.16-xosc12",
-                "carla-0.9.16-xosc13","carla-0.9.16-xosc14","carla-0.9.16-xosc15","carla-0.9.16-xosc16").contains(simulator))
+                "carla-0.9.16-xosc13","carla-0.9.16-xosc14","carla-0.9.16-xosc15","carla-0.9.16-xosc16","carla-0.9.16-xosc17").contains(simulator))
             return "RELATIVE_SPEED_CORE_COLLISION_TICK";
         if ("vehicsim-kinematic-1.0".equals(simulator) || simulator.matches("carla-0\\.9\\.16-xosc[1-8]"))
             return "EGO_SPEED_NOT_RELATIVE";

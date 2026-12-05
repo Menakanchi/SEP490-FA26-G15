@@ -4,6 +4,7 @@ Xe mục tiêu ở Euro NCAP là mục tiêu mềm do robot kéo theo profile v�
 (``ChangeActorTargetSpeed``) còn mức giảm tốc do PID của xe quyết định, nên controller này ép đúng profile của bộ động học
 (``com.vsos.core.simulation.LeadVehicleSimulator``): chạy đều ``speed_mps``; nếu ``decel_mps2`` < 0 thì từ ``brake_start_s`` giảm đều tới khi dừng.
 Tham số lấy từ Properties của controller trong ``.xosc`` (``XoscExport.exportLead``). Đường road 40 thẳng nên giữ vận tốc theo hướng xe là đủ bám làn.
+Từ ``.xosc`` v17 (ADR-084, ``speed_hold = horizontal``) chỉ giữ vận tốc ngang, để xe tiếp đất thay vì lơ lửng như ``enable_constant_velocity``.
 
 Module/class name tuân theo ActorControl của ScenarioRunner: vehicsim_lead_control -> VehicsimLeadControl.
 """
@@ -11,6 +12,7 @@ Module/class name tuân theo ActorControl của ScenarioRunner: vehicsim_lead_co
 from __future__ import annotations
 
 import carla
+from carla_physics import SPEED_HOLD, SPEED_HOLD_HORIZONTAL, hold_horizontal_speed
 from srunner.scenariomanager.actorcontrols.basic_control import BasicControl
 from srunner.scenariomanager.timer import GameTime
 
@@ -22,6 +24,8 @@ class VehicsimLeadControl(BasicControl):
         self.speed = float(options.get("speed_mps") or 0.0)
         self.decel = float(options.get("decel_mps2") or 0.0)
         self.brake_start = float(options.get("brake_start_s") or 1.0)
+        # ADR-084: .xosc v17 giữ tốc độ theo phương ngang (xe tiếp đất); file cũ giữ enable_constant_velocity theo trục xe.
+        self.horizontal_hold = options.get(SPEED_HOLD) == SPEED_HOLD_HORIZONTAL
         self.started_at = None
         self.cruising = False
 
@@ -39,16 +43,18 @@ class VehicsimLeadControl(BasicControl):
             self.started_at = now
         speed = self.profile_speed(now - self.started_at)
         if speed > 0:
-            # Vận tốc hằng theo trục xe (hệ toạ độ actor): mỗi tick đặt lại để đi đúng profile.
-            self._actor.enable_constant_velocity(carla.Vector3D(speed, 0.0, 0.0))
+            if self.horizontal_hold:  # v17: vận tốc ngang theo hướng xe, vận tốc đứng để trọng lực / mặt đường quyết định
+                hold_horizontal_speed(self._actor, speed, carla.Vector3D)
+            else:  # ≤ v16: vận tốc hằng theo trục xe (hệ toạ độ actor), mỗi tick đặt lại để đi đúng profile
+                self._actor.enable_constant_velocity(carla.Vector3D(speed, 0.0, 0.0))
             self.cruising = True
         else:
-            if self.cruising:
+            if self.cruising and not self.horizontal_hold:
                 self._actor.disable_constant_velocity()
-                self.cruising = False
+            self.cruising = False
             self._actor.apply_control(carla.VehicleControl(throttle=0.0, brake=1.0, hand_brake=True))
 
     def reset(self) -> None:
-        if self._actor and self._actor.is_alive and self.cruising:
+        if self._actor and self._actor.is_alive and self.cruising and not self.horizontal_hold:
             self._actor.disable_constant_velocity()
         self.cruising = False  # BasicControl.reset() cố ý ném NotImplementedError: lớp con tự dọn, không gọi super()

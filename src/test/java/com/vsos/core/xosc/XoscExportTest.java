@@ -180,8 +180,19 @@ class XoscExportTest {
     }
 
     @Test
+    void v17ControllersAskTheAdapterToHoldOnlyTheHorizontalSpeed() {
+        // ADR-084: xe ego và xe phía trước tiếp đất thay vì lơ lửng với enable_constant_velocity (TD-70)
+        String xml = XoscExport.export(Bundle.readSpec(ir()));
+        assertThat(xml).contains("vehicsim.xosc/v17")
+                .contains("<Property name=\"" + XoscExport.SPEED_HOLD + "\" value=\"" + XoscExport.SPEED_HOLD_HORIZONTAL + "\" />");
+    }
+
+    @Test
     void olderFormatsStillReadWithTheirOwnIdentity() {
         Bundle.RunSpec spec = Bundle.readSpec(ir());
+        String v16 = XoscExport.export(spec).replace(Xosc.FORMAT, Xosc.V16_FORMAT);
+        assertThat(Xosc.profile(v16)).isEqualTo(new Xosc.Profile("-xosc16", 0.01, 0.05));
+        assertThat(Xosc.read(v16)).isEqualTo(spec);
         String v15 = XoscExport.export(spec).replace(Xosc.FORMAT, Xosc.V15_FORMAT);
         assertThat(Xosc.profile(v15)).isEqualTo(new Xosc.Profile("-xosc15", 0.01, 0.05));
         assertThat(Xosc.read(v15)).isEqualTo(spec);
@@ -255,7 +266,7 @@ class XoscExportTest {
     @Test
     void currentProfileIs100HzWithSensorPeriodPerception() {
         Xosc.Profile p = Xosc.profile(XoscExport.export(Bundle.readSpec(ir())));
-        assertThat(p).isEqualTo(new Xosc.Profile("-xosc16", 0.01, 0.05));
+        assertThat(p).isEqualTo(new Xosc.Profile("-xosc17", 0.01, 0.05));
     }
 
     @Test

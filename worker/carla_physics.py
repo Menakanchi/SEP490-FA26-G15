@@ -6,6 +6,30 @@ Giá trị cần ép đã được lõi Java kiểm (khoảng giá trị, trư�
 
 from __future__ import annotations
 
+import math
+
+# Thuộc tính controller trong .xosc từ v17 (ADR-084, XoscExport.SPEED_HOLD): cách giữ tốc độ xe ego / xe phía trước.
+SPEED_HOLD = "speed_hold"
+SPEED_HOLD_HORIZONTAL = "horizontal"
+
+
+def horizontal_velocity(yaw_deg: float, speed: float, vz: float) -> tuple[float, float, float]:
+    """Vận tốc thế giới để giữ tốc độ ngang ``speed`` (m/s) theo hướng xe ``yaw_deg`` mà không đụng vận tốc đứng ``vz`` (ADR-084).
+
+    ``enable_constant_velocity`` của CARLA áp cả vector theo trục xe nên xe ScenarioRunner đặt cao 0,2 m cứ lơ lửng (TD-70). Đặt lại vận tốc ngang mỗi
+    tick và giữ ``vz`` thì trọng lực, giảm xóc và mặt đường vẫn tác dụng; lõi Java đo vận tốc ego trên mặt phẳng ngang nên tốc độ ngang đúng bằng của bộ
+    động học.
+    """
+    yaw = math.radians(yaw_deg)
+    return math.cos(yaw) * speed, math.sin(yaw) * speed, vz
+
+
+def hold_horizontal_speed(actor, speed: float, vector3d) -> None:  # noqa: ANN001 — carla.Vehicle, carla.Vector3D
+    """Đặt vận tốc của tick kế tiếp theo :func:`horizontal_velocity` (gọi mỗi tick khi đang giữ tốc độ)."""
+    yaw = actor.get_transform().rotation.yaw
+    actor.set_target_velocity(vector3d(*horizontal_velocity(yaw, speed, actor.get_velocity().z)))
+
+
 # Tên thuộc tính CARLA 0.9.16 để đọc lại những gì xe thực sự dùng.
 PHYSICS_SCALARS = ("mass", "drag_coefficient", "max_rpm", "moi", "final_ratio")
 WHEEL_FIELDS = (

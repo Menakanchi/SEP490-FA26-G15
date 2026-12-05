@@ -367,7 +367,7 @@ public final class CarlaSession {
                 Simulator.groundTruthTtc(gap, pedY, egoV, spec.vehicle()), stack));
 
         boolean overlap = pedestrianOverlaps(profile, pedAlong, pedY, -gap, egoY, spec.vehicle().lengthM(), spec.vehicle().widthM());
-        boolean sensorConfirmedCollision = Xosc.SIMULATOR_SUFFIX.equals(profile.suffix());
+        boolean sensorConfirmedCollision = fromV16(profile);
         pedestrianOverlapSeen |= overlap;
         String finished = null;
         if (walkerCollision || (!sensorConfirmedCollision && overlap)) {
@@ -390,15 +390,21 @@ public final class CarlaSession {
         return commandTick(braking, tick.decelCmd(), pedal, finished, egoV);
     }
 
+    /** Từ v15 (v15, v16, v17 hiện hành). */
     private static boolean currentOrV15(Xosc.Profile profile) {
-        return Xosc.SIMULATOR_SUFFIX.equals(profile.suffix()) || Xosc.V15_SIMULATOR_SUFFIX.equals(profile.suffix());
+        return fromV16(profile) || Xosc.V15_SIMULATOR_SUFFIX.equals(profile.suffix());
+    }
+
+    /** Từ v16 (ADR-066, xác nhận va chạm người đi bộ bằng cảm biến CARLA): v16 và v17 hiện hành (ADR-084 chỉ đổi cách adapter giữ tốc độ). */
+    static boolean fromV16(Xosc.Profile profile) {
+        return Xosc.SIMULATOR_SUFFIX.equals(profile.suffix()) || Xosc.V16_SIMULATOR_SUFFIX.equals(profile.suffix());
     }
 
     /** Overlap hình học xấp xỉ, không phải xác nhận tiếp xúc từ cảm biến CARLA. */
     static boolean pedestrianOverlaps(Xosc.Profile profile, double pedAlong, double pedY, double egoFront, double egoY,
                                       double vehicleLength, double vehicleWidth) {
         double radius = Simulator.PEDESTRIAN_RADIUS_M;
-        if (!Xosc.SIMULATOR_SUFFIX.equals(profile.suffix())) {
+        if (!fromV16(profile)) {
             return pedAlong - radius <= egoFront && pedAlong + radius >= egoFront - vehicleLength
                     && Math.abs(pedY - egoY) <= vehicleWidth / 2 + radius;
         }
@@ -793,7 +799,7 @@ public final class CarlaSession {
         if (endReason != null || frames.isEmpty()) {
             return;
         }
-        if (!leadVehicle() && Xosc.SIMULATOR_SUFFIX.equals(profile.suffix()) && !pedestrianCollisionConfirmed
+        if (!leadVehicle() && fromV16(profile) && !pedestrianCollisionConfirmed
                 && (pedestrianOverlapSeen || "COLLISION".equals(reason))) {
             throw new IllegalStateException("Không xác nhận được va chạm người đi bộ từ cảm biến CARLA trước khi kết thúc: " + reason);
         }

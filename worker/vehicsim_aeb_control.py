@@ -14,7 +14,13 @@ from pathlib import Path
 
 import carla
 from bridge import Bridge, BridgeError
-from carla_physics import apply_physics_overrides, physics_snapshot
+from carla_physics import (
+    SPEED_HOLD,
+    SPEED_HOLD_HORIZONTAL,
+    apply_physics_overrides,
+    hold_horizontal_speed,
+    physics_snapshot,
+)
 from sensor_recorder import EVALUATION_END_FILE, EVALUATION_STOP_FRAMES
 from srunner.scenariomanager.actorcontrols.npc_vehicle_control import NpcVehicleControl
 from srunner.scenariomanager.carla_data_provider import CarlaDataProvider
@@ -74,6 +80,24 @@ class VehicsimAebControl(NpcVehicleControl):
         self._finish_frame: int | None = None  # khác None: lõi đã chốt va chạm, đang giữ kịch bản tới khung chốt + EVALUATION_STOP_FRAMES
         self._tail_until: float | None = None
         self._released = False
+        # Cách giữ tốc độ (ADR-084): .xosc v17 có speed_hold = horizontal — đặt lại vận tốc ngang mỗi tick để xe tiếp đất; file cũ giữ
+        # enable_constant_velocity theo trục xe như trước.
+        self.horizontal_hold = options.get(SPEED_HOLD) == SPEED_HOLD_HORIZONTAL
+        self._held_speed: float | None = None
+
+    def _hold_speed(self, speed: float) -> None:
+        """Giữ tốc độ ``speed`` (m/s) theo hướng xe: v17 ghi lại để áp mỗi tick (:meth:`run_step`), file cũ bật ``enable_constant_velocity``."""
+        if self.horizontal_hold:
+            self._held_speed = speed
+        else:
+            self._actor.enable_constant_velocity(carla.Vector3D(speed, 0.0, 0.0))
+
+    def _release_speed(self) -> None:
+        """Thôi giữ tốc độ để vật lý (bàn đạp) quyết định."""
+        if self.horizontal_hold:
+            self._held_speed = None
+        else:
+            self._actor.disable_constant_velocity()
 
     def _initialize(self) -> bool:
         world = self._actor.get_world()
@@ -110,11 +134,17 @@ class VehicsimAebControl(NpcVehicleControl):
         return True
 
     def run_step(self) -> None:
+        self._control_step()
+        # v17: vận tốc ngang phải đặt lại mỗi tick (set_target_velocity chỉ có hiệu lực cho bước vật lý kế tiếp).
+        if self.horizontal_hold and self._held_speed is not None and self._actor and self._actor.is_alive:
+            hold_horizontal_speed(self._actor, self._held_speed, carla.Vector3D)
+
+    def _control_step(self) -> None:
         if not self._actor or not self._actor.is_alive:
             return
         if self.finished:
             if self.speed_override:
-                self._actor.disable_constant_velocity()
+                self._release_speed()
                 self.speed_override = False
             if self._finish_frame is not None:
                 self._after_collision_step()
@@ -139,7 +169,7 @@ class VehicsimAebControl(NpcVehicleControl):
         if reply["decel_cmd"] > 0:  # AEB đang yêu cầu phanh: thôi giữ tốc độ không đổi
             self._init_speed = False
             if self.cruising:
-                self._actor.disable_constant_velocity()
+                self._release_speed()
                 self.cruising = False
         # ScenarioRunner lo bám làn; quyết định phanh đến từ lõi Java, không dùng BehaviorAgent để né nguy hiểm.
         self._planned = None
@@ -153,16 +183,16 @@ class VehicsimAebControl(NpcVehicleControl):
         speed = reply.get("override_speed")
         if speed is not None:
             if speed > 0.0:
-                self._actor.enable_constant_velocity(carla.Vector3D(speed, 0.0, 0.0))
+                self._hold_speed(speed)
                 self.speed_override = True
                 control.brake = 0.0
             else:
                 if self.speed_override:
-                    self._actor.disable_constant_velocity()
+                    self._release_speed()
                     self.speed_override = False
                 control.brake = 1.0
         if not reply["braking"] and not self.cruising and self._target_speed > 0:
-            self._actor.enable_constant_velocity(carla.Vector3D(self._target_speed, 0.0, 0.0))
+            self._hold_speed(self._target_speed)
             self.cruising = True
         self._actor.apply_control(control)
         if reply["finished"]:
@@ -194,7 +224,7 @@ class VehicsimAebControl(NpcVehicleControl):
         if not self._released:
             self._released = True
             if self.cruising:  # lượt AEB tắt: xe đang bị giữ tốc độ; để vật lý (phanh 100 %) quyết định
-                self._actor.disable_constant_velocity()
+                self._release_speed()
                 self.cruising = False
             if not self.target_vehicle and self.walker is not None and self.walker.is_alive:
                 try:
@@ -214,7 +244,7 @@ class VehicsimAebControl(NpcVehicleControl):
                     except BridgeError:
                         pass  # không có kết quả hợp lệ thì run.py báo lỗi; không tự bịa kết quả
                 if self.cruising:
-                    self._actor.disable_constant_velocity()
+                    self._release_speed()
             for sensor in (self.sensor, self.radar):
                 if sensor is not None:
                     try:

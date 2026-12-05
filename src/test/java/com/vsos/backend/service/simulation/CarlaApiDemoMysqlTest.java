@@ -142,7 +142,7 @@ class CarlaApiDemoMysqlTest {
         long run=jdbc.queryForObject("SELECT id FROM simulation_runs WHERE scenario_id=?",Long.class,scenario);
         waitStatus(run,"COMPLETED");
         assertThat(jdbc.queryForMap("SELECT simulator_type,simulator_version,status FROM simulation_runs WHERE id=?",run))
-            .containsEntry("simulator_type","CARLA").containsEntry("simulator_version","carla-0.9.16-xosc16").containsEntry("status","COMPLETED");
+            .containsEntry("simulator_type","CARLA").containsEntry("simulator_version","carla-0.9.16-xosc17").containsEntry("status","COMPLETED");
         for(String token:List.of(admin,engineer,reviewer)) {
             var data=json("GET",P+"/runs/"+run+"/carla-data",token,project,null,200);
             assertThat(data).containsEntry("has_video",true);

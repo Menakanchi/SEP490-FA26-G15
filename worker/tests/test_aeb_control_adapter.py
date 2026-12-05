@@ -153,6 +153,70 @@ class SpeedVehicle(FakeVehicle):
         self.velocity_calls.append(("disable",))
 
 
+class GroundedVehicle(SpeedVehicle):
+    """Xe CARLA giả cho chế độ ``speed_hold = horizontal`` (ADR-084): hướng 90° (trục y), đang rơi / bám dốc với vz = −0,4 m/s."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.targets: list = []
+
+    def get_transform(self):  # noqa: ANN201
+        return SimpleNamespace(location=SimpleNamespace(x=0.0, y=0.0), rotation=SimpleNamespace(yaw=90.0),
+                               get_forward_vector=lambda: SimpleNamespace(x=0.0, y=1.0))
+
+    def get_velocity(self):  # noqa: ANN201
+        return SimpleNamespace(x=0.0, y=11.0, z=-0.4)
+
+    def set_target_velocity(self, v) -> None:  # noqa: ANN001
+        self.targets.append(v)
+
+
+def test_v17_holds_horizontal_speed_every_tick_and_lets_gravity_act(adapter, tmp_path) -> None:  # noqa: ANN001
+    """ADR-084: chạy đều thì mỗi tick đặt lại vận tốc ngang theo hướng xe và giữ vz; không dùng enable_constant_velocity (xe lơ lửng, TD-70)."""
+    module, clock = adapter
+    ego = GroundedVehicle()
+    ctrl = module.VehicsimAebControl(ego, {"out_dir": str(tmp_path), "xosc_file": "x.xosc", "simulator_version": "carla-0.9.16-xosc17",
+                                           "speed_hold": "horizontal"})
+    ctrl.initialized, ctrl.started_at = True, 0.0
+    ctrl.walker = SimpleNamespace(get_location=lambda: SimpleNamespace(x=20.0, y=-3.6), get_velocity=lambda: SimpleNamespace(x=0.0, y=1.0))
+    cruise = {"skip": False, "decel_cmd": 0.0, "braking": False, "pedal": 0.0, "finished": None}
+    decided = {**cruise, "decel_cmd": 6.0}  # AEB đã quyết định, phanh chưa tác dụng (trễ kích hoạt)
+    braking = {**decided, "braking": True, "pedal": 0.7}
+    replies = iter([cruise, cruise, decided, braking, braking])
+    ctrl.bridge.request = lambda op, timeout=10.0, **f: next(replies)
+    held = []
+    for tick in range(1, 6):
+        clock.t = tick * 0.01
+        before = len(ego.targets)
+        ctrl.run_step()
+        held.append(len(ego.targets) - before)
+    assert ego.velocity_calls == [], "v17 không bật enable_constant_velocity"
+    assert held == [1, 1, 1, 0, 0], "giữ tốc độ mỗi tick tới khi phanh tác dụng, rồi để bàn đạp quyết định"
+    vx, vy, vz = ego.targets[0]
+    assert (vx, vy, vz) == (pytest.approx(0.0, abs=1e-9), pytest.approx(11.0), -0.4)  # hướng 90°, tốc độ đích 11 m/s, vz giữ nguyên
+    assert ego.applied[-1].brake == 0.7
+
+
+def test_v17_low_speed_override_also_sets_only_the_horizontal_speed(adapter, tmp_path) -> None:  # noqa: ANN001
+    module, clock = adapter
+    ego = GroundedVehicle()
+    ctrl = module.VehicsimAebControl(ego, {"out_dir": str(tmp_path), "xosc_file": "x.xosc", "simulator_version": "carla-0.9.16-xosc17",
+                                           "speed_hold": "horizontal"})
+    ctrl.initialized, ctrl.started_at = True, 0.0
+    ctrl.walker = SimpleNamespace(get_location=lambda: SimpleNamespace(x=20.0, y=-3.6), get_velocity=lambda: SimpleNamespace(x=0.0, y=1.0))
+    replies = iter([5.92, 0.0])
+    base = {"skip": False, "decel_cmd": 8.0, "braking": True, "pedal": 0.9, "finished": None}
+    ctrl.bridge.request = lambda op, timeout=10.0, **f: {**base, "override_speed": next(replies)}
+    clock.t = 0.01
+    ctrl.run_step()
+    assert ego.targets[-1][1] == pytest.approx(5.92) and ego.applied[-1].brake == 0.0
+    clock.t = 0.02
+    count = len(ego.targets)
+    ctrl.run_step()
+    assert len(ego.targets) == count and ego.applied[-1].brake == 1.0  # về 0: thôi đặt tốc độ, phanh giữ xe
+    assert ego.velocity_calls == []
+
+
 def test_low_speed_override_sets_speed_then_holds_the_brake(adapter, tmp_path) -> None:  # noqa: ANN001
     """ADR-053: lõi Java trả ``override_speed`` ở vùng tốc độ thấp; worker chỉ đặt tốc độ, rồi giữ phanh khi tốc độ về 0."""
     module, clock = adapter
