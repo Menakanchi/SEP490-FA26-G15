@@ -32,6 +32,15 @@ def test_frame_files_keep_frame_order_and_skip_other_files(tmp_path: Path) -> No
     assert make_video.frame_files(tmp_path / "absent") == []
 
 
+def test_frame_files_accept_frames_past_99999999_in_numeric_order(tmp_path: Path) -> None:
+    # Server CARLA chạy vài ngày: số frame vượt 8 chữ số (run 243 ngày 03/12/2026 ghi 104029731.png) mà video vẫn phải được ghép.
+    camera = _frames(tmp_path, [100_000_002, 99_999_998, 104_029_731, 100_000_000])
+    assert [p.name for p in make_video.frame_files(camera)] == [
+        "99999998.png", "100000000.png", "100000002.png", "104029731.png"]
+    lines = make_video.concat_list(make_video.frame_files(camera), 0.03, frame_step_s=0.01).splitlines()
+    assert lines[1] == "duration 0.020000"  # 99999998 → 100000000: đúng 2 frame, không âm vì sai thứ tự
+
+
 def test_concat_list_gives_each_frame_its_interval_and_repeats_the_last(tmp_path: Path) -> None:
     camera = _frames(tmp_path, [1, 11])
     text = make_video.concat_list(make_video.frame_files(camera), 0.1)

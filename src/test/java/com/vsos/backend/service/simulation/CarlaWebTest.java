@@ -220,6 +220,24 @@ class CarlaWebTest {
     }
 
     @Test
+    void cameraFramesPastEightDigitsAreListedInFrameOrderAndServed() throws Exception {
+        // Server CARLA chạy liên tục vài ngày: số frame vượt 99 999 999 (run 243 ngày 03/12/2026 ghi 104029731.png).
+        Path sensors = directory.resolve("runs/42/sensors");
+        Files.createDirectories(sensors.resolve("camera"));
+        Files.writeString(sensors.resolve("frames.csv"), "t,speed\n");
+        Files.writeString(sensors.resolve("collisions.json"), "[]");
+        for (String name : List.of("100000002.png", "99999998.png", "104029731.png", "100000000.png", "1.png", "notes.txt")) {
+            Files.write(sensors.resolve("camera").resolve(name), new byte[]{1});
+        }
+        assertThat(runs.carlaData(1, 42, mock(TelemetryMetricsService.class)).get("camera_frames"))
+                .isEqualTo(List.of("99999998.png", "100000000.png", "100000002.png", "104029731.png"));
+        assertThat(runs.carlaFile(1, 42, "104029731.png")).isEqualTo(sensors.resolve("camera/104029731.png"));
+        for (String name : List.of("1.png", "../104029731.png", "12345678901234567890.png")) {
+            assertThatThrownBy(() -> runs.carlaFile(1, 42, name)).isInstanceOf(Vs.NotFoundException.class);
+        }
+    }
+
+    @Test
     void theReplayVideoIsServedOnlyForAnExistingRunOfTheProject() throws Exception {
         assertThatThrownBy(() -> runs.carlaVideo(1, 42)).as("chưa có video").isInstanceOf(Vs.NotFoundException.class);
         Path video = directory.resolve("runs/42/" + RunService.VIDEO_FILE);

@@ -35,6 +35,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -83,6 +84,14 @@ public class RunService {
     static final String STOP_FLAG = "stop.requested";
     /** Video xem lại do {@code worker/make_video.py} ghép từ ảnh camera; nằm cạnh {@code result.json} của run. */
     static final String VIDEO_FILE = "video.mp4";
+    /**
+     * Ảnh camera {@code sensors/camera/<frame>.png}: worker ghi {@code f"{frame:08d}.png"}, tức đệm 0 tới ít nhất 8 chữ số.
+     * Server CARLA chạy liên tục vài ngày thì số frame vượt 99 999 999 và tên có 9 chữ số trở lên; 19 là trần của {@code long}.
+     */
+    static final String CAMERA_FRAME_NAME = "[0-9]{8,19}\\.png";
+    /** Thứ tự theo số frame: tên dài hơn là frame lớn hơn (so chuỗi thì "100000000.png" đứng trước "99999999.png"). */
+    static final Comparator<String> CAMERA_FRAME_ORDER =
+            Comparator.comparingInt(String::length).thenComparing(Comparator.naturalOrder());
     /** PID + thời điểm khởi động của worker CARLA, để sau khi backend chết còn tìm ra worker mồ côi. */
     static final String PID_FILE = "worker.pid";
     private static final boolean WINDOWS = System.getProperty("os.name", "").toLowerCase().contains("win");
@@ -1324,7 +1333,7 @@ public class RunService {
 
     public Path carlaFile(RunViewScope scope, long runId, String name) {
         Row run = visibleCarlaRun(scope, runId, "id");
-        if (run == null || !(List.of("frames.csv", "collisions.json", "ground_truth.csv").contains(name) || name.matches("[0-9]{8}\\.png"))) {
+        if (run == null || !(List.of("frames.csv", "collisions.json", "ground_truth.csv").contains(name) || name.matches(CAMERA_FRAME_NAME))) {
             throw new NotFoundException("CARLA artifact");
         }
         Path path = runDir(runId).resolve("sensors").resolve(name.endsWith(".png") ? "camera/" + name : name);
@@ -1381,7 +1390,7 @@ public class RunService {
         Path camera = csv.getParent().resolve("camera");
         if (Files.isDirectory(camera)) {
             try (var files = Files.list(camera)) {
-                images = files.map(p -> p.getFileName().toString()).filter(n -> n.matches("[0-9]{8}\\.png")).sorted().toList();
+                images = files.map(p -> p.getFileName().toString()).filter(n -> n.matches(CAMERA_FRAME_NAME)).sorted(CAMERA_FRAME_ORDER).toList();
             }
         }
         boolean hasVideo = Files.isRegularFile(runDir(runId).resolve(VIDEO_FILE));

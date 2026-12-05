@@ -97,6 +97,10 @@ test("real report renders objective states, measured timeline, model screen and 
  assert.match(compared,/Có va chạm \(cần xác minh\)/);assert.match(compared,/3,92 s \(cần xác minh\)/);
  const noPair=renderToStaticMarkup(React.createElement(FailureAnalysisV3Report,{data:comparison,pairedComparison:{status:"UNAVAILABLE"}}));
  assert.doesNotMatch(noPair,/So sánh AEB bật và tắt/);assert.match(noPair,/Chưa có dữ liệu đối chứng AEB bật\/tắt phù hợp/);
+ const repetitionMismatch=renderToStaticMarkup(React.createElement(FailureAnalysisV3Report,{data:comparison,pairedComparison:{status:"UNAVAILABLE",reason_code:"REPETITION_MISMATCH",selected_repetition:2,opposite_mode:"OFF",other_repetitions:[{run_id:244,repetition:1}]}}));
+ assert.doesNotMatch(repetitionMismatch,/So sánh AEB bật và tắt/);assert.match(repetitionMismatch,/lượt 244 \(lần lặp 1\)/);assert.match(repetitionMismatch,/lần lặp 2/);
+ const loadFailed=renderToStaticMarkup(React.createElement(FailureAnalysisV3Report,{data:comparison,pairedComparison:{status:"UNAVAILABLE",reason_code:"LOAD_FAILED"}}));
+ assert.match(loadFailed,/Không tải được dữ liệu đối chứng AEB bật\/tắt/);assert.doesNotMatch(loadFailed,/phù hợp/);
  const conditionalPair=structuredClone(pairedComparison);
  conditionalPair.rows.outcome.on.status="CONDITIONAL";conditionalPair.rows.brake_command.on.status="CONDITIONAL";
  const conditionalView=renderToStaticMarkup(React.createElement(FailureAnalysisV3Report,{data:comparison,pairedComparison:conditionalPair}));

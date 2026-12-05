@@ -57,8 +57,9 @@ function pairUnavailableMessage(paired: Record<string, unknown>, selectedMode: u
     case "PAIR_CHANGED_RECHECK":
       return "Dữ liệu lượt chạy vừa thay đổi trong lúc ghép cặp. Tải lại trang để thử lại.";
     case "LOAD_FAILED":
-    case "":
       return "Không tải được dữ liệu đối chứng AEB bật/tắt. Tải lại trang để thử lại.";
+    case "":  // không có prop / API không ghi lý do: chưa có cặp, không phải lỗi tải
+      return "Chưa có dữ liệu đối chứng AEB bật/tắt phù hợp.";
     default:
       return `Chưa ghép được cặp đối chứng AEB bật/tắt (mã ${String(paired.reason_code)}).`;
   }
@@ -245,8 +246,6 @@ export function FailureAnalysisV3Report({ data, declaredIdentity, project, famil
       {!usePaired && reduction && <p>Chênh lệch tốc độ (tắt − bật): {display(reduction, "m/s")}.</p>}
       <p className="analysis-caption">Hai lượt có điều kiện khớp theo thông tin đã ghi; chênh lệch chưa chứng minh toàn bộ là do AEB.</p>
       {usePaired && <p className="analysis-caption">Quãng đường dừng tính từ lúc ghi nhận lệnh phanh tới khi dừng hẳn trong dữ liệu từng khung (không ngoại suy). Quãng đường đến va chạm kết thúc tại mốc riêng của mỗi lượt.</p>}
-    </section> : <section aria-label="So sánh AEB bật và tắt"><h3>So sánh AEB bật và tắt</h3>
-      <p role="status">{pairUnavailableMessage(paired, modeKnown ? mode.value : null)}</p>
-    </section>}
+    </section> : <p role="status">{pairUnavailableMessage(paired, modeKnown ? mode.value : null)}</p>}
   </article>;
 }

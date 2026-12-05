@@ -19,7 +19,9 @@ from collections.abc import Callable
 from pathlib import Path
 
 VIDEO_NAME = "video.mp4"
-FRAME_NAME = re.compile(r"^[0-9]{8}\.png$")
+# Recorder ghi ``f"{frame:08d}.png"``: đệm 0 tới ít nhất 8 chữ số. Server CARLA chạy liên tục vài ngày thì số frame vượt 99 999 999 và tên có
+# 9 chữ số trở lên; mẫu cũ chỉ nhận đúng 8 chữ số nên các run đó mất video. Khớp ``RunService.CAMERA_FRAME_NAME`` ở backend.
+FRAME_NAME = re.compile(r"^[0-9]{8,19}\.png$")
 FFMPEG_TIMEOUT_S = 120.0
 VIDEO_CRF = 24  # libx264: càng nhỏ càng nét. Trước đây 17 (≈10-14 Mbps, 8-9 MB cho clip 5 s) làm xem trên mạng bị giật/lag.
 VIDEO_MAXRATE = "2500k"  # trần bitrate: CRF một mình vẫn cho phép đỉnh rất cao ở cảnh nhiều chi tiết (ảnh nhiễu CARLA)
@@ -39,10 +41,10 @@ def find_ffmpeg() -> str | None:
 
 
 def frame_files(camera_dir: Path) -> list[Path]:
-    """Ảnh ``camera/<frame 8 chữ số>.png`` theo thứ tự frame."""
+    """Ảnh ``camera/<frame, ít nhất 8 chữ số>.png`` theo thứ tự số frame (so chuỗi thì ``100000000.png`` đứng trước ``99999999.png``)."""
     if not camera_dir.is_dir():
         return []
-    return sorted(p for p in camera_dir.iterdir() if FRAME_NAME.match(p.name))
+    return sorted((p for p in camera_dir.iterdir() if FRAME_NAME.match(p.name)), key=lambda p: int(p.stem))
 
 
 def load_telemetry(frames_csv: Path) -> dict[int, tuple[float, float, float]]:
