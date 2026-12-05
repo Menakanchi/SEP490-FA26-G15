@@ -52,12 +52,14 @@ class FakeClient:
     def __init__(self, world: FakeWorld) -> None:
         self.world = world
         self.traffic_manager_sync = True
+        self.traffic_manager_ports: list[int] = []
 
     def get_world(self) -> FakeWorld:
         return self.world
 
-    def get_trafficmanager(self, _port: int):
+    def get_trafficmanager(self, port: int):
         client = self
+        self.traffic_manager_ports.append(port)
 
         class Manager:
             def set_synchronous_mode(self, value: bool) -> None:
@@ -97,6 +99,14 @@ def test_release_world_ignores_actor_already_destroyed_with_its_owner():
 
 def test_release_world_on_clean_server_reports_zero():
     assert run_xosc.release_world(FakeClient(FakeWorld([], synchronous=False))) == 0
+
+
+def test_release_world_frees_the_traffic_manager_of_its_own_server():
+    default, second = FakeClient(FakeWorld([], synchronous=True)), FakeClient(FakeWorld([], synchronous=True))
+    run_xosc.release_world(default)
+    run_xosc.release_world(second, 8015)
+    assert default.traffic_manager_ports == [8005] and second.traffic_manager_ports == [8015]
+    assert second.traffic_manager_sync is False
 
 
 def _sleeper(seconds: float) -> subprocess.Popen:

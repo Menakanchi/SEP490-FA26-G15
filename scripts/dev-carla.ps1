@@ -5,9 +5,12 @@ param(
     # Mac dinh hien cua so CARLA va ve toc do/ban dap canh xe (follow_hero --hud). Chu chi o cua so server, khong vao anh camera.
     # -NoHud: chay an, khong ve (vd. batch dai). -Hud giu lai cho lenh cu, khong con tac dung.
     [switch]$NoHud,
-    [switch]$Hud
+    [switch]$Hud,
+    # -Offscreen: CARLA khong mo cua so (-RenderOffScreen) va worker bo follow_hero (--no-follow): GPU chi render camera ghi video.
+    # Mat man hinh theo doi truc tiep tren may chay CARLA (exec plan 2026-12-05-chay-song-song-carla, giai doan 1).
+    [switch]$Offscreen
 )
-$Hud = -not $NoHud
+$Hud = -not $NoHud -and -not $Offscreen
 $ErrorActionPreference = 'Stop'
 $repoRoot = Split-Path -Parent $PSScriptRoot
 $python = Join-Path $repoRoot 'worker\.venv-carla\Scripts\python.exe'
@@ -27,13 +30,17 @@ $env:VEHICSIM_CARLA_VERSION = '0.9.16'
 $env:SIMULATION_TIMEOUT_S = '300'
 $runner = @($python, (Join-Path $repoRoot 'worker\run_xosc.py'), '--camera')
 $runner += $(if ($Hud) { '--hud' } else { '--no-hud' })
+if ($Offscreen) { $runner += '--no-follow' }
 $env:VEHICSIM_CARLA_COMMAND = ConvertTo-Json -Compress -InputObject $runner
 if (-not (Get-NetTCPConnection -LocalPort 2000 -State Listen -ErrorAction SilentlyContinue)) {
     $server = Join-Path $CarlaRoot 'CarlaUE4.exe'
     if (-not (Test-Path -LiteralPath $server)) { throw "CARLA server not found at $server" }
     $window = if ($Hud) { 'Normal' } else { 'Hidden' }
     $resolution = if ($Hud) { @('-ResX=1280','-ResY=720') } else { @('-ResX=800','-ResY=600') }
-    Start-Process -FilePath $server -ArgumentList (@('/Game/Carla/Maps/Town04','-windowed') + $resolution + '-quality-level=Low') -WorkingDirectory $CarlaRoot -WindowStyle $window
+    $display = if ($Offscreen) { @('-RenderOffScreen') } else { @('-windowed') + $resolution }
+    Start-Process -FilePath $server -ArgumentList (@('/Game/Carla/Maps/Town04') + $display + '-quality-level=Low') -WorkingDirectory $CarlaRoot -WindowStyle $window
+} elseif ($Offscreen) {
+    Write-Warning 'CARLA is already running; -Offscreen only applies when this script starts the server. Restart CARLA to drop its window.'
 } elseif ($Hud) {
     # Server da bat an (lan chay truoc co -NoHud): hien lai cua so thay vi khoi dong lai CARLA.
     Add-Type -Namespace VehicSim -Name Win32 -MemberDefinition @'

@@ -189,6 +189,7 @@ Script dev đặt `CARLA_ROOT`, `SR_ROOT`, Python venv, `VEHICSIM_SIMULATOR=carl
 `VEHICSIM_CARLA_VERSION=0.9.16`, lệnh `run_xosc.py --camera` và timeout backend 300 giây cho tiến trình con.
 Script không ghi lại `.env`; backend cũ trên `:8001` chỉ được dừng khi thuộc repo này và có `-RestartBackend`.
 Nếu cổng `2000` chưa mở, server được bật vào Town04; app chạy nền. Đợi server nạp map rồi kiểm kết nối trên web.
+`-Offscreen` bật server không cửa sổ (`-RenderOffScreen`) và bỏ camera bám xe (`--no-follow`) để GPU chỉ render camera ghi video; mất màn hình theo dõi.
 
 Vào **Phân tích → Dữ liệu CARLA**, chọn một họ nhỏ, kiểm tra kết nối rồi chạy.
 Một server chạy từng run lần lượt; không bật runner tay song song hoặc đổi map khi web đang chạy.
@@ -207,7 +208,8 @@ Chi tiết thao tác và API ở [CARLA local](docs/vehicsim/carla-local.md).
 - Đường web hiện tại: bộ xuất Java (`XoscExport`) → `.xosc` → `run_xosc.py` → ScenarioRunner → `vehicsim_aeb_control.py`
   (chỉ đọc trạng thái CARLA, áp bàn đạp) → cầu nối `vsos-bridge/1` → cùng `AebStack` và luật chấm của lõi Java.
   Mỗi run chụp lõi thành `core/vsos-core.jar` riêng, nên `mvnw clean` giữa run không làm hỏng run đó.
-- Artifact hiện tại là `vehicsim.xosc/v15`, profile `carla-0.9.16-xosc15` (bước 0,01 s; v4 = v3 + người "dừng ở lề" đứng lại, TD-47;
+- Artifact hiện tại là `vehicsim.xosc/v16`, profile `carla-0.9.16-xosc16` (v16 = v15 + xác nhận va chạm người đi bộ bằng cảm biến CARLA,
+  [ADR-066](docs/adr/ADR-066-xac-nhan-va-cham-nguoi-di-bo-carla.md); lịch sử: bước 0,01 s; v4 = v3 + người "dừng ở lề" đứng lại, TD-47;
   v5 = v4 + mô-men phanh đã hiệu chuẩn `vs_physics_wheel_max_brake_torque`, ADR-051; từ 11/11 thêm thời tiết theo preset CARLA và
   `decel_available` theo phanh 100% đo được, [exec plan 11/11](docs/exec-plans/active/2026-11-11-cong-thuc-cp-crossing-carla.md); v6 = v5 + lệnh giảm tốc ra bàn đạp kẹp ở μ·g, ADR-052; v7 = v6 + dưới 6 m/s adapter đặt tốc độ thay cú dừng gấp, ADR-053; v8 = v7 + bảng bàn đạp e-tron theo tốc độ, người đi bộ khởi hành sớm v × 0,34 s, trượt dừng lề 0,056 s, ADR-054; v9 = v8 + AEB của ca người đi bộ nhận perception từ radar, [ADR-043](docs/adr/ADR-043-perception-tu-radar-chay-bong-truoc.md) và ADR-055; v10 = v9 + bù pha tăng lực phanh e-tron, [ADR-056](docs/adr/ADR-056-xosc10-bu-pha-tang-luc-phanh.md); v11 = v10 + hành lang AEB theo bề rộng xe, [ADR-057](docs/adr/ADR-057-hanh-lang-aeb-theo-be-rong-xe.md); v12 = v11 + phanh đúng mốc, bàn đạp thuần feed-forward khi có bảng, [ADR-058](docs/adr/ADR-058-thoi-diem-phanh-va-ban-dap-feed-forward.md); v13 = v12 + bảng bàn đạp Model 3 / Patrol / Sprinter, [ADR-059](docs/adr/ADR-059-ban-dap-theo-toc-do-3-xe.md), ngưỡng đặt tốc độ theo bàn đạp và khôi phục khâu bù, [ADR-060](docs/adr/ADR-060-nguong-dat-toc-do-theo-ban-dap.md); v14 = v13 + bù pha tăng lực Patrol / Sprinter, [ADR-061](docs/adr/ADR-061-bu-pha-tang-luc-patrol-sprinter.md); v15 = v14 bỏ khởi hành sớm của người đi bộ, đi cùng bộ động học 1.4 (người tăng tốc dần), [ADR-062](docs/adr/ADR-062-nguoi-di-bo-tang-toc-dan.md), và bù pha tăng lực riêng Patrol 0,11 s / Sprinter 0,17 s, [ADR-063](docs/adr/ADR-063-bu-pha-tang-luc-rieng-theo-xe.md)). File v1 phải xuất lại từ web; không ghép baseline
   `-xosc1`, `-xosc2` (20 Hz), `-xosc3` (người dừng ở lề đi vào làn), `-xosc4` (phanh CARLA chưa hiệu chuẩn), `-xosc5` (chưa kẹp μ·g), `-xosc6` (còn cú dừng gấp), `-xosc7` (bàn đạp tuyến tính), `-xosc8` (AEB dùng ground truth),
@@ -216,7 +218,8 @@ Chi tiết thao tác và API ở [CARLA local](docs/vehicsim/carla-local.md).
   Runner CARLA trực tiếp nhận bundle JSON (`run_variant.py`) đã gỡ ở ADR-042; `run_xosc.py` từ chối `.json`. Chạy lại bundle bằng
   bộ động học: `java -cp target/classes com.vsos.core.bridge.BridgeMain kinematic <file>` (cần `mvnw compile`).
 - File tải xuống `scenario.xosc` được giữ nguyên; wrapper tạo `scenario.runtime.xosc` để gắn đường dẫn controller local.
-  Một run còn có `result.json`, `scenario_runner.log`, `follow_hero.log` và thư mục sensor.
+  Một run còn có `result.json`, `scenario_runner.log`, `follow_hero.log`, `lifecycle.json` (mốc thời gian từng bước `timing_s`) và thư mục sensor.
+  Từ 05/12/2026 `video.mp4` do backend ghép sau khi trả khóa CARLA (`CarlaVideoService`, log `video.log`); web báo "đang ghép" trong lúc chờ.
 - Xem CSV/ảnh trong `sensors/frames.csv`, `ground_truth.csv`, `collisions.json`, `summary.json`, `camera/*.png`
   (recorder có thể đặt trong thư mục con theo lượt). Không ghi camera thì không có RGB/video để hiển thị.
 - Mô phỏng hoàn tất và AEB không đạt là hai trạng thái khác nhau. Worker có thể thoát 0 dù phát hiện va chạm.

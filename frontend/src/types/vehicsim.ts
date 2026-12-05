@@ -75,6 +75,8 @@ export interface CarlaData {
   camera_frames: string[];
   /** Run có `video.mp4` ghép sau khi chạy (worker cần `--camera` và ffmpeg). Run cũ không có khoá này. */
   has_video?: boolean;
+  /** Backend đang ghép video sau khi trả khóa CARLA (từ 05/12/2026); xong thì `has_video` thành true. */
+  video_pending?: boolean;
 }
 
 export interface VersionBrief {

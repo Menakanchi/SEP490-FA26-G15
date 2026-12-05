@@ -5,12 +5,18 @@ không làm hỏng run — ``build_run_video`` chỉ in cảnh báo và trả ``
 
 ffmpeg lấy từ gói ``imageio-ffmpeg`` (đã kèm file thực thi, có libx264) hoặc ``ffmpeg`` trong PATH. Số liệu vẽ lên hình (tốc độ, phanh, thời gian) đọc từ
 ``sensors/frames.csv`` theo số frame CARLA, nên khớp đúng khung ảnh; cần Pillow, thiếu thì video không có chữ.
+
+Từ 05/12/2026 backend ghép video **sau khi trả khóa CARLA** để lượt kế tiếp chạy ngay: ``run_xosc.py --defer-video`` bỏ bước này và ghi nhịp
+camera vào ``lifecycle.json``, rồi backend gọi ``python make_video.py <thư mục run> --background``. Chạy ``run_xosc.py`` tay vẫn ghép video như cũ.
 """
 
 from __future__ import annotations
 
+import argparse
 import csv
+import json
 import math
+import os
 import re
 import shutil
 import subprocess
@@ -19,6 +25,8 @@ from collections.abc import Callable
 from pathlib import Path
 
 VIDEO_NAME = "video.mp4"
+LIFECYCLE_NAME = "lifecycle.json"  # run_xosc.py ghi khối "camera" (nhịp ảnh) vào đây khi để backend ghép video sau
+BACKGROUND_THREADS = 2  # ffmpeg khi chạy nền: chừa CPU cho ScenarioRunner/lõi Java của lượt CARLA đang chạy song song
 # Recorder ghi ``f"{frame:08d}.png"``: đệm 0 tới ít nhất 8 chữ số. Server CARLA chạy liên tục vài ngày thì số frame vượt 99 999 999 và tên có
 # 9 chữ số trở lên; mẫu cũ chỉ nhận đúng 8 chữ số nên các run đó mất video. Khớp ``RunService.CAMERA_FRAME_NAME`` ở backend.
 FRAME_NAME = re.compile(r"^[0-9]{8,19}\.png$")
@@ -128,10 +136,12 @@ def concat_list(frames: list[Path], interval_s: float, *, frame_step_s: float | 
 
 
 def make_video(camera_dir: Path, out_path: Path, interval_s: float, *, ffmpeg: str | None = None,
-               runner: Callable[..., subprocess.CompletedProcess] = subprocess.run, frame_step_s: float | None = None) -> Path | None:
+               runner: Callable[..., subprocess.CompletedProcess] = subprocess.run, frame_step_s: float | None = None,
+               threads: int | None = None) -> Path | None:
     """Ghép ``camera_dir/*.png`` thành mp4 H.264. Trả đường dẫn video, hoặc ``None`` khi không có ảnh / không có ffmpeg.
 
     ffmpeg lỗi thì ném ``RuntimeError`` kèm đuôi stderr. File được ghi tạm rồi đổi tên, nên không bao giờ để lại mp4 dở dang.
+    ``threads`` giới hạn số luồng mã hoá (``None`` = để ffmpeg tự chọn theo số nhân).
     """
     frames = frame_files(camera_dir)
     if not frames:
@@ -146,7 +156,10 @@ def make_video(camera_dir: Path, out_path: Path, interval_s: float, *, ffmpeg: s
     command = [exe, "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", str(listing),
                "-vf", f"fps={fps},scale=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p",
                "-c:v", "libx264", "-preset", "medium", "-crf", str(VIDEO_CRF), "-maxrate", VIDEO_MAXRATE, "-bufsize", VIDEO_BUFSIZE,
-               "-g", str(fps), "-an", "-movflags", "+faststart", str(partial)]  # faststart: moov ở đầu file để phát được khi mới tải một phần
+               "-g", str(fps), "-an", "-movflags", "+faststart"]  # faststart: moov ở đầu file để phát được khi mới tải một phần
+    if threads is not None:
+        command += ["-threads", str(max(1, threads))]
+    command.append(str(partial))
     try:
         done = runner(command, capture_output=True, text=True, timeout=FFMPEG_TIMEOUT_S, check=False)
         if done.returncode != 0 or not partial.is_file() or partial.stat().st_size == 0:
@@ -158,7 +171,8 @@ def make_video(camera_dir: Path, out_path: Path, interval_s: float, *, ffmpeg: s
     return out_path
 
 
-def build_run_video(run_dir: Path, interval_s: float, *, keep_frames: bool = False, frame_step_s: float | None = None) -> Path | None:
+def build_run_video(run_dir: Path, interval_s: float, *, keep_frames: bool = False, frame_step_s: float | None = None,
+                    threads: int | None = None) -> Path | None:
     """Tạo ``<run_dir>/video.mp4`` từ ``<run_dir>/sensors/camera`` (có vẽ số liệu từ ``sensors/frames.csv``).
 
     Không bao giờ làm hỏng run: lỗi chỉ thành cảnh báo trên stderr và ảnh PNG được giữ lại. Ghép xong thì xoá ``sensors/camera`` (video đã thay ảnh, mỗi run
@@ -177,7 +191,7 @@ def build_run_video(run_dir: Path, interval_s: float, *, keep_frames: bool = Fal
                 source = work
         except Exception as exc:  # noqa: BLE001 — chữ trên hình chỉ là phụ, không có thì dùng ảnh gốc
             print(f"[video] Không vẽ được số liệu lên hình, dùng ảnh gốc: {exc}", file=sys.stderr)
-        video = make_video(source, out_path, interval_s, frame_step_s=frame_step_s)
+        video = make_video(source, out_path, interval_s, frame_step_s=frame_step_s, threads=threads)
     except Exception as exc:  # noqa: BLE001 — video chỉ là phần xem lại
         print(f"[video] Không tạo được {VIDEO_NAME}: {exc}", file=sys.stderr)
         return None
@@ -189,3 +203,59 @@ def build_run_video(run_dir: Path, interval_s: float, *, keep_frames: bool = Fal
     if not keep_frames:
         shutil.rmtree(camera_dir, ignore_errors=True)
     return video
+
+
+def camera_timing(run_dir: Path) -> tuple[float, float | None] | None:
+    """Nhịp ảnh ``(interval_s, frame_step_s)`` mà ``run_xosc.py`` ghi vào ``lifecycle.json``; thiếu hoặc hỏng thì ``None``."""
+    try:
+        camera = json.loads((run_dir / LIFECYCLE_NAME).read_text(encoding="utf-8"))["camera"]
+        interval = float(camera["interval_s"])
+        step = camera.get("frame_step_s")
+        step = None if step is None else float(step)
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    if not (math.isfinite(interval) and interval > 0) or (step is not None and not (math.isfinite(step) and step > 0)):
+        return None
+    return interval, step
+
+
+def lower_priority() -> None:
+    """Hạ ưu tiên tiến trình này; ffmpeg con thừa hưởng (Windows: lớp BELOW_NORMAL được kế thừa). Không làm được thì chạy bình thường."""
+    try:
+        if os.name == "nt":
+            import ctypes  # noqa: PLC0415
+
+            below_normal = 0x00004000
+            kernel32 = ctypes.windll.kernel32
+            kernel32.SetPriorityClass(kernel32.GetCurrentProcess(), below_normal)
+        else:
+            os.nice(5)
+    except (OSError, AttributeError):
+        pass
+
+
+def main(argv: list[str] | None = None) -> int:
+    """``make_video.py <thư mục run>``: mã 0 khi đã có ``video.mp4``, 1 khi không ghép được (đã in lý do), 2 khi sai tham số."""
+    parser = argparse.ArgumentParser(description="Ghép ảnh camera của một run CARLA thành video.mp4")
+    parser.add_argument("run_dir", type=Path)
+    parser.add_argument("--interval", type=float, help="giây giữa hai ảnh; mặc định đọc lifecycle.json của run")
+    parser.add_argument("--frame-step", type=float, help="bước mô phỏng (giây); mặc định đọc lifecycle.json của run")
+    parser.add_argument("--keep-frames", action="store_true", help="giữ ảnh PNG sau khi ghép")
+    parser.add_argument("--background", action="store_true",
+                        help="hạ ưu tiên và giới hạn luồng ffmpeg (backend ghép trong lúc lượt CARLA kế tiếp đang chạy)")
+    args = parser.parse_args(argv)
+    timing = camera_timing(args.run_dir)  # giá trị nào không truyền trên dòng lệnh thì lấy từ lifecycle.json
+    interval = args.interval if args.interval is not None else timing[0] if timing else None
+    step = args.frame_step if args.frame_step is not None else timing[1] if timing else None
+    if interval is None:
+        print(f"[video] {args.run_dir / LIFECYCLE_NAME} không có nhịp camera; truyền --interval.", file=sys.stderr)
+        return 1
+    if args.background:
+        lower_priority()
+    video = build_run_video(args.run_dir, interval, keep_frames=args.keep_frames, frame_step_s=step,
+                            threads=BACKGROUND_THREADS if args.background else None)
+    return 0 if video is not None else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

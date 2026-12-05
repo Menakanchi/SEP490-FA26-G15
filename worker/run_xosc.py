@@ -16,6 +16,7 @@ import re
 import signal
 import subprocess
 import sys
+import time
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
@@ -27,6 +28,9 @@ WORKER = Path(__file__).resolve().parent
 STOP_FLAG = "stop.requested"  # backend ghi vào thư mục run để xin dừng (Windows không có tín hiệu mềm cho tiến trình con)
 POLL_S = 0.5
 _ACTOR_PREFIXES = ("vehicle.", "walker.", "sensor.", "controller.")
+# Traffic Manager do ScenarioRunner mở trên máy chạy worker. Mỗi server CARLA chạy song song cần cổng TM riêng
+# (exec plan 2026-12-05-chay-song-song-carla); một server thì giữ 8005 như trước.
+TM_PORT = 8005
 
 # Chạy xong thì thoát 0 kể cả khi AEB FAIL (đó là kết quả kiểm thử, không phải lỗi). Khác 0 nghĩa là không có kết quả để đọc.
 EXIT_BAD_INPUT = 2
@@ -87,7 +91,7 @@ def carla_simulator(version: str) -> str:
     return f"carla-{match.group(0) if match else version.strip()}"[:30]
 
 
-def release_world(client) -> int:  # noqa: ANN001 - carla.Client
+def release_world(client, tm_port: int = TM_PORT) -> int:  # noqa: ANN001 - carla.Client
     """Trả server về trạng thái sạch: không đồng bộ, không còn xe/người/cảm biến của lần chạy trước. Trả số actor đã xoá.
 
     ScenarioRunner bị giết cứng (hủy, timeout, Windows ``terminate``) không kịp dọn: actor còn lại và server kẹt chế độ
@@ -108,7 +112,7 @@ def release_world(client) -> int:  # noqa: ANN001 - carla.Client
             actor.destroy()
         except RuntimeError:  # đã bị xoá cùng chủ
             pass
-    client.get_trafficmanager(8005).set_synchronous_mode(False)
+    client.get_trafficmanager(tm_port).set_synchronous_mode(False)
     return len(leftovers)
 
 
@@ -161,13 +165,23 @@ def prepare_runtime(source: Path, target: Path, out: Path, simulator: str) -> No
 def run(args: argparse.Namespace) -> int:
     out = (args.out or args.xosc.with_suffix("")).resolve()
     out.mkdir(parents=True, exist_ok=True)
+    # Mốc thời gian (giây từ lúc bắt đầu) của từng bước, ghi vào lifecycle.json để đo xem một lượt tốn thời gian ở đâu.
+    started = time.monotonic()
+    timing: dict[str, float] = {}
+
+    def mark(step: str) -> None:
+        timing[step] = round(time.monotonic() - started, 3)
+
     # Mọi lần gọi Java của run này (kể cả controller trong tiến trình ScenarioRunner, thừa hưởng biến môi trường) dùng một jar chụp sẵn,
     # không đọc target/classes mà mvnw clean/IDE có thể xoá giữa chừng.
     core = bridge.snapshot_core(out / "core" / "vsos-core.jar")
     os.environ["VEHICSIM_CORE_CLASSPATH"] = str(out / "core" / core["jar"])
+    mark("core_snapshot")
     # Lõi Java đọc và kiểm file (không nhận XML ngoài hợp đồng/không rõ metadata vào đường ghi kết quả) và cho biết profile thời gian.
     info = bridge.xosc_info(args.xosc)
+    mark("xosc_checked")
     state = probe(args.host, args.port, args.sr_root)
+    mark("probe")
     if not state["connected"] or not state.get("compatible") or not state["scenario_runner"]:
         raise RuntimeError(
             f"CARLA chưa sẵn sàng ({args.host}:{args.port}): cần server/client tương thích và ScenarioRunner. "
@@ -185,7 +199,9 @@ def run(args: argparse.Namespace) -> int:
     result_file = out / "result.json"
     result_file.unlink(missing_ok=True)
     (out / make_video.VIDEO_NAME).unlink(missing_ok=True)
-    lifecycle = {"destroyed_before": release_world(client), "destroyed_after": None, "stopped": False, "core": core}
+    lifecycle = {"destroyed_before": release_world(client, args.tm_port), "destroyed_after": None, "stopped": False, "core": core,
+                 "timing_s": timing}
+    mark("world_ready")
     if lifecycle["destroyed_before"]:
         print(f"Dọn lại sau lần chạy bị ngắt: xoá {lifecycle['destroyed_before']} actor cũ.", file=sys.stderr)
     runtime = out / "scenario.runtime.xosc"
@@ -193,22 +209,30 @@ def run(args: argparse.Namespace) -> int:
     prepare_runtime(args.xosc, runtime, out, carla_simulator(state["version"]) + suffix)
     env = environment(args.sr_root)
     recorder = sensor_recorder.SensorRecorder(args.host, args.port, out / "sensors", camera=args.camera, step_s=step_s)
+    if args.camera:  # make_video.py đọc nhịp này khi backend ghép video sau (--defer-video)
+        lifecycle["camera"] = {"interval_s": recorder.camera_interval_s, "frame_step_s": step_s}
     follower = proc = None
     succeeded = False
     recorder.start()
+    mark("recorder_started")
     command = [sys.executable, str(args.sr_root / "scenario_runner.py"), "--openscenario", str(runtime),
                "--host", args.host, "--port", str(args.port), "--timeout", "120", "--sync", "--frameRate", str(round(1 / step_s)),
-               "--trafficManagerPort", "8005", "--json", "--outputDir", str(out)]
+               "--trafficManagerPort", str(args.tm_port), "--json", "--outputDir", str(out)]
     try:
         # Retry/restart may reuse this directory. Previous criteria cannot prove that this attempt finished.
         previous_json = {path: path.stat() for path in out.glob("*.json")}
         with (out / "follow_hero.log").open("w", encoding="utf-8") as camera_log, (out / "scenario_runner.log").open("w", encoding="utf-8") as log:
-            follow = [sys.executable, str(WORKER / "follow_hero.py"), "--host", args.host, "--port", str(args.port), "--view", "chase"]
-            if args.hud:
-                follow.append("--hud")
-            follower = subprocess.Popen(follow, env=env, stdout=camera_log, stderr=subprocess.STDOUT)
+            if args.follow:
+                follow = [sys.executable, str(WORKER / "follow_hero.py"), "--host", args.host, "--port", str(args.port), "--view", "chase"]
+                if args.hud:
+                    follow.append("--hud")
+                follower = subprocess.Popen(follow, env=env, stdout=camera_log, stderr=subprocess.STDOUT)
+            else:  # server chạy không cửa sổ (-RenderOffScreen): không ai xem spectator, bớt một client và một tiến trình
+                camera_log.write("Không bám ego (--no-follow).\n")
             proc = subprocess.Popen(command, cwd=args.sr_root, env=env, stdout=log, stderr=subprocess.STDOUT)
+            mark("scenario_runner_started")
             code = wait_for_exit(proc, args.timeout, out / STOP_FLAG)
+            mark("scenario_runner_exited")
         criteria = []
         for path in out.glob("*.json"):
             if path in previous_json and path.stat() == previous_json[path]:
@@ -234,14 +258,19 @@ def run(args: argparse.Namespace) -> int:
                     child.wait(timeout=5)
         recorder.stop()
         try:
-            lifecycle["destroyed_after"] = release_world(client)
+            lifecycle["destroyed_after"] = release_world(client, args.tm_port)
         except RuntimeError:
             pass
         if not succeeded:
             result_file.unlink(missing_ok=True)  # timeout/error/cancel must not leave a partial result to submit
+        mark("cleaned_up")
         (out / "lifecycle.json").write_text(json.dumps(lifecycle), encoding="utf-8")
-    if args.camera:  # chỉ khi run thành công (lỗi/dừng đã thoát ở trên); ghép video không bao giờ làm hỏng run
+    # Chỉ khi run thành công (lỗi/dừng đã thoát ở trên); ghép video không bao giờ làm hỏng run. --defer-video: backend ghép sau khi trả khóa
+    # CARLA (make_video.py đọc lifecycle["camera"]), để lượt kế tiếp không phải chờ ffmpeg.
+    if args.camera and not args.defer_video:
         make_video.build_run_video(out, recorder.camera_interval_s, keep_frames=args.keep_frames, frame_step_s=step_s)
+        mark("video_done")
+        (out / "lifecycle.json").write_text(json.dumps(lifecycle), encoding="utf-8")
     print(f"Đã chạy .xosc bằng ScenarioRunner: {result_file}")
     return 0
 
@@ -253,10 +282,16 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--out", type=Path)
     parser.add_argument("--host", default=os.environ.get("CARLA_HOST", "127.0.0.1"))
     parser.add_argument("--port", type=int, default=int(os.environ.get("CARLA_PORT", "2000")))
+    parser.add_argument("--tm-port", type=int, default=int(os.environ.get("CARLA_TM_PORT", str(TM_PORT))),
+                        help="cổng Traffic Manager của ScenarioRunner; mỗi server CARLA chạy song song cần một cổng riêng (mặc định 8005)")
     parser.add_argument("--sr-root", type=Path, default=Path(os.environ.get("SR_ROOT", str(Path.home() / "scenario_runner"))))
     parser.add_argument("--timeout", type=float, default=240.0)
     parser.add_argument("--camera", action="store_true")
     parser.add_argument("--keep-frames", action="store_true", help="Giữ ảnh PNG camera sau khi ghép video.mp4 (mặc định xoá để đỡ ~70 MB mỗi run)")
+    parser.add_argument("--defer-video", action="store_true",
+                        help="không ghép video.mp4; ghi nhịp camera vào lifecycle.json để backend ghép sau khi trả khóa CARLA (make_video.py)")
+    parser.add_argument("--follow", action=argparse.BooleanOptionalAction, default=True,
+                        help="bật follow_hero (camera spectator bám xe trong cửa sổ CARLA); --no-follow khi server chạy -RenderOffScreen")
     parser.add_argument("--hud", action=argparse.BooleanOptionalAction, default=True,
                         help="follow_hero vẽ tốc độ/bàn đạp cạnh xe trong cửa sổ CARLA (mặc định bật; --no-hud để tắt)")
     parser.add_argument("--fast", action="store_true", help="tương thích hợp đồng worker; ScenarioRunner dùng sync tick")

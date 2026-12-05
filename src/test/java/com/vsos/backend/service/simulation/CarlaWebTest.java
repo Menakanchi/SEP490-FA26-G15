@@ -16,7 +16,10 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.startsWith;
 import static org.mockito.Mockito.*;
 import com.vsos.backend.common.Json;
 import com.vsos.backend.common.Vs;
@@ -303,6 +306,59 @@ class CarlaWebTest {
         Files.writeString(sensors.resolve("collisions.json"), "[]");
         assertThat(runs.carlaData(1, 42, mock(TelemetryMetricsService.class))).containsEntry("has_video", true);
         assertThat(runs.carlaVideoUrl(1, 42, false)).isEqualTo("https://storage.example/signed");
+    }
+
+    @Test
+    void cameraRunsLeaveVideoEncodingToTheBackendOnceTheCarlaLockIsFree() {
+        Path input = directory.resolve("runs/42/scenario.xosc");
+        Path folder = directory.resolve("runs/42");
+        assertThat(runs.workerCommand(input, folder)).as("không có CarlaVideoService: worker tự ghép như trước")
+                .containsExactly("python", "worker/run_xosc.py", input.toString(), "--out", folder.toString(), "--fast");
+        runs.setVideos(mock(CarlaVideoService.class));
+        assertThat(runs.workerCommand(input, folder)).as("không ghi camera thì không có gì để ghép").doesNotContain("--defer-video");
+        when(props.carlaCommand()).thenReturn("[\"python\",\"worker/run_xosc.py\",\"--camera\",\"--hud\"]");
+        assertThat(runs.workerCommand(input, folder)).endsWith("--fast", "--defer-video");
+    }
+
+    @Test
+    void videoToolUsesTheWorkerPythonAndTheScriptNextToRunXosc() {
+        when(props.carlaCommand()).thenReturn("[\"D:/venv/python.exe\",\"D:/repo/worker/run_xosc.py\",\"--camera\"]");
+        assertThat(runs.videoTool()).containsExactly("D:/venv/python.exe", Path.of("D:/repo/worker/make_video.py").toString());
+        when(props.carlaCommand()).thenReturn("[\"python\",\"worker/run_xosc.py\"]");
+        assertThat(runs.videoTool()).containsExactly("python", runs.repoRoot().resolve("worker/make_video.py").toString());
+        when(props.carlaCommand()).thenReturn("");
+        assertThat(runs.videoTool()).isEmpty();
+    }
+
+    @Test
+    void sensorDataSaysTheVideoIsStillBeingEncoded() throws Exception {
+        CarlaVideoService videos = mock(CarlaVideoService.class);
+        runs.setVideos(videos);
+        when(videos.pending(42)).thenReturn(true);
+        Path sensors = directory.resolve("runs/42/sensors");
+        Files.createDirectories(sensors.resolve("camera"));
+        Files.writeString(sensors.resolve("frames.csv"), "t,speed\n");
+        Files.writeString(sensors.resolve("collisions.json"), "[]");
+        Files.write(sensors.resolve("camera/104029731.png"), new byte[]{1});
+        var data = runs.carlaData(1, 42, mock(TelemetryMetricsService.class));
+        assertThat(data).containsEntry("video_pending", true).containsEntry("has_video", false);
+        assertThat(data.get("camera_frames")).isEqualTo(List.of("104029731.png"));  // vẫn xem từng ảnh trong lúc chờ
+        when(videos.pending(42)).thenReturn(false);
+        assertThat(runs.carlaData(1, 42, mock(TelemetryMetricsService.class))).containsEntry("video_pending", false);
+    }
+
+    @Test
+    void startupQueuesVideosLeftUnencodedButNotThoseAlreadyEncodedLocally() throws Exception {
+        CarlaVideoService videos = mock(CarlaVideoService.class);
+        runs.setVideos(videos);
+        when(videos.schedule(anyLong(), anyLong(), any(Path.class), any())).thenReturn(true);
+        when(db.list(startsWith("SELECT r.id, r.attempt FROM simulation_runs r"), any(Object[].class)))
+                .thenReturn(List.of(new Row(Json.obj("id", 42L, "attempt", 2L)), new Row(Json.obj("id", 43L, "attempt", 1L))));
+        Files.createDirectories(directory.resolve("runs/43"));
+        Files.write(directory.resolve("runs/43/" + RunService.VIDEO_FILE), new byte[]{1});
+        assertThat(runs.recoverVideos()).isEqualTo(1);
+        verify(videos).schedule(42L, 2L, directory.resolve("runs/42"), runs.videoTool());
+        verify(videos, never()).schedule(eq(43L), anyLong(), any(Path.class), any());
     }
 
     private void stubCancelLookup(String status, Object regressionTestId) {

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from pathlib import Path
 from types import SimpleNamespace
 
 import sensor_recorder
@@ -24,6 +25,37 @@ def test_retry_drops_previous_camera_frames_before_recording(tmp_path, monkeypat
     recorder._write()  # no samples in this attempt: no old measurements may remain visible
     assert not any((tmp_path / name).exists() for name in ("frames.csv", "ground_truth.csv", "collisions.json", "summary.json"))
     assert (tmp_path / "notes.txt").read_text() == "keep"
+
+
+def test_retry_also_drops_frames_named_past_eight_digits(tmp_path, monkeypatch) -> None:
+    # Server CARLA chạy liên tục vài ngày: số frame vượt 99 999 999 (run 243 ngày 03/12/2026). Ảnh cũ sót lại sẽ lẫn vào video lần chạy lại.
+    camera = tmp_path / "camera"
+    camera.mkdir()
+    for name in ("104029731.png", "00000100.png", "1234567.png", "12345678901234567890.png"):
+        (camera / name).write_bytes(b"x")
+    monkeypatch.setattr(sensor_recorder.threading, "Thread", lambda **_: SimpleNamespace(start=lambda: None))
+    sensor_recorder.SensorRecorder("localhost", 2000, tmp_path, camera=True).start()
+    assert sorted(p.name for p in camera.iterdir()) == ["1234567.png", "12345678901234567890.png"]  # chỉ xoá đúng tên do recorder ghi
+
+
+def _image(frame: int, saved: list[str]) -> SimpleNamespace:
+    return SimpleNamespace(frame=frame, save_to_disk=saved.append)
+
+
+def test_camera_renders_only_the_frames_it_keeps(tmp_path) -> None:
+    recorder = sensor_recorder.SensorRecorder("localhost", 2000, tmp_path, camera=True, step_s=0.01)
+    assert recorder.camera_interval_s == 0.03
+    assert recorder.camera_sensor_tick() == "0.029000"  # dưới 3 bước một chút: sai số float không đẩy sang bước thứ 4
+    assert sensor_recorder.SensorRecorder("localhost", 2000, tmp_path, camera=True, step_s=0.05).camera_sensor_tick() == "0.0"
+
+
+def test_camera_keeps_frames_by_spacing_not_by_divisibility(tmp_path) -> None:
+    saved: list[str] = []
+    recorder = sensor_recorder.SensorRecorder("localhost", 2000, tmp_path, camera=True, step_s=0.01)
+    # Với sensor_tick, CARLA giao các frame không chia hết cho 3; server bỏ qua sensor_tick thì giao mỗi frame.
+    for frame in (104029731, 104029734, 104029737, 104029738, 104029739, 104029740, 104029744):
+        recorder._on_camera(_image(frame, saved))
+    assert [Path(p).name for p in saved] == ["104029731.png", "104029734.png", "104029737.png", "104029740.png", "104029744.png"]
 
 
 def _det(depth: float, velocity: float, azimuth_deg: float = 0.0, altitude_deg: float = 0.0) -> SimpleNamespace:

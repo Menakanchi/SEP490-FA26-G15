@@ -2,6 +2,17 @@
 
 > Video CARLA mới có thể lưu ở bucket S3 riêng tư; xem [cách cấu hình và kiểm tra](carla-video-object-storage.md). Các artifact khác vẫn lưu local.
 
+> **Cập nhật 05/12/2026 ([exec plan chạy song song CARLA](../exec-plans/active/2026-12-05-chay-song-song-carla.md), giai đoạn 1):**
+> - Profile hiện hành là `.xosc` v16 / `carla-0.9.16-xosc16` (v15 + xác nhận va chạm người đi bộ bằng cảm biến, ADR-066); phần "Hợp đồng và giới hạn" bên dưới còn ghi v15.
+> - **Video ghép sau khi trả khóa CARLA:** backend gọi worker kèm `--defer-video`; worker giữ ảnh camera, ghi nhịp ảnh vào `lifecycle.json` (`camera`) rồi thoát,
+>   lượt kế tiếp chạy ngay. `CarlaVideoService` gọi `worker/make_video.py <thư mục run> --background` (ưu tiên thấp, ffmpeg 2 luồng) trên pool `videoExecutor`
+>   một luồng, tải object storage nếu có rồi ghi `simulation_artifacts`; log ở `video.log`. Trong lúc chờ, web báo "Đang ghép video" và vẫn xem được từng ảnh.
+>   Backend khởi động lại thì ghép bù run COMPLETED còn ảnh mà chưa có video. Chạy `run_xosc.py` tay (không `--defer-video`) vẫn tự ghép như trước.
+> - Camera đặt `sensor_tick` theo khoảng lưu ảnh (0,029 s ở bước 0,01 s) nên CARLA không render khung bị bỏ; ảnh chỉ để xem lại, không vào lõi AEB.
+> - `lifecycle.json` có `timing_s`: mốc (giây) của từng bước một lượt, để đo thời gian.
+> - `run_xosc.py --tm-port` (hoặc `CARLA_TM_PORT`, mặc định 8005) và `--no-follow` (bỏ `follow_hero`); `dev-carla.ps1 -Offscreen` bật server
+>   `-RenderOffScreen` và thêm `--no-follow` — mất màn hình theo dõi trực tiếp, chỉ áp khi script tự bật server.
+
 Web xuất `.xosc` OpenSCENARIO 1.0 và gọi ScenarioRunner để chạy trên máy Windows đang chạy backend.
 Controller Python chỉ đọc trạng thái CARLA và áp bàn đạp; `AebStack` và bộ chấm của lõi Java quyết định qua cầu nối `vsos-bridge/1`. Cửa sổ CARLA bám theo xe; web xem ảnh RGB và số đo sau khi run xong.
 Phạm vi hiện tại là **CP_CROSSING** (người đi bộ băng ngang hoặc dừng ở lề), đúng IR mà web đang hỗ trợ.

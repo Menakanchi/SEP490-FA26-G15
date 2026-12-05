@@ -111,6 +111,8 @@ Next.js (/, /scenarios, /aeb, /analysis/*, /validation/*)  ──JWT──▶  S
                                                 ▼  cả hai dùng chung com.vsos.core.aeb.AebStack + Evaluation (CARLA qua cầu nối stdio)
                         Java ghi result.json → simulation_runs + collision_events/failures/root_causes(/artifacts)
                         → sự kiện RunFinished → RegressionService.tryFinalize()
+                        CARLA có camera: trả khóa CARLA rồi CarlaVideoService (pool `videoExecutor`, 1 luồng) ghép video.mp4
+                        bằng worker/make_video.py → simulation_artifacts VIDEO_MP4 (từ 05/12/2026; worker chạy --defer-video)
 ```
 
 `VEHICSIM_RUN_MODE=inline` chạy `executeRun` ngay trong request (dùng cho test); mặc định `async` (thread pool).

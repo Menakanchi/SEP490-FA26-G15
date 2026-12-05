@@ -90,6 +90,10 @@ CAMERA_FALLBACK_M = (-8.0, 3.6)
 
 CAMERA_INTERVAL_S = 0.03  # khoảng thời gian giữa hai ảnh lưu → ≈33 ảnh/giây để video.mp4 (make_video.py) mượt; trước 29/11 là 0,1 s (10 ảnh/giây), trước 13/11 là 0,25 s
 CAMERA_REF_STEP_S = 0.01  # bước mô phỏng mặc định (100 Hz); số bước giữa hai ảnh = round(CAMERA_INTERVAL_S / bước thật), tối thiểu 1
+"""Từ 05/12/2026 camera đặt ``sensor_tick`` bằng khoảng lưu ảnh nên CARLA chỉ render khung cần lưu (trước đó render mỗi tick 100 Hz rồi bỏ 2/3).
+Ảnh chỉ để xem lại, không vào lõi AEB. Server vẫn gửi mỗi tick (bỏ qua ``sensor_tick``) thì callback chỉ lưu ảnh cách ảnh trước ít nhất N bước."""
+
+CAMERA_FRAME_STEM_DIGITS = (8, 19)  # tên ảnh ``{frame:08d}.png``: ≥ 8 chữ số, server chạy lâu ngày có 9+ (khớp make_video.FRAME_NAME)
 
 FRAME_COLUMNS = [
     "frame",
@@ -310,8 +314,10 @@ class SensorRecorder:
         self._host, self._port = host, int(port)
         self.out_dir = Path(out_dir)
         self._camera = camera
+        self._step_s = step_s
         self._camera_every = max(1, round(CAMERA_INTERVAL_S / step_s))
         self.camera_interval_s = self._camera_every * step_s  # khoảng thời gian giữa hai ảnh đã lưu — make_video.py dùng để đặt nhịp video
+        self._last_camera_frame: int | None = None
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
         self._lock = threading.Lock()
@@ -332,9 +338,11 @@ class SensorRecorder:
         for name in ("frames.csv", "ground_truth.csv", "collisions.json", "summary.json"):
             (self.out_dir / name).unlink(missing_ok=True)
         # Clear only generated camera frames, even when this attempt has no camera.
+        low, high = CAMERA_FRAME_STEM_DIGITS
         for path in (self.out_dir / "camera").glob("*.png"):
-            if len(path.stem) == 8 and path.stem.isascii() and path.stem.isdigit() and path.is_file():
+            if low <= len(path.stem) <= high and path.stem.isascii() and path.stem.isdigit() and path.is_file():
                 path.unlink()
+        self._last_camera_frame = None
         self._thread = threading.Thread(target=self._run, name="sensors", daemon=True)
         self._thread.start()
 
@@ -411,6 +419,7 @@ class SensorRecorder:
             # Motion blur mặc định của CARLA làm ảnh nhoè khi xe chạy nhanh; ảnh dùng để xem lại nên tắt.
             if cam_bp.has_attribute("motion_blur_intensity"):
                 cam_bp.set_attribute("motion_blur_intensity", "0.0")
+            cam_bp.set_attribute("sensor_tick", self.camera_sensor_tick())
             cam_x, cam_z = camera_mount(ego)
             cam_tf = carla.Transform(carla.Location(x=cam_x, z=cam_z), carla.Rotation(pitch=CAMERA_PITCH_DEG))
             (self.out_dir / "camera").mkdir(parents=True, exist_ok=True)
@@ -509,9 +518,20 @@ class SensorRecorder:
                 }
             )
 
+    def camera_sensor_tick(self) -> str:
+        """``sensor_tick`` của camera: thấp hơn khoảng lưu ảnh 1/10 bước để sai số cộng dồn float không làm trễ sang bước thứ N+1; "0" = mỗi tick."""
+        if self._camera_every <= 1:
+            return "0.0"
+        return f"{self.camera_interval_s - self._step_s / 10:.6f}"
+
     def _on_camera(self, image) -> None:  # noqa: ANN001
-        if image.frame % self._camera_every == 0:
-            image.save_to_disk(str(self.out_dir / "camera" / f"{image.frame:08d}.png"))
+        # Một luồng cảm biến gọi tuần tự cho camera này. Tính khoảng cách theo ảnh đã lưu (không theo frame % N): với sensor_tick, số frame
+        # CARLA giao không nhất thiết chia hết cho N.
+        last = self._last_camera_frame
+        if last is not None and image.frame - last < self._camera_every:
+            return
+        self._last_camera_frame = image.frame
+        image.save_to_disk(str(self.out_dir / "camera" / f"{image.frame:08d}.png"))
 
     # -- ghi file -----------------------------------------------------------
 

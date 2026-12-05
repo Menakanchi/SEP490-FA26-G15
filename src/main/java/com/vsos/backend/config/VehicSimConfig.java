@@ -40,6 +40,21 @@ public class VehicSimConfig {
     }
 
     /**
+     * Ghép video xem lại của run CARLA sau khi đã trả khóa CARLA (worker chạy {@code --defer-video}), để lượt kế tiếp không chờ ffmpeg
+     * và upload. Một luồng: ffmpeg chạy song song với lượt CARLA đang chạy, không để nhiều bản ghép cùng lúc giành CPU của nó.
+     */
+    @Bean(name = "videoExecutor")
+    public TaskExecutor videoExecutor() {
+        ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
+        executor.setCorePoolSize(1);
+        executor.setMaxPoolSize(1);
+        executor.setQueueCapacity(100_000);
+        executor.setThreadNamePrefix("vs-video-");
+        executor.setDaemon(true);
+        return executor;
+    }
+
+    /**
      * Gửi mail OTP chạy nền trên pool riêng. Trước đây {@code @Async} dùng chung {@code simulationExecutor}
      * (1 luồng khi chạy CARLA, hàng đợi 100 000), nên mã xác minh phải xếp sau mọi lượt mô phỏng đang chờ.
      */
@@ -71,6 +86,15 @@ public class VehicSimConfig {
     @EventListener(ApplicationReadyEvent.class)
     public void recoverUnfinishedRuns(ApplicationReadyEvent event) {
         VehicSimProperties props = event.getApplicationContext().getBean(VehicSimProperties.class);
+        try {
+            // Ghép bù video bị bỏ dở khi backend tắt; không dùng CARLA nên chạy cả khi tắt nhặt lại run.
+            int videos = event.getApplicationContext().getBean(RunService.class).recoverVideos();
+            if (videos > 0) {
+                log.info("Đã đưa {} video CARLA chưa ghép vào hàng đợi", videos);
+            }
+        } catch (RuntimeException e) {
+            log.warn("Không nhặt lại được video CARLA chưa ghép: {}", e.getMessage());
+        }
         if (!props.recoverOnStartup()) {
             return;
         }

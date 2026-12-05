@@ -48,7 +48,7 @@ def test_failed_scenario_drops_result_written_before_process_failure(
     world = SimpleNamespace(get_map=lambda: SimpleNamespace(name="Town04"))
     client = SimpleNamespace(set_timeout=lambda _: None, get_world=lambda: world)
     monkeypatch.setitem(sys.modules, "carla", SimpleNamespace(Client=lambda *_: client))
-    monkeypatch.setattr(run_xosc, "release_world", lambda _: 0)
+    monkeypatch.setattr(run_xosc, "release_world", lambda *_: 0)
     recorder = SimpleNamespace(start=lambda: None, stop=lambda: None)
     monkeypatch.setattr(run_xosc.sensor_recorder, "SensorRecorder", lambda *_, **__: recorder)
     monkeypatch.setattr(run_xosc.subprocess, "Popen", lambda *_, **__: SimpleNamespace(poll=lambda: 0))
@@ -58,7 +58,8 @@ def test_failed_scenario_drops_result_written_before_process_failure(
         raise failure
 
     monkeypatch.setattr(run_xosc, "wait_for_exit", failed_wait)
-    args = SimpleNamespace(out=out, xosc=xosc, host="127.0.0.1", port=2000, sr_root=tmp_path, camera=False, hud=False, timeout=1)
+    args = SimpleNamespace(out=out, xosc=xosc, host="127.0.0.1", port=2000, sr_root=tmp_path, camera=False, hud=False, timeout=1,
+                           tm_port=8005, follow=True, defer_video=False)
     with pytest.raises(type(failure)):
         run_xosc.run(args)
     assert not (out / "result.json").exists()
@@ -82,7 +83,7 @@ def test_retry_only_accepts_criteria_written_by_the_current_attempt(
     world = SimpleNamespace(get_map=lambda: SimpleNamespace(name="Town04"))
     client = SimpleNamespace(set_timeout=lambda _: None, get_world=lambda: world)
     monkeypatch.setitem(sys.modules, "carla", SimpleNamespace(Client=lambda *_: client))
-    monkeypatch.setattr(run_xosc, "release_world", lambda _: 0)
+    monkeypatch.setattr(run_xosc, "release_world", lambda *_: 0)
     monkeypatch.setattr(run_xosc.sensor_recorder, "SensorRecorder", lambda *_, **__: SimpleNamespace(start=lambda: None, stop=lambda: None))
     monkeypatch.setattr(run_xosc.subprocess, "Popen", lambda *_, **__: SimpleNamespace(poll=lambda: 0))
 
@@ -93,7 +94,8 @@ def test_retry_only_accepts_criteria_written_by_the_current_attempt(
         return 0
 
     monkeypatch.setattr(run_xosc, "wait_for_exit", completed_wait)
-    args = SimpleNamespace(out=out, xosc=xosc, host="127.0.0.1", port=2000, sr_root=tmp_path, camera=False, hud=False, timeout=1)
+    args = SimpleNamespace(out=out, xosc=xosc, host="127.0.0.1", port=2000, sr_root=tmp_path, camera=False, hud=False, timeout=1,
+                           tm_port=8005, follow=True, defer_video=False)
     if current_criteria:
         assert run_xosc.run(args) == 0  # CollisionTest FAILURE is an AEB result, not a process failure.
         assert (out / "result.json").exists()
@@ -103,6 +105,73 @@ def test_retry_only_accepts_criteria_written_by_the_current_attempt(
         assert not (out / "result.json").exists()
     assert old_criteria.exists()
     assert json.loads((out / "lifecycle.json").read_text(encoding="utf-8"))["destroyed_after"] == 0
+
+
+def _completed_run(xosc: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, list, list, list]:
+    """Một lượt chạy xong (ScenarioRunner giả ghi result + criteria); trả thư mục run, các lệnh Popen, lần dọn world, lần ghép video."""
+    out = tmp_path / "run"
+    monkeypatch.setattr(run_xosc.bridge, "snapshot_core", lambda _: {"jar": "vsos-core.jar"})
+    monkeypatch.setattr(run_xosc.bridge, "xosc_info", lambda _: {"suffix": "-xosc16", "step_s": 0.01})
+    monkeypatch.setattr(run_xosc, "probe", lambda *_: {"connected": True, "compatible": True, "scenario_runner": True, "version": "0.9.16"})
+    monkeypatch.setenv("VEHICSIM_CORE_CLASSPATH", "before-test")
+    world = SimpleNamespace(get_map=lambda: SimpleNamespace(name="Town04"))
+    client = SimpleNamespace(set_timeout=lambda _: None, get_world=lambda: world)
+    monkeypatch.setitem(sys.modules, "carla", SimpleNamespace(Client=lambda *_: client))
+    releases: list = []
+    monkeypatch.setattr(run_xosc, "release_world", lambda _client, tm_port=8005: releases.append(tm_port) or 0)
+    recorder = SimpleNamespace(start=lambda: None, stop=lambda: None, camera_interval_s=0.03)
+    monkeypatch.setattr(run_xosc.sensor_recorder, "SensorRecorder", lambda *_, **__: recorder)
+    launched: list = []
+    monkeypatch.setattr(run_xosc.subprocess, "Popen", lambda command, **__: launched.append(command) or SimpleNamespace(poll=lambda: 0))
+
+    def completed_wait(*_):
+        (out / "result.json").write_text('{"format": "vehicsim.result/v1"}', encoding="utf-8")
+        (out / "criteria.json").write_text('{"criteria": [{"name": "CollisionTest"}]}', encoding="utf-8")
+        return 0
+
+    monkeypatch.setattr(run_xosc, "wait_for_exit", completed_wait)
+    videos: list = []
+    monkeypatch.setattr(run_xosc.make_video, "build_run_video", lambda *a, **k: videos.append((a, k)))
+    return out, launched, releases, videos
+
+
+def test_deferred_video_leaves_encoding_to_the_backend_and_records_the_camera_cadence(
+    xosc: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    out, launched, releases, videos = _completed_run(xosc, tmp_path, monkeypatch)
+    args = SimpleNamespace(out=out, xosc=xosc, host="127.0.0.2", port=2010, sr_root=tmp_path, camera=True, hud=False, timeout=1,
+                           tm_port=8015, follow=False, defer_video=True, keep_frames=False)
+    assert run_xosc.run(args) == 0
+    assert videos == []  # ffmpeg không chạy trong lúc backend còn giữ khóa CARLA
+    lifecycle = json.loads((out / "lifecycle.json").read_text(encoding="utf-8"))
+    assert lifecycle["camera"] == {"interval_s": 0.03, "frame_step_s": 0.01}
+    assert list(lifecycle["timing_s"]) == ["core_snapshot", "xosc_checked", "probe", "world_ready", "recorder_started",
+                                          "scenario_runner_started", "scenario_runner_exited", "cleaned_up"]
+    assert len(launched) == 1  # --no-follow: chỉ ScenarioRunner, không có follow_hero
+    command = launched[0]
+    assert command[command.index("--trafficManagerPort") + 1] == "8015" and command[command.index("--port") + 1] == "2010"
+    assert releases == [8015, 8015]  # dọn trước và sau bằng đúng Traffic Manager của server này
+
+
+def test_manual_runs_still_build_the_video_and_follow_the_ego(xosc: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    out, launched, _, videos = _completed_run(xosc, tmp_path, monkeypatch)
+    args = SimpleNamespace(out=out, xosc=xosc, host="127.0.0.1", port=2000, sr_root=tmp_path, camera=True, hud=True, timeout=1,
+                           tm_port=8005, follow=True, defer_video=False, keep_frames=False)
+    assert run_xosc.run(args) == 0
+    assert len(videos) == 1 and videos[0][0] == (out.resolve(), 0.03)
+    assert any("follow_hero.py" in str(part) for part in launched[0]) and "--hud" in launched[0]
+    assert "video_done" in json.loads((out / "lifecycle.json").read_text(encoding="utf-8"))["timing_s"]
+
+
+def test_tm_port_comes_from_the_environment_for_repeat_runs(monkeypatch: pytest.MonkeyPatch) -> None:
+    captured: dict = {}
+    monkeypatch.setattr(run_xosc, "install_stop_handlers", lambda: None)
+    monkeypatch.setattr(run_xosc, "run", lambda args: captured.update(vars(args)) or 0)
+    monkeypatch.setenv("CARLA_TM_PORT", "8015")
+    assert run_xosc.main(["scenario.xosc"]) == 0
+    assert captured["tm_port"] == 8015 and captured["follow"] is True and captured["defer_video"] is False
+    assert run_xosc.main(["scenario.xosc", "--tm-port", "8025", "--no-follow", "--defer-video"]) == 0
+    assert captured["tm_port"] == 8025 and captured["follow"] is False and captured["defer_video"] is True
 
 
 def test_carla_simulator_name_ignores_build_suffix() -> None:

@@ -215,3 +215,51 @@ def test_unremovable_stale_video_is_nonfatal(tmp_path: Path, monkeypatch: pytest
     monkeypatch.setattr(Path, "unlink", locked)
     assert make_video.build_run_video(tmp_path, 0.1) is None
     assert camera.is_dir()
+
+
+def test_background_encoding_limits_ffmpeg_threads(tmp_path: Path) -> None:
+    _frames(tmp_path, [1, 4, 7])
+    calls: list = []
+    out = tmp_path / make_video.VIDEO_NAME
+    make_video.make_video(tmp_path / "sensors" / "camera", out, 0.03, ffmpeg="ffmpeg", runner=_ok_runner(calls), threads=2)
+    command = calls[0]
+    assert command[command.index("-threads") + 1] == "2" and command[-1].endswith(".partial.mp4")  # file đích vẫn ở cuối lệnh
+    make_video.make_video(tmp_path / "sensors" / "camera", out, 0.03, ffmpeg="ffmpeg", runner=_ok_runner(calls))
+    assert "-threads" not in calls[1]  # chạy tay: để ffmpeg tự chọn
+
+
+def _lifecycle(run: Path, camera: object) -> None:
+    run.mkdir(exist_ok=True)
+    (run / make_video.LIFECYCLE_NAME).write_text(__import__("json").dumps({"stopped": False, "camera": camera}), encoding="utf-8")
+
+
+def test_cli_reads_the_camera_cadence_written_by_the_deferred_run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _lifecycle(tmp_path, {"interval_s": 0.03, "frame_step_s": 0.01})
+    calls: list = []
+    monkeypatch.setattr(make_video, "lower_priority", lambda: calls.append("low"))
+
+    def build(run_dir, interval, **kwargs):  # noqa: ANN001, ANN003, ANN202
+        calls.append((run_dir, interval, kwargs))
+        (run_dir / make_video.VIDEO_NAME).write_bytes(b"mp4")
+        return run_dir / make_video.VIDEO_NAME
+
+    monkeypatch.setattr(make_video, "build_run_video", build)
+    assert make_video.main([str(tmp_path), "--background"]) == 0
+    assert calls == ["low", (tmp_path, 0.03, {"keep_frames": False, "frame_step_s": 0.01, "threads": make_video.BACKGROUND_THREADS})]
+    calls.clear()
+    assert make_video.main([str(tmp_path), "--interval", "0.1", "--keep-frames"]) == 0  # tham số dòng lệnh thắng lifecycle.json
+    assert calls == [(tmp_path, 0.1, {"keep_frames": True, "frame_step_s": 0.01, "threads": None})]
+
+
+@pytest.mark.parametrize("camera", [None, {}, {"interval_s": 0}, {"interval_s": "x"}, {"interval_s": 0.03, "frame_step_s": -1}])
+def test_cli_refuses_to_guess_a_missing_or_invalid_cadence(camera: object, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _lifecycle(tmp_path, camera)
+    monkeypatch.setattr(make_video, "build_run_video", lambda *_, **__: pytest.fail("không ghép khi không biết nhịp ảnh"))
+    assert make_video.main([str(tmp_path)]) == 1
+    assert make_video.main([str(tmp_path / "absent")]) == 1
+
+
+def test_cli_reports_failure_when_no_video_was_built(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _lifecycle(tmp_path, {"interval_s": 0.03})
+    monkeypatch.setattr(make_video, "build_run_video", lambda *_, **__: None)
+    assert make_video.main([str(tmp_path)]) == 1

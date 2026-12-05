@@ -120,16 +120,28 @@ export function CarlaRunnerPanel({ tab, onViewRuns }: { tab: "run" | "history" |
     }).catch(e => { if (current) setSensorError(e instanceof Error ? e.message : "Không tải được cảm biến"); });
     return () => { current = false; };
   }, [selected, selectedRun?.status, sensorAttempt]);
-  const cameraFrame = data?.camera_frames[frame];
+  // Backend ghép video sau khi trả khóa CARLA: hỏi lại cho tới khi xong, giữ nguyên khung ảnh đang xem.
+  const videoPending = data?.video_pending === true && data.run_id === selected;
   useEffect(() => {
-    if (!data || !cameraFrame) return;
+    if (!videoPending || selected === null) return;
+    let current = true;
+    const timer = setTimeout(() => {
+      void vehicsimApi.carlaData(selected).then(result => { if (current) setData(result); })
+        .catch(() => { if (current) setData(previous => previous ? { ...previous } : previous); });  // lỗi tạm: hỏi lại lượt sau
+    }, 4000);
+    return () => { current = false; clearTimeout(timer); };
+  }, [videoPending, selected, data]);
+  const cameraFrame = data?.camera_frames[frame];
+  const dataRunId = data?.run_id;
+  useEffect(() => {
+    if (dataRunId === undefined || !cameraFrame) return;
     let current = true;
     let url: string | undefined;
-    void vehicsimApi.carlaImage(data.run_id, cameraFrame).then(blob => {
+    void vehicsimApi.carlaImage(dataRunId, cameraFrame).then(blob => {
       if (current) { url = URL.createObjectURL(blob); setImage(url); }
     }).catch(e => { if (current) setSensorError(e instanceof Error ? e.message : "Không tải được ảnh camera"); });
     return () => { current = false; if (url) URL.revokeObjectURL(url); };
-  }, [data, cameraFrame]);
+  }, [dataRunId, cameraFrame]);
   const ready = connection?.connected && connection.compatible && connection.scenario_runner;
   // Không gắn cứng số phiên bản profile .xosc để đổi profile không khoá nút.
   const xoscProfile = /-xosc\d+$/.test(connection?.simulator ?? "");
@@ -391,13 +403,15 @@ export function CarlaRunnerPanel({ tab, onViewRuns }: { tab: "run" | "history" |
       {selected !== null && (data?.has_video || (!data && sensorError)) &&
         <CarlaRunVideo key={selected} runId={selected} onError={setSensorError} />}
       {data && data.run_id === selected && <>
-        {image && <Image src={image} alt={`Ảnh camera CARLA ${runCode(data.run_id)}`} width={1280} height={720} unoptimized className="w-full rounded-xl" />}
+        {data.video_pending && <p role="status" className="text-[13px] text-vehicsim-muted">Đang ghép video từ ảnh camera; video sẽ hiện ở đây khi xong. Trong lúc chờ vẫn xem được từng ảnh.</p>}
+        {/* Ghép xong, ảnh PNG được dọn: ẩn ảnh đã tải thay vì hiện ảnh hỏng. */}
+        {image && cameraFrame && <Image src={image} alt={`Ảnh camera CARLA ${runCode(data.run_id)}`} width={1280} height={720} unoptimized className="w-full rounded-xl" />}
         {data.camera_frames.length > 1 && <label className="text-[12px] text-vehicsim-muted">Ảnh {frame + 1} / {data.camera_frames.length}
           <input aria-label="Khung camera CARLA" type="range" min={0} max={data.camera_frames.length - 1} value={frame}
             onChange={e => setFrame(Number(e.target.value))} className="w-full" />
         </label>}
-        {!data.camera_frames.length && !data.has_video && <p className="text-[13px] text-vehicsim-muted">Lượt này không ghi camera (không có video và không có ảnh RGB).</p>}
-        {data.camera_frames.length > 0 && !data.has_video && <p className="text-[13px] text-vehicsim-muted">Lượt này chưa có video (chỉ có ảnh từng khung). Máy chạy CARLA cần cài ffmpeg: <code>pip install imageio-ffmpeg</code>.</p>}
+        {!data.camera_frames.length && !data.has_video && !data.video_pending && <p className="text-[13px] text-vehicsim-muted">Lượt này không ghi camera (không có video và không có ảnh RGB).</p>}
+        {data.camera_frames.length > 0 && !data.has_video && !data.video_pending && <p className="text-[13px] text-vehicsim-muted">Chưa ghép được video cho lượt này (chỉ có ảnh từng khung). Lý do nằm trong <code>video.log</code> của thư mục lượt chạy; máy chạy CARLA cần ffmpeg (<code>pip install imageio-ffmpeg</code>).</p>}
         <h4 className="text-[14px] font-semibold text-vehicsim-ink">Số đo cảm biến</h4>
         <div className="grid gap-3 md:grid-cols-3">
           <StatCard label="RMS jerk lúc phanh" value={formatObjective(data.summary.rms_jerk_mps3)} note="m/s³ · tính lại từ cảm biến; không thay số đã lưu" tone="info" />

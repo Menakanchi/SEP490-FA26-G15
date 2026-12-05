@@ -196,6 +196,14 @@ public class RunService {
         this.videoStorage = videoStorage;
     }
 
+    /** Ghép video sau khi trả khóa CARLA; null (test dựng tay) thì worker tự ghép như trước. */
+    private CarlaVideoService videos;
+
+    @Autowired
+    void setVideos(CarlaVideoService videos) {
+        this.videos = videos;
+    }
+
     private static final int RESULT_TRANSACTION_ATTEMPTS = 4;
 
     /** Retry only rolled-back lock conflicts; the simulation result itself is never recomputed. */
@@ -249,6 +257,46 @@ public class RunService {
             return List.of();
         }
         return Json.parseList(raw).stream().map(String::valueOf).toList();
+    }
+
+    /**
+     * Lệnh gọi {@code worker/make_video.py} bằng cùng Python với worker CARLA (venv có imageio-ffmpeg, Pillow); script nằm cạnh
+     * {@code run_xosc.py} của {@code VEHICSIM_CARLA_COMMAND}. Chưa cấu hình CARLA thì rỗng.
+     */
+    List<String> videoTool() {
+        List<String> command = carlaCommand();
+        if (command.isEmpty()) {
+            return List.of();
+        }
+        Path runner = command.size() > 1 && command.get(1).endsWith("run_xosc.py") ? Path.of(command.get(1))
+                : repoRoot().resolve("worker").resolve("run_xosc.py");
+        if (!runner.isAbsolute()) {
+            runner = repoRoot().resolve(runner);
+        }
+        return List.of(command.getFirst(), runner.resolveSibling("make_video.py").toString());
+    }
+
+    /**
+     * Khởi động: ghép bù video của run CARLA đã COMPLETED mà còn ảnh camera, chưa có video (backend tắt trong lúc ghép, hoặc lỗi tạm).
+     * Không dùng server CARLA. Trả số run đã đưa vào hàng đợi.
+     */
+    public int recoverVideos() {
+        if (videos == null || videoTool().isEmpty()) {
+            return 0;
+        }
+        int queued = 0;
+        for (Row run : db.list("SELECT r.id, r.attempt FROM simulation_runs r WHERE r.status = 'COMPLETED' AND r.simulator_type = 'CARLA' "
+                + "AND NOT EXISTS (SELECT 1 FROM simulation_artifacts a WHERE a.simulation_run_id = r.id AND a.artifact_type = 'VIDEO_MP4') ORDER BY r.id")) {
+            Path folder = runDir(run.lng("id"));
+            if (Files.isRegularFile(folder.resolve(VIDEO_FILE))) {
+                continue;  // video local đã có (ghép tay hoặc upload lỗi): không ghép lại
+            }
+            Long attempt = run.getLong("attempt");
+            if (videos.schedule(run.lng("id"), attempt == null ? 0 : attempt, folder, videoTool())) {
+                queued++;
+            }
+        }
+        return queued;
     }
 
     public String simulatorForNewRuns() {
@@ -529,6 +577,11 @@ public class RunService {
                 removeUploadedVideoAfterCommit(runId, result);
                 return null;
             });
+            if (videos != null && isCarla(profile)) {
+                // Khóa CARLA đã trả: lượt kế tiếp chạy ngay, video của lượt này ghép trên pool riêng (worker chạy --defer-video).
+                Long attempt = run.getLong("attempt");
+                videos.schedule(runId, attempt == null ? 0 : attempt, runDir(runId), videoTool());
+            }
         } catch (InterruptedException e) {
             // Tắt app giữa chừng: trả run về PENDING để lần khởi động sau nhặt lại, thay vì ghi FAILED.
             Thread.currentThread().interrupt();
@@ -731,9 +784,18 @@ public class RunService {
         return result;
     }
 
-    private Map<String, Object> runWorkerProcess(Row run, Map<String, Object> bundle) throws IOException, InterruptedException {
+    /** Lệnh worker CARLA cho một run: {@code VEHICSIM_CARLA_COMMAND} + file đầu vào + thư mục run (+ {@code --defer-video} khi backend tự ghép). */
+    List<String> workerCommand(Path input, Path folder) {
         List<String> command = new ArrayList<>(carlaCommand());
-        if (command.isEmpty()) {
+        command.addAll(List.of(input.toString(), "--out", folder.toString(), "--fast"));
+        if (videos != null && command.contains("--camera")) {
+            command.add("--defer-video");  // ffmpeg + upload chạy sau khi trả khóa CARLA (CarlaVideoService), không giữ server
+        }
+        return command;
+    }
+
+    private Map<String, Object> runWorkerProcess(Row run, Map<String, Object> bundle) throws IOException, InterruptedException {
+        if (carlaCommand().isEmpty()) {
             throw new SimulatorException("run cần CARLA nhưng máy này chưa đặt VEHICSIM_CARLA_COMMAND");
         }
         Path folder = runDir(run.lng("id"));
@@ -749,7 +811,7 @@ public class RunService {
             input = folder.resolve("scenario.xosc");
             Files.writeString(input, xosc(bundle), StandardCharsets.UTF_8);
         }
-        command.addAll(List.of(input.toString(), "--out", folder.toString(), "--fast"));
+        List<String> command = workerCommand(input, folder);
         ProcessBuilder pb = new ProcessBuilder(command).directory(repoRoot().toFile()).redirectErrorStream(true)
                 .redirectOutput(logPath.toFile());
         pb.environment().put("PYTHONIOENCODING", "utf-8");
@@ -1398,7 +1460,8 @@ public class RunService {
             Row artifact = db.first("SELECT storage_url FROM simulation_artifacts WHERE simulation_run_id = ? AND artifact_type = 'VIDEO_MP4' ORDER BY id DESC LIMIT 1", runId);
             hasVideo = artifact != null && videoStorage.matches(runId, artifact.str("storage_url"));
         }
-        return Json.obj("run_id", runId, "summary", summary, "camera_frames", images, "has_video", hasVideo);
+        return Json.obj("run_id", runId, "summary", summary, "camera_frames", images, "has_video", hasVideo,
+                "video_pending", !hasVideo && videos != null && videos.pending(runId));
     }
 
     private static void checkResult(Map<String, Object> result, Row run) {
