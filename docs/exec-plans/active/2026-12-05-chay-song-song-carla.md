@@ -133,6 +133,8 @@ vào lõi AEB, nên định danh simulator giữ nguyên); thời gian trung bì
   hành quyết. Phát hiện thêm: `SensorRecorder.start()` chỉ xoá ảnh tên đúng 8 chữ số khi chạy lại run (cùng lỗi với run 243) — đã sửa.
   `sensor_tick` đặt 0,029 s (thấp hơn 3 bước 1/10 bước) để sai số float không đẩy sang bước thứ 4; nếu server bỏ qua `sensor_tick`, callback vẫn chỉ
   lưu ảnh cách ảnh trước ≥ 3 bước như cũ.
+- 05/12/2026 18:00: kiểm CARLA thật đạt về kết quả AEB và tốc độ nhưng video mất đoạn cuối khi ghép song song (mục Kiểm chứng) → không deploy, production giữ
+  `a06d1ee7`. Không giữ camera sống sau khi ScenarioRunner thoát (làm CARLA sập).
 
 ## Kiểm chứng
 
@@ -144,6 +146,25 @@ vào lõi AEB, nên định danh simulator giữ nguyên); thời gian trung bì
 - Frontend: `npm run lint`, `npx tsc --noEmit`, `npm run test:analysis`, `npx next build` đều đạt. Chưa xem giao diện thật.
 - `make_video.py <run> --background` với ffmpeg thật (venv CARLA) trên 60 ảnh tổng hợp 1280×720: mã 0, video 1,85 s, 33 khung/giây, ảnh PNG được dọn.
 
-**Còn thiếu để nghiệm thu giai đoạn 1:** chạy CARLA thật (cần cửa sổ không ai chạy trên web) — cùng `.xosc` 5 lần trước/sau thay đổi, so sự kiện rời rạc và số
-liên tục; đọc `timing_s` để có thời gian mỗi lượt; một họ qua web có video và trạng thái "đang ghép". Ghép video giờ chạy **song song** với lượt CARLA kế tiếp
-(ưu tiên thấp, 2 luồng) — phải kiểm cả việc này không làm lệch kết quả (rủi ro 1).
+**CARLA thật trên máy chủ production, 05/12/2026 17:40–17:58 (backend tắt để không ai chạy song song):** `.xosc` của run 249 (CP_CROSSING, e-tron,
+40 km/h, xe dừng cách người 0,976 m), 5 lượt liên tiếp mỗi nhóm bằng script ngoài repo (`D:\doan\tools\p1-verify\loop.sh`, `compare.py`).
+
+| Nhóm | Thời gian mỗi lượt | Sự kiện rời rạc | Quãng dừng (m) | RMS jerk lọc (m/s³) |
+|---|---|---|---|---|
+| Run 249 gốc trong DB | — | 2,20 / 2,25 / 2,25 / 2,50 / T_AEB 2,52, `EGO_STOPPED`, không va chạm | 9,365 | 12,36 |
+| Code cũ `a06d1ee7` (video ghép trong worker) | 38,7–39,4 s | trùng tuyệt đối ×5 | 9,347–9,370 | 12,128–12,206 |
+| Code mới `df51af28` (`--defer-video`, ghép nền song song lượt sau) | 27,9–31,0 s (TB 29,6) | trùng tuyệt đối ×5 | 9,347 ×5 | 12,128 ×5 |
+
+- **Kết quả AEB không đổi**: mọi sự kiện rời rạc trùng, số liên tục trong dung sai mục 3b; 5 lượt code mới giống hệt nhau. Nhanh hơn ~24 %; chưa đạt mục tiêu
+  ≤ 28 s. `timing_s`: chuẩn bị ~4,4 s (kết nối, dọn world), ScenarioRunner 23–26 s, dọn ~0,1 s.
+- **Lỗi: video mất ~0,5 s cuối ở 3/5 lượt code mới** (119–129 khung thay vì 135; khung cuối t = 3,5 s thay vì 4,0 s). Lượt chạy riêng lẻ và code cũ đủ khung.
+  Ảnh vẫn phủ đủ lượt khi không có ghép video song song. Giả thuyết: callback camera tự nén PNG (`save_to_disk`), máy bận vì ghép video lượt trước thì hàng
+  đợi ảnh dài ra và bị bỏ khi recorder gỡ camera.
+- Thử sửa bằng cách chờ camera hết ảnh rồi mới gỡ (`D:\doan\tools\p1-verify\drain-attempt-failed.patch`): **sai** — sau khi ScenarioRunner thoát world về bất
+  đồng bộ nên camera gửi ảnh liên tục (video 18 s, ~600 khung), camera gắn xe đã huỷ sống thêm vài giây và **CARLA sập 2 lần** (supervisor bật lại 17:52, 17:56).
+  Không dùng cách này.
+- `sensor_tick` 0,029 s: Unreal cộng dồn phần dư nên cứ ~29 tick lại giao sớm một ảnh, bộ lọc bỏ ảnh đó → khoảng hở 5 tick; video vẫn đúng thời lượng.
+- **Không deploy**: production trả về `a06d1ee7` lúc 17:58:53 (backend tắt ~18 phút).
+
+**Việc tiếp:** tách nén PNG khỏi callback (callback chỉ chép byte ảnh vào hàng đợi, một luồng ghi riêng nén PNG; gỡ camera ngay như cũ rồi chờ luồng ghi xong),
+cân nhắc ghép video khi server CARLA rảnh; kiểm lại 5 lượt có ghép song song (đủ 135 khung) trước khi deploy.
