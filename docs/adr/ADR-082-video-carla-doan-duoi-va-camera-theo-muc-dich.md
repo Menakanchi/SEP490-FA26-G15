@@ -33,5 +33,7 @@ Không đổi `.xosc`, lõi Java, luật chấm hay định danh simulator (`car
 
 ## Kiểm chứng
 
-Ô trống tới khi chạy CARLA thật: (a) va chạm — CSV đo và `summary.json` khớp bản cũ, video có thêm ~2 s; (b) không va chạm — đủ khung khi ghép song song;
-(c) bật/tắt camera — sự kiện rời rạc trùng, số liên tục trong dung sai chạy lặp.
+CARLA thật 05/12/2026 (chi tiết và bảng số ở exec plan, mục Kiểm chứng): (a) va chạm — CSV hết ở khung chốt + 3 như cũ, xung lực va chạm khớp, video
+5,73 s (thêm 2 s); (b) không va chạm, 4 lượt liên tiếp có ghép song song — 136 khung, 407 dòng CSV, kết quả trùng code cũ; (c) không camera — trùng code cũ ở
+cả hai ca, lượt 7,8 s. Ca va chạm có camera đôi khi lệch 1 tick (T_AEB 2,51, 3,76 m/s) — code cũ trên production cũng vậy (run 243), là rủi ro radar đã biết,
+không do ADR này. Nhóm xác nhận rồi mới chuyển Accepted.

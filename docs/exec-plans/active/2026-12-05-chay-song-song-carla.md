@@ -205,3 +205,21 @@ cân nhắc ghép video khi server CARLA rảnh; kiểm lại 5 lượt có ghé
   **nén PNG là phần tốn thời gian nhất của lượt có camera** (trước đây nó chặn callback và làm chậm cả server).
 - Đề xuất sửa: nén nhanh hơn và song song (Pillow từ byte BGRA, `compress_level=1`, 3–4 luồng; Pillow nhả GIL khi nén), ghi file tạm rồi đổi tên để không bao
   giờ để lại PNG dở, chờ luồng ghi tới khi xong (giới hạn theo `SIMULATION_TIMEOUT_S`). Kiểm lại CARLA thật trước khi deploy.
+
+**Giai đoạn 1 + 1b — CARLA thật lần cuối, 05/12/2026 18:29–18:34, rồi deploy:** nén PNG bằng Pillow mức 1 trên 4 luồng (benchmark trên 126 ảnh CARLA thật:
+`save_to_disk` ~160 ms, Pillow mức 6 56 ms, mức 1 18,5 ms, 4 luồng 4,9 ms/ảnh); recorder tìm ego mỗi 0,02 s (0,2 s làm 2/3 lượt bắt đầu trễ 15–18 tick,
+CSV 389–392 dòng).
+
+| Nhóm | Thời gian/lượt | Video | CSV đo | Kết quả AEB |
+|---|---|---|---|---|
+| 243 có camera + đoạn đuôi, 6 lượt | 8,8–9,9 s (code cũ 41,1 s) | 189 khung, 5,73 s ×6 (3,73 s + 2 s đuôi) | hết ở va chạm + 3, xung lực 16,68 / 16,36 | 5/6 lượt 2,52 / 3,56–3,578 / 9,346–9,383; 1/6 lượt 2,51 / 3,762 / 9,482 |
+| 249 có camera, 4 lượt liên tiếp ghép song song | 7,9–8,0 s (code cũ 39 s) | 136 khung ×4 | 407 dòng ×4 | 2,52 / 0,976 / 9,347 ×4 — trùng code cũ |
+| 243 không camera | 7,8 s | — | như cũ | 2,52 / 3,56 / 9,346 — trùng code cũ |
+
+- Đoạn đuôi: người đi bộ bật vật lý ngã chúi trước đầu xe (t ≈ 4,0–4,3 s) rồi bị thân xe che khuất trong góc camera phía sau; va chạm 12,8 km/h (AEB đã phanh)
+  nên không văng xa. Chưa kiểm người đi bộ nằm trên mặt đường hay rơi xuyên map (cần ground truth đoạn đuôi).
+- **Ca va chạm có hai "chế độ"**: va chạm ở frame 363 (T_AEB 2,52, 3,56 m/s) hoặc sớm 1 tick (2,51, ~3,76 m/s). Run 243 gốc của **code cũ** trên production rơi
+  vào chế độ thứ hai (2,56 / 3,767) — không do thay đổi này. Nguồn nghi ngờ: radar lấy "lần đo mới nhất" (rủi ro 1). Không camera thì luôn chế độ một.
+  Việc tiếp: đồng bộ radar theo frame (đổi hành vi CARLA → ADR + định danh mới) trước giai đoạn 2.
+- **Deploy 18:34:50:** production chạy nhánh `feat/carla-giai-doan-1` @ `61322516` (backend tắt 18:29:08–18:34:50); frontend build `iiU9_bMzdSzb0o-Da_sW1`.
+  Chưa kiểm luồng web đầy đủ (chạy họ qua web, trạng thái "đang ghép video", upload R2) — cần tài khoản người dùng.
