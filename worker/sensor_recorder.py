@@ -105,6 +105,9 @@ song). Đo trên ảnh CARLA 1280×720 ngày 05/12/2026: ``save_to_disk`` của 
 chậm cả server (lượt ~28 s, không camera ~8 s); Pillow mức 1 ~18,5 ms/ảnh, 4 luồng ~4,9 ms/ảnh (0,9 MB). Ghi ``<frame>.tmp.png`` rồi đổi tên nên không bao giờ
 để lại ảnh dở. Gỡ camera ngay khi lượt xong (giữ camera sống sau khi ScenarioRunner thoát làm CARLA sập) rồi chờ luồng ghi lưu hết, tối đa ``CAMERA_FLUSH_MAX_S``."""
 CAMERA_TMP_SUFFIX = ".tmp.png"  # không khớp make_video.FRAME_NAME / RunService.CAMERA_FRAME_NAME
+EGO_POLL_S = 0.02
+"""Chu kỳ tìm ego trước khi gắn cảm biến. Trước 05/12/2026 là 0,2 s: khi camera còn nén PNG trong callback, server chạy chậm nên không lộ; nén ở luồng
+riêng thì lượt chạy nhanh hơn và recorder có lúc bắt đầu trễ 15–18 tick (CSV 389–392 dòng thay vì 407, kiểm CARLA thật)."""
 
 
 def save_camera_png(image, path: str) -> None:  # noqa: ANN001 — carla.Image
@@ -407,7 +410,7 @@ class SensorRecorder:
                 world = client.get_world()
                 ego = self._find_ego(world)
                 if ego is None:
-                    time.sleep(0.2)
+                    time.sleep(EGO_POLL_S)
             if ego is None:
                 return
             self._attach(carla, world, ego)
