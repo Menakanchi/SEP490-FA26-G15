@@ -140,7 +140,7 @@ def test_deferred_video_leaves_encoding_to_the_backend_and_records_the_camera_ca
 ) -> None:
     out, launched, releases, videos = _completed_run(xosc, tmp_path, monkeypatch)
     args = SimpleNamespace(out=out, xosc=xosc, host="127.0.0.2", port=2010, sr_root=tmp_path, camera=True, hud=False, timeout=1,
-                           tm_port=8015, follow=False, defer_video=True, keep_frames=False)
+                           tm_port=8015, follow=False, defer_video=True, keep_frames=False, video_tail=2.0)
     assert run_xosc.run(args) == 0
     assert videos == []  # ffmpeg không chạy trong lúc backend còn giữ khóa CARLA
     lifecycle = json.loads((out / "lifecycle.json").read_text(encoding="utf-8"))
@@ -151,12 +151,26 @@ def test_deferred_video_leaves_encoding_to_the_backend_and_records_the_camera_ca
     command = launched[0]
     assert command[command.index("--trafficManagerPort") + 1] == "8015" and command[command.index("--port") + 1] == "2010"
     assert releases == [8015, 8015]  # dọn trước và sau bằng đúng Traffic Manager của server này
+    runtime = ET.parse(out / "scenario.runtime.xosc")
+    assert runtime.find(".//Controller[@name='VehicSimAEB']/Properties/Property[@name='video_tail_s']").get("value") == "2"
+
+
+def test_runs_without_camera_never_get_a_video_tail(xosc: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    out, _, _, _ = _completed_run(xosc, tmp_path, monkeypatch)
+    out.mkdir(parents=True)
+    (out / run_xosc.sensor_recorder.EVALUATION_END_FILE).write_text('{"frame": 1, "video_tail_s": 2}', encoding="utf-8")  # lần chạy trước
+    args = SimpleNamespace(out=out, xosc=xosc, host="127.0.0.1", port=2000, sr_root=tmp_path, camera=False, hud=False, timeout=1,
+                           tm_port=8005, follow=True, defer_video=True, keep_frames=False)  # lượt tối ưu / regression: backend bỏ --camera
+    assert run_xosc.run(args) == 0
+    runtime = ET.parse(out / "scenario.runtime.xosc")
+    assert runtime.find(".//Controller[@name='VehicSimAEB']/Properties/Property[@name='video_tail_s']").get("value") == "0"
+    assert not (out / run_xosc.sensor_recorder.EVALUATION_END_FILE).exists()  # mốc cũ không được cắt CSV của lần này
 
 
 def test_manual_runs_still_build_the_video_and_follow_the_ego(xosc: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     out, launched, _, videos = _completed_run(xosc, tmp_path, monkeypatch)
     args = SimpleNamespace(out=out, xosc=xosc, host="127.0.0.1", port=2000, sr_root=tmp_path, camera=True, hud=True, timeout=1,
-                           tm_port=8005, follow=True, defer_video=False, keep_frames=False)
+                           tm_port=8005, follow=True, defer_video=False, keep_frames=False, video_tail=0.0)
     assert run_xosc.run(args) == 0
     assert len(videos) == 1 and videos[0][0] == (out.resolve(), 0.03)
     assert any("follow_hero.py" in str(part) for part in launched[0]) and "--hud" in launched[0]
@@ -170,6 +184,7 @@ def test_tm_port_comes_from_the_environment_for_repeat_runs(monkeypatch: pytest.
     monkeypatch.setenv("CARLA_TM_PORT", "8015")
     assert run_xosc.main(["scenario.xosc"]) == 0
     assert captured["tm_port"] == 8015 and captured["follow"] is True and captured["defer_video"] is False
+    assert captured["video_tail"] == run_xosc.VIDEO_TAIL_S == 2.0
     assert run_xosc.main(["scenario.xosc", "--tm-port", "8025", "--no-follow", "--defer-video"]) == 0
     assert captured["tm_port"] == 8025 and captured["follow"] is False and captured["defer_video"] is True
 

@@ -784,9 +784,23 @@ public class RunService {
         return result;
     }
 
-    /** Lệnh worker CARLA cho một run: {@code VEHICSIM_CARLA_COMMAND} + file đầu vào + thư mục run (+ {@code --defer-video} khi backend tự ghép). */
-    List<String> workerCommand(Path input, Path folder) {
+    /**
+     * Lượt tối ưu MOBO và regression không ghi camera (exec plan 2026-12-05-chay-song-song-carla, giai đoạn 1b): không render camera, không lưu PNG,
+     * không ghép video, không đoạn đuôi sau va chạm, nên chạy nhanh hơn. Camera chỉ để xem lại, không vào lõi AEB; CSV cảm biến và số đo vẫn đủ.
+     */
+    static boolean recordsCamera(String purpose) {
+        return !"OPTIMIZATION".equals(purpose) && !"REGRESSION".equals(purpose);
+    }
+
+    /**
+     * Lệnh worker CARLA cho một run: {@code VEHICSIM_CARLA_COMMAND} + file đầu vào + thư mục run; bỏ {@code --camera} khi run không ghi camera,
+     * thêm {@code --defer-video} khi backend tự ghép video.
+     */
+    List<String> workerCommand(Path input, Path folder, boolean camera) {
         List<String> command = new ArrayList<>(carlaCommand());
+        if (!camera) {
+            command.removeIf("--camera"::equals);
+        }
         command.addAll(List.of(input.toString(), "--out", folder.toString(), "--fast"));
         if (videos != null && command.contains("--camera")) {
             command.add("--defer-video");  // ffmpeg + upload chạy sau khi trả khóa CARLA (CarlaVideoService), không giữ server
@@ -811,7 +825,7 @@ public class RunService {
             input = folder.resolve("scenario.xosc");
             Files.writeString(input, xosc(bundle), StandardCharsets.UTF_8);
         }
-        List<String> command = workerCommand(input, folder);
+        List<String> command = workerCommand(input, folder, recordsCamera(run.str("purpose")));
         ProcessBuilder pb = new ProcessBuilder(command).directory(repoRoot().toFile()).redirectErrorStream(true)
                 .redirectOutput(logPath.toFile());
         pb.environment().put("PYTHONIOENCODING", "utf-8");
@@ -1460,7 +1474,9 @@ public class RunService {
             Row artifact = db.first("SELECT storage_url FROM simulation_artifacts WHERE simulation_run_id = ? AND artifact_type = 'VIDEO_MP4' ORDER BY id DESC LIMIT 1", runId);
             hasVideo = artifact != null && videoStorage.matches(runId, artifact.str("storage_url"));
         }
+        Object purpose = db.scalar("SELECT purpose FROM simulation_runs WHERE id = ?", runId);
         return Json.obj("run_id", runId, "summary", summary, "camera_frames", images, "has_video", hasVideo,
+                "camera_skipped", purpose != null && !recordsCamera(String.valueOf(purpose)),
                 "video_pending", !hasVideo && videos != null && videos.pending(runId));
     }
 

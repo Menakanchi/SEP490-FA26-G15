@@ -77,6 +77,8 @@ export interface CarlaData {
   has_video?: boolean;
   /** Backend đang ghép video sau khi trả khóa CARLA (từ 05/12/2026); xong thì `has_video` thành true. */
   video_pending?: boolean;
+  /** Lượt tối ưu MOBO / kiểm thử hồi quy: không ghi camera để chạy nhanh hơn (số đo vẫn đủ). */
+  camera_skipped?: boolean;
 }
 
 export interface VersionBrief {

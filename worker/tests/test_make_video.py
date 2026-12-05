@@ -263,3 +263,23 @@ def test_cli_reports_failure_when_no_video_was_built(tmp_path: Path, monkeypatch
     _lifecycle(tmp_path, {"interval_s": 0.03})
     monkeypatch.setattr(make_video, "build_run_video", lambda *_, **__: None)
     assert make_video.main([str(tmp_path)]) == 1
+
+
+def test_tail_after_the_collision_still_gets_speed_drawn_on_the_video(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import sensor_recorder
+
+    assert make_video.TAIL_FRAMES_NAME == sensor_recorder.TAIL_FRAMES_FILE
+    _frames(tmp_path, [100, 103])
+    header = "frame,sim_time_s,ego_speed_ms,brake\n"
+    (tmp_path / "sensors" / "frames.csv").write_text(header + "100,1.0,5.0,1.0\n", encoding="utf-8")
+    (tmp_path / "sensors" / make_video.TAIL_FRAMES_NAME).write_text(header + "103,1.03,4.0,1.0\n", encoding="utf-8")
+    seen: dict = {}
+
+    def overlay(frames, telemetry, out_dir):  # noqa: ANN001, ANN202
+        seen.update(telemetry)
+        return False
+
+    monkeypatch.setattr(make_video, "draw_overlays", overlay)
+    monkeypatch.setattr(make_video, "make_video", lambda *_a, **_k: None)
+    make_video.build_run_video(tmp_path, 0.03)
+    assert sorted(seen) == [100, 103] and seen[103][1] == pytest.approx(14.4)  # 4 m/s của đoạn đuôi

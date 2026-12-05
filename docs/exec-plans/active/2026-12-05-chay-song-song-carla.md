@@ -84,6 +84,21 @@ Tổng khoảng **40 s mỗi lượt**. Thêm: camera render mỗi tick (100 Hz,
 vào lõi AEB, nên định danh simulator giữ nguyên); thời gian trung bình mỗi lượt ≤ 28 s (mục tiêu, so với ~40 s); một họ chạy qua web có video đủ;
 `ruff`, `pytest`, `mvnw clean test` pass.
 
+## Giai đoạn 1b — Video dài hơn sau va chạm, sửa mất khung, tắt camera lượt tối ưu/hồi quy (05/12/2026)
+
+Người dùng chốt: đoạn đuôi **2 s** sau va chạm; **tắt camera** cho lượt `OPTIMIZATION` và `REGRESSION`; người đi bộ **bật vật lý để CARLA tự tính** (không
+thêm lực giả). Quyết định ở [ADR-082](../../adr/ADR-082-video-carla-doan-duoi-va-camera-theo-muc-dich.md).
+
+1. Sửa mất khung cuối: callback camera chỉ đưa ảnh vào hàng đợi, luồng `camera-writer` nén PNG; gỡ camera ngay như cũ rồi chờ luồng ghi (tối đa 20 s).
+2. Đoạn đuôi: `run_xosc.py --video-tail` (mặc định 2 s, chỉ khi `--camera`) → thuộc tính `video_tail_s` trong `.xosc` runtime. Controller: lõi chốt `COLLISION`
+   → ghi `evaluation_end.json`, giữ 2 tick như cũ, rồi bỏ giữ tốc độ, `walker.set_simulate_physics(True)`, dừng sau 2 s. Recorder cắt CSV đo ở khung chốt + 2,
+   phần sau ghi `frames_tail.csv`; `make_video.py` vẽ tốc độ từ cả hai.
+3. Backend bỏ `--camera` cho `OPTIMIZATION`/`REGRESSION` (`RunService.recordsCamera`); `carlaData` trả `camera_skipped`, web giải thích.
+
+**Xong khi (CARLA thật):** (a) ca va chạm (run 243): sự kiện rời rạc trùng code cũ, `frames.csv` cùng số dòng và `summary.json` trong dung sai, video dài hơn
+~2 s, xem cảnh người đi bộ; (b) ca dừng (run 249) chạy liên tiếp có ghép song song: đủ ~135 khung; (c) cùng ca, tắt camera: sự kiện rời rạc trùng, số liên
+tục trong dung sai so với có camera.
+
 ## Giai đoạn 2 — Nhiều server CARLA (3–5 ngày)
 
 Điều kiện: giai đoạn 0 cho thấy kết quả không phụ thuộc tải (hoặc đã sửa đồng bộ radar có ADR riêng); máy đủ tài nguyên cho số server chọn.

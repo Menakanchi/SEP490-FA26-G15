@@ -97,9 +97,10 @@ def adapter(monkeypatch: pytest.MonkeyPatch):  # noqa: ANN201
         "srunner.scenariomanager.timer": types.ModuleType("timer"),
     }
     modules["srunner.scenariomanager.actorcontrols.npc_vehicle_control"].NpcVehicleControl = FakeNpcVehicleControl
-    modules["srunner.scenariomanager.carla_data_provider"].CarlaDataProvider = SimpleNamespace(update_osc_global_params=lambda params: None)
-    clock = SimpleNamespace(t=0.0)
-    modules["srunner.scenariomanager.timer"].GameTime = SimpleNamespace(get_time=lambda: clock.t)
+    clock = SimpleNamespace(t=0.0, frame=0, params=[])
+    modules["srunner.scenariomanager.carla_data_provider"].CarlaDataProvider = SimpleNamespace(
+        update_osc_global_params=lambda params: clock.params.append(params))
+    modules["srunner.scenariomanager.timer"].GameTime = SimpleNamespace(get_time=lambda: clock.t, get_frame=lambda: clock.frame)
     for name, module in modules.items():
         monkeypatch.setitem(sys.modules, name, module)
     monkeypatch.delitem(sys.modules, "vehicsim_aeb_control", raising=False)
@@ -172,3 +173,72 @@ def test_low_speed_override_sets_speed_then_holds_the_brake(adapter, tmp_path) -
     assert ego.velocity_calls == [("enable", (5.92, 0.0, 0.0)), ("enable", (5.84, 0.0, 0.0)), ("disable",)]
     assert final_brakes == [0.0, 0.0, 1.0], "đang đặt tốc độ thì nhả bàn đạp; về 0 thì phanh giữ xe"
     assert ctrl.speed_override is False
+
+
+class FakeWalker(SimpleNamespace):
+    def __init__(self) -> None:
+        super().__init__(is_alive=True, physics=[])
+
+    def get_location(self):  # noqa: ANN201
+        return SimpleNamespace(x=20.0, y=-3.6)
+
+    def get_velocity(self):  # noqa: ANN201
+        return SimpleNamespace(x=0.0, y=1.0)
+
+    def set_simulate_physics(self, enabled: bool) -> None:
+        self.physics.append(enabled)
+
+
+def _finishing_controller(module, tmp_path, ego, reason: str, tail: str | None):  # noqa: ANN001, ANN202
+    options = {"out_dir": str(tmp_path), "xosc_file": "x.xosc", "simulator_version": "carla-0.9.16-xosc16"}
+    if tail is not None:
+        options["video_tail_s"] = tail
+    ctrl = module.VehicsimAebControl(ego, options)
+    ctrl.initialized, ctrl.started_at = True, 0.0
+    ctrl.walker = FakeWalker()
+    ctrl.bridge.request = lambda op, timeout=10.0, **f: {"skip": False, "decel_cmd": 0.0, "braking": False, "pedal": 0.0, "finished": reason}
+    return ctrl
+
+
+def _tick(ctrl, clock, frame: int) -> None:  # noqa: ANN001
+    clock.frame, clock.t = frame, frame * 0.01
+    ctrl.run_step()
+
+
+def test_without_a_video_tail_the_scenario_stops_at_the_collision(adapter, tmp_path) -> None:  # noqa: ANN001
+    module, clock = adapter
+    ctrl = _finishing_controller(module, tmp_path, SpeedVehicle(), "COLLISION", None)
+    _tick(ctrl, clock, 100)
+    assert clock.params == [{"vs_done": 1.0}]
+    assert not (tmp_path / module.EVALUATION_END_FILE).exists()
+
+
+def test_only_a_collision_gets_a_video_tail(adapter, tmp_path) -> None:  # noqa: ANN001
+    module, clock = adapter
+    ctrl = _finishing_controller(module, tmp_path, SpeedVehicle(), "EGO_STOPPED", "2.0")
+    _tick(ctrl, clock, 100)
+    assert clock.params == [{"vs_done": 1.0}] and not (tmp_path / module.EVALUATION_END_FILE).exists()
+
+
+def test_video_tail_keeps_the_scored_frames_unchanged_then_lets_physics_take_over(adapter, tmp_path) -> None:  # noqa: ANN001
+    import json
+
+    module, clock = adapter
+    ego = SpeedVehicle()
+    ctrl = _finishing_controller(module, tmp_path, ego, "COLLISION", "2.0")
+    ctrl.cruising = True  # lượt AEB tắt: xe đang bị giữ tốc độ khi đâm
+    _tick(ctrl, clock, 100)  # lõi chốt kết quả ở frame 100
+    assert clock.params == []  # chưa dừng kịch bản
+    assert json.loads((tmp_path / module.EVALUATION_END_FILE).read_text(encoding="utf-8")) == {
+        "frame": 100, "end_reason": "COLLISION", "video_tail_s": 2.0, "stop_frames": module.EVALUATION_STOP_FRAMES}
+    for frame in (101, 102):  # 2 tick như khi chưa có đoạn đuôi: phần CSV đo được giữ nguyên
+        _tick(ctrl, clock, frame)
+        assert ctrl.walker.physics == [] and ego.velocity_calls == [] and ego.applied[-1].brake == 1.0
+    _tick(ctrl, clock, 103)
+    assert ctrl.walker.physics == [True] and ego.velocity_calls == [("disable",)]  # CARLA tự tính cú văng, không thêm lực
+    for frame in range(104, 400):
+        _tick(ctrl, clock, frame)
+        if clock.params:
+            break
+    assert clock.params == [{"vs_done": 1.0}] and clock.t == pytest.approx(3.0)  # dừng sau đúng 2 s mô phỏng
+    assert ctrl.walker.physics == [True]

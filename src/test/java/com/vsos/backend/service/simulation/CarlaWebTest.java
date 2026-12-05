@@ -312,12 +312,38 @@ class CarlaWebTest {
     void cameraRunsLeaveVideoEncodingToTheBackendOnceTheCarlaLockIsFree() {
         Path input = directory.resolve("runs/42/scenario.xosc");
         Path folder = directory.resolve("runs/42");
-        assertThat(runs.workerCommand(input, folder)).as("không có CarlaVideoService: worker tự ghép như trước")
+        assertThat(runs.workerCommand(input, folder, true)).as("không có CarlaVideoService: worker tự ghép như trước")
                 .containsExactly("python", "worker/run_xosc.py", input.toString(), "--out", folder.toString(), "--fast");
         runs.setVideos(mock(CarlaVideoService.class));
-        assertThat(runs.workerCommand(input, folder)).as("không ghi camera thì không có gì để ghép").doesNotContain("--defer-video");
+        assertThat(runs.workerCommand(input, folder, true)).as("không ghi camera thì không có gì để ghép").doesNotContain("--defer-video");
         when(props.carlaCommand()).thenReturn("[\"python\",\"worker/run_xosc.py\",\"--camera\",\"--hud\"]");
-        assertThat(runs.workerCommand(input, folder)).endsWith("--fast", "--defer-video");
+        assertThat(runs.workerCommand(input, folder, true)).endsWith("--fast", "--defer-video");
+    }
+
+    @Test
+    void optimizationAndRegressionRunsSkipTheCameraToRunFaster() {
+        Path input = directory.resolve("runs/42/scenario.xosc");
+        Path folder = directory.resolve("runs/42");
+        runs.setVideos(mock(CarlaVideoService.class));
+        when(props.carlaCommand()).thenReturn("[\"python\",\"worker/run_xosc.py\",\"--camera\",\"--hud\"]");
+        assertThat(RunService.recordsCamera("BASELINE")).isTrue();
+        assertThat(RunService.recordsCamera("EVALUATION")).isTrue();
+        assertThat(RunService.recordsCamera("OPTIMIZATION")).isFalse();
+        assertThat(RunService.recordsCamera("REGRESSION")).isFalse();
+        assertThat(runs.workerCommand(input, folder, false))
+                .containsExactly("python", "worker/run_xosc.py", "--hud", input.toString(), "--out", folder.toString(), "--fast");
+    }
+
+    @Test
+    void sensorDataExplainsThatTrialRunsHaveNoCamera() throws Exception {
+        Path sensors = directory.resolve("runs/42/sensors");
+        Files.createDirectories(sensors);
+        Files.writeString(sensors.resolve("frames.csv"), "t,speed\n");
+        Files.writeString(sensors.resolve("collisions.json"), "[]");
+        when(db.scalar(startsWith("SELECT purpose FROM simulation_runs"), any(Object[].class))).thenReturn("OPTIMIZATION");
+        assertThat(runs.carlaData(1, 42, mock(TelemetryMetricsService.class))).containsEntry("camera_skipped", true);
+        when(db.scalar(startsWith("SELECT purpose FROM simulation_runs"), any(Object[].class))).thenReturn("BASELINE");
+        assertThat(runs.carlaData(1, 42, mock(TelemetryMetricsService.class))).containsEntry("camera_skipped", false);
     }
 
     @Test

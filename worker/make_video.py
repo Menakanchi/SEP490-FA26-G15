@@ -25,6 +25,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 VIDEO_NAME = "video.mp4"
+TAIL_FRAMES_NAME = "frames_tail.csv"  # = sensor_recorder.TAIL_FRAMES_FILE (không import để make_video chạy độc lập)
 LIFECYCLE_NAME = "lifecycle.json"  # run_xosc.py ghi khối "camera" (nhịp ảnh) vào đây khi để backend ghép video sau
 BACKGROUND_THREADS = 2  # ffmpeg khi chạy nền: chừa CPU cho ScenarioRunner/lõi Java của lượt CARLA đang chạy song song
 # Recorder ghi ``f"{frame:08d}.png"``: đệm 0 tới ít nhất 8 chữ số. Server CARLA chạy liên tục vài ngày thì số frame vượt 99 999 999 và tên có
@@ -187,7 +188,10 @@ def build_run_video(run_dir: Path, interval_s: float, *, keep_frames: bool = Fal
         try:
             if work.exists():
                 shutil.rmtree(work)  # an interrupted attempt must not contribute old frames
-            if draw_overlays(frame_files(camera_dir), load_telemetry(run_dir / "sensors" / "frames.csv"), work):
+            telemetry = load_telemetry(run_dir / "sensors" / "frames.csv")
+            # Đoạn đuôi sau va chạm (sensor_recorder.TAIL_FRAMES_FILE): ngoài CSV đo nhưng vẫn vẽ tốc độ lên hình.
+            telemetry.update(load_telemetry(run_dir / "sensors" / TAIL_FRAMES_NAME))
+            if draw_overlays(frame_files(camera_dir), telemetry, work):
                 source = work
         except Exception as exc:  # noqa: BLE001 — chữ trên hình chỉ là phụ, không có thì dùng ảnh gốc
             print(f"[video] Không vẽ được số liệu lên hình, dùng ảnh gốc: {exc}", file=sys.stderr)

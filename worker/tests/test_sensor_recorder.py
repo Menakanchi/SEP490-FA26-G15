@@ -170,3 +170,66 @@ def test_ground_truth_summary_reports_step_gaps_and_actors() -> None:
     assert s["step_s"] == {"min": 0.01, "max": 0.02, "mean": 0.0133}
     assert [(a["role"], a["rows"]) for a in s["actors"]] == [("ego", 4), ("target", 1)]
     assert s["coordinates"]["units"]["acceleration"] == "m/s^2"
+
+
+def _recorded(tmp_path, frames: range) -> sensor_recorder.SensorRecorder:
+    recorder = sensor_recorder.SensorRecorder("localhost", 2000, tmp_path / "sensors", camera=True)
+    for frame in frames:
+        recorder._frame_time[frame] = frame * 0.01
+        recorder._gt[frame] = {"ego_speed_ms": 1.0, "throttle": 0.0, "brake": 1.0, "steer": 0.0}
+        recorder._gt_actors.append({"frame": frame, "actor_id": 1, "role": "ego", "type_id": "vehicle.audi.etron", "speed_ms": 1.0,
+                                    "vx_ms": 1.0, "vy_ms": 0.0, "vz_ms": 0.0})
+    return recorder
+
+
+def _csv_frames(path) -> list[int]:
+    import csv
+    with path.open(encoding="utf-8") as fh:
+        return [int(r["frame"]) for r in csv.DictReader(fh)]
+
+
+def test_measured_csv_ends_where_it_did_before_the_video_tail(tmp_path) -> None:
+    # Lõi chốt ở frame 100; trước đây ScenarioRunner dừng sau 2 tick nên CSV hết ở 102. Đoạn đuôi 103.. chỉ để vẽ video.
+    import json
+    recorder = _recorded(tmp_path, range(90, 140))
+    recorder._collisions = [{"frame": 99, "sim_time_s": 0.99, "other_actor_id": 2}, {"frame": 120, "sim_time_s": 1.2, "other_actor_id": 2}]
+    (tmp_path / sensor_recorder.EVALUATION_END_FILE).write_text(json.dumps({"frame": 100, "video_tail_s": 2.0}), encoding="utf-8")
+    recorder._write()
+    sensors = tmp_path / "sensors"
+    assert _csv_frames(sensors / "frames.csv") == list(range(90, 103))
+    assert _csv_frames(sensors / sensor_recorder.TAIL_FRAMES_FILE) == list(range(103, 140))
+    assert {r for r in _csv_frames(sensors / "ground_truth.csv")} == set(range(90, 103))
+    assert [c["frame"] for c in json.loads((sensors / "collisions.json").read_text(encoding="utf-8"))] == [99]  # cú chạm lại sau đó không tính
+    assert recorder.summary["collisions"] == 1
+
+
+def test_without_a_video_tail_every_frame_stays_in_the_measured_csv(tmp_path) -> None:
+    import json
+    recorder = _recorded(tmp_path, range(90, 105))
+    (tmp_path / sensor_recorder.EVALUATION_END_FILE).write_text(json.dumps({"frame": 100, "video_tail_s": 0}), encoding="utf-8")
+    recorder._write()
+    assert _csv_frames(tmp_path / "sensors" / "frames.csv") == list(range(90, 105))
+    assert not (tmp_path / "sensors" / sensor_recorder.TAIL_FRAMES_FILE).exists()
+
+
+def test_camera_frames_are_compressed_off_the_callback_and_all_saved_after_detach(tmp_path) -> None:
+    import threading
+    import time
+
+    recorder = sensor_recorder.SensorRecorder("localhost", 2000, tmp_path, camera=True, step_s=0.01)
+    saved: list[str] = []
+    gate = threading.Event()
+
+    def slow_save(path: str) -> None:
+        gate.wait(2)  # nén PNG chậm (máy bận)
+        time.sleep(0.01)
+        saved.append(path)
+
+    recorder._start_camera_writer()
+    started = time.monotonic()
+    for i in range(20):
+        recorder._on_camera(SimpleNamespace(frame=1000 + 3 * i, save_to_disk=slow_save))
+    assert time.monotonic() - started < 0.5  # callback trả về ngay, không chờ nén
+    gate.set()
+    recorder._flush_camera()
+    assert len(saved) == 20 and recorder._camera_writer is None

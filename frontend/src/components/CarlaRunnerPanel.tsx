@@ -410,7 +410,9 @@ export function CarlaRunnerPanel({ tab, onViewRuns }: { tab: "run" | "history" |
           <input aria-label="Khung camera CARLA" type="range" min={0} max={data.camera_frames.length - 1} value={frame}
             onChange={e => setFrame(Number(e.target.value))} className="w-full" />
         </label>}
-        {!data.camera_frames.length && !data.has_video && !data.video_pending && <p className="text-[13px] text-vehicsim-muted">Lượt này không ghi camera (không có video và không có ảnh RGB).</p>}
+        {!data.camera_frames.length && !data.has_video && !data.video_pending && <p className="text-[13px] text-vehicsim-muted">{data.camera_skipped
+          ? "Lượt tối ưu MOBO và kiểm thử hồi quy không ghi camera để chạy nhanh hơn; số đo cảm biến bên dưới vẫn đầy đủ."
+          : "Lượt này không ghi camera (không có video và không có ảnh RGB)."}</p>}
         {data.camera_frames.length > 0 && !data.has_video && !data.video_pending && <p className="text-[13px] text-vehicsim-muted">Chưa ghép được video cho lượt này (chỉ có ảnh từng khung). Lý do nằm trong <code>video.log</code> của thư mục lượt chạy; máy chạy CARLA cần ffmpeg (<code>pip install imageio-ffmpeg</code>).</p>}
         <h4 className="text-[14px] font-semibold text-vehicsim-ink">Số đo cảm biến</h4>
         <div className="grid gap-3 md:grid-cols-3">

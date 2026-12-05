@@ -12,6 +12,9 @@
 > - `lifecycle.json` có `timing_s`: mốc (giây) của từng bước một lượt, để đo thời gian.
 > - `run_xosc.py --tm-port` (hoặc `CARLA_TM_PORT`, mặc định 8005) và `--no-follow` (bỏ `follow_hero`); `dev-carla.ps1 -Offscreen` bật server
 >   `-RenderOffScreen` và thêm `--no-follow` — mất màn hình theo dõi trực tiếp, chỉ áp khi script tự bật server.
+> - **Giai đoạn 1b ([ADR-082](../adr/ADR-082-video-carla-doan-duoi-va-camera-theo-muc-dich.md), Proposed):** lượt có camera mà va chạm thì quay thêm 2 s
+>   (`--video-tail`), người đi bộ bật vật lý để CARLA tự tính; `result.json` và CSV đo (`frames.csv`, `ground_truth.csv`, `collisions.json`) cắt như cũ ở khung
+>   chốt + 2 theo `evaluation_end.json`, phần sau ở `sensors/frames_tail.csv` chỉ để vẽ video. Lượt `OPTIMIZATION`/`REGRESSION` không ghi camera.
 
 Web xuất `.xosc` OpenSCENARIO 1.0 và gọi ScenarioRunner để chạy trên máy Windows đang chạy backend.
 Controller Python chỉ đọc trạng thái CARLA và áp bàn đạp; `AebStack` và bộ chấm của lõi Java quyết định qua cầu nối `vsos-bridge/1`. Cửa sổ CARLA bám theo xe; web xem ảnh RGB và số đo sau khi run xong.

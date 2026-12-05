@@ -31,6 +31,8 @@ _ACTOR_PREFIXES = ("vehicle.", "walker.", "sensor.", "controller.")
 # Traffic Manager do ScenarioRunner mở trên máy chạy worker. Mỗi server CARLA chạy song song cần cổng TM riêng
 # (exec plan 2026-12-05-chay-song-song-carla); một server thì giữ 8005 như trước.
 TM_PORT = 8005
+# Đoạn quay thêm sau va chạm cho video xem lại (người đi bộ được bật vật lý, CARLA tự tính cú văng). Chỉ khi có --camera; kết quả và CSV đo không đổi.
+VIDEO_TAIL_S = 2.0
 
 # Chạy xong thì thoát 0 kể cả khi AEB FAIL (đó là kết quả kiểm thử, không phải lỗi). Khác 0 nghĩa là không có kết quả để đọc.
 EXIT_BAD_INPUT = 2
@@ -143,13 +145,15 @@ def probe(host: str, port: int, sr_root: Path) -> dict:
     return info
 
 
-def prepare_runtime(source: Path, target: Path, out: Path, simulator: str) -> None:
+def prepare_runtime(source: Path, target: Path, out: Path, simulator: str, video_tail_s: float = 0.0) -> None:
+    """Bản runtime của ``.xosc`` (file tải xuống giữ nguyên): đường dẫn controller local và ``video_tail_s`` — số giây quay thêm sau va chạm,
+    chỉ để xem lại (controller ghi ``evaluation_end.json``, recorder cắt CSV đo ở đúng chỗ cũ)."""
     tree = ET.parse(source)
     properties = tree.find(".//Controller[@name='VehicSimAEB']/Properties")
     if properties is None:
         raise ValueError("File .xosc thiếu controller AEB của VehicSim")
     overrides = {"module": str(WORKER / "vehicsim_aeb_control.py"), "xosc_file": str(source.resolve()),
-                 "out_dir": str(out.resolve()), "simulator_version": simulator}
+                 "out_dir": str(out.resolve()), "simulator_version": simulator, "video_tail_s": f"{max(0.0, video_tail_s):g}"}
     for name, value in overrides.items():
         prop = properties.find(f"Property[@name='{name}']")
         if prop is None:
@@ -199,6 +203,7 @@ def run(args: argparse.Namespace) -> int:
     result_file = out / "result.json"
     result_file.unlink(missing_ok=True)
     (out / make_video.VIDEO_NAME).unlink(missing_ok=True)
+    (out / sensor_recorder.EVALUATION_END_FILE).unlink(missing_ok=True)  # lần chạy lại không được cắt CSV theo mốc của lần trước
     lifecycle = {"destroyed_before": release_world(client, args.tm_port), "destroyed_after": None, "stopped": False, "core": core,
                  "timing_s": timing}
     mark("world_ready")
@@ -206,7 +211,8 @@ def run(args: argparse.Namespace) -> int:
         print(f"Dọn lại sau lần chạy bị ngắt: xoá {lifecycle['destroyed_before']} actor cũ.", file=sys.stderr)
     runtime = out / "scenario.runtime.xosc"
     suffix, step_s = info["suffix"], info["step_s"]
-    prepare_runtime(args.xosc, runtime, out, carla_simulator(state["version"]) + suffix)
+    prepare_runtime(args.xosc, runtime, out, carla_simulator(state["version"]) + suffix,
+                    video_tail_s=args.video_tail if args.camera else 0.0)
     env = environment(args.sr_root)
     recorder = sensor_recorder.SensorRecorder(args.host, args.port, out / "sensors", camera=args.camera, step_s=step_s)
     if args.camera:  # make_video.py đọc nhịp này khi backend ghép video sau (--defer-video)
@@ -290,6 +296,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--keep-frames", action="store_true", help="Giữ ảnh PNG camera sau khi ghép video.mp4 (mặc định xoá để đỡ ~70 MB mỗi run)")
     parser.add_argument("--defer-video", action="store_true",
                         help="không ghép video.mp4; ghi nhịp camera vào lifecycle.json để backend ghép sau khi trả khóa CARLA (make_video.py)")
+    parser.add_argument("--video-tail", type=float, default=VIDEO_TAIL_S,
+                        help="giây quay thêm sau va chạm cho video (chỉ khi --camera; 0 = dừng ngay như trước 05/12/2026)")
     parser.add_argument("--follow", action=argparse.BooleanOptionalAction, default=True,
                         help="bật follow_hero (camera spectator bám xe trong cửa sổ CARLA); --no-follow khi server chạy -RenderOffScreen")
     parser.add_argument("--hud", action=argparse.BooleanOptionalAction, default=True,

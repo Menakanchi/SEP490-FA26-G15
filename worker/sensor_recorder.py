@@ -46,6 +46,8 @@ import argparse
 import csv
 import json
 import math
+import queue
+import sys
 import threading
 import time
 from pathlib import Path
@@ -94,6 +96,17 @@ CAMERA_REF_STEP_S = 0.01  # bước mô phỏng mặc định (100 Hz); số bư
 Ảnh chỉ để xem lại, không vào lõi AEB. Server vẫn gửi mỗi tick (bỏ qua ``sensor_tick``) thì callback chỉ lưu ảnh cách ảnh trước ít nhất N bước."""
 
 CAMERA_FRAME_STEM_DIGITS = (8, 19)  # tên ảnh ``{frame:08d}.png``: ≥ 8 chữ số, server chạy lâu ngày có 9+ (khớp make_video.FRAME_NAME)
+CAMERA_FLUSH_MAX_S = 20.0
+"""Callback camera chỉ đưa ảnh vào hàng đợi, một luồng riêng nén PNG (~1,9 MB/ảnh). Trước 05/12/2026 callback tự nén: máy bận (backend ghép video lượt
+trước) thì hàng đợi của CARLA client dài ra và bị bỏ khi gỡ camera — video mất ~0,5 s cuối (kiểm CARLA thật). Gỡ camera vẫn ngay khi lượt xong (giữ camera
+sống sau khi ScenarioRunner thoát làm CARLA sập), rồi chờ luồng ghi lưu hết, tối đa ``CAMERA_FLUSH_MAX_S``."""
+
+EVALUATION_END_FILE = "evaluation_end.json"
+"""Controller ghi file này (cạnh ``result.json``) khi lõi chốt kết quả mà lượt còn quay thêm đoạn đuôi video sau va chạm (``video_tail_s`` > 0)."""
+EVALUATION_STOP_FRAMES = 2
+"""Không có đoạn đuôi, ScenarioRunner dừng 2 tick sau khi lõi chốt (đo run 243: chốt ở frame va chạm + 1, CSV hết ở + 3). Có đoạn đuôi thì ``frames.csv``,
+``ground_truth.csv``, ``collisions.json`` cắt đúng ở khung chốt + 2 để số đo/FA giống hệt; các khung sau ghi ``frames_tail.csv`` chỉ để vẽ số lên video."""
+TAIL_FRAMES_FILE = "frames_tail.csv"
 
 FRAME_COLUMNS = [
     "frame",
@@ -318,6 +331,9 @@ class SensorRecorder:
         self._camera_every = max(1, round(CAMERA_INTERVAL_S / step_s))
         self.camera_interval_s = self._camera_every * step_s  # khoảng thời gian giữa hai ảnh đã lưu — make_video.py dùng để đặt nhịp video
         self._last_camera_frame: int | None = None
+        self._camera_queue: queue.Queue | None = None
+        self._camera_writer: threading.Thread | None = None
+        self.camera_save_errors = 0
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
         self._lock = threading.Lock()
@@ -335,7 +351,7 @@ class SensorRecorder:
     def start(self) -> None:
         # Retrying a failed run reuses its output directory. A recorder that receives no rows
         # writes no output, so remove prior measurements before attempting the new connection.
-        for name in ("frames.csv", "ground_truth.csv", "collisions.json", "summary.json"):
+        for name in ("frames.csv", "ground_truth.csv", "collisions.json", "summary.json", TAIL_FRAMES_FILE):
             (self.out_dir / name).unlink(missing_ok=True)
         # Clear only generated camera frames, even when this attempt has no camera.
         low, high = CAMERA_FRAME_STEM_DIGITS
@@ -351,7 +367,7 @@ class SensorRecorder:
         if self._thread is not None:
             self._thread.join(timeout=timeout_s)
 
-    def stop(self, join_timeout_s: float = 10.0) -> dict | None:
+    def stop(self, join_timeout_s: float = CAMERA_FLUSH_MAX_S + 10.0) -> dict | None:
         self._stop.set()
         self.wait_finished(join_timeout_s)
         return self.summary
@@ -381,8 +397,33 @@ class SensorRecorder:
         except Exception as exc:  # noqa: BLE001 — đo hỏng không được làm hỏng lượt chạy
             self.error = f"{type(exc).__name__}: {exc}"
         finally:
-            self._detach()
+            self._detach()  # gỡ cảm biến ngay như trước; ảnh đã nhận nằm trong hàng đợi của luồng ghi
+            self._flush_camera()
             self._write()
+
+    def _start_camera_writer(self) -> None:
+        self._camera_queue = queue.Queue()
+        self._camera_writer = threading.Thread(target=self._save_camera_frames, name="camera-writer", daemon=True)
+        self._camera_writer.start()
+
+    def _save_camera_frames(self) -> None:
+        while True:
+            item = self._camera_queue.get()
+            if item is None:
+                return
+            image, path = item
+            try:
+                image.save_to_disk(path)
+            except Exception:  # noqa: BLE001 — thiếu một ảnh chỉ làm video hụt khung, không làm hỏng lượt chạy
+                self.camera_save_errors += 1
+
+    def _flush_camera(self, max_s: float = CAMERA_FLUSH_MAX_S) -> None:
+        """Chờ luồng ghi lưu hết ảnh đã nhận. Cảm biến đã gỡ nên không có ảnh mới; dừng sau ``max_s`` dù còn ảnh."""
+        if self._camera_writer is None or self._camera_queue is None:
+            return
+        self._camera_queue.put(None)
+        self._camera_writer.join(max_s)
+        self._camera_writer = None
 
     @staticmethod
     def _find_ego(world):  # noqa: ANN001, ANN205
@@ -423,6 +464,7 @@ class SensorRecorder:
             cam_x, cam_z = camera_mount(ego)
             cam_tf = carla.Transform(carla.Location(x=cam_x, z=cam_z), carla.Rotation(pitch=CAMERA_PITCH_DEG))
             (self.out_dir / "camera").mkdir(parents=True, exist_ok=True)
+            self._start_camera_writer()
             self._spawn(world, cam_bp, cam_tf, ego, self._on_camera)
 
     def _spawn(self, world, bp, transform, ego, callback) -> None:  # noqa: ANN001
@@ -531,7 +573,11 @@ class SensorRecorder:
         if last is not None and image.frame - last < self._camera_every:
             return
         self._last_camera_frame = image.frame
-        image.save_to_disk(str(self.out_dir / "camera" / f"{image.frame:08d}.png"))
+        path = str(self.out_dir / "camera" / f"{image.frame:08d}.png")
+        if self._camera_queue is None:  # chưa có luồng ghi (gọi trực tiếp ngoài _attach)
+            image.save_to_disk(path)
+        else:  # nén PNG ở luồng riêng: callback trả về ngay, hàng đợi của CARLA client không dồn
+            self._camera_queue.put((image, path))
 
     # -- ghi file -----------------------------------------------------------
 
@@ -571,13 +617,27 @@ class SensorRecorder:
                 out.append(row)
             return out
 
+    def evaluation_cut_frame(self) -> int | None:
+        """Khung cuối được ghi vào CSV đo khi lượt có đoạn đuôi video (xem ``EVALUATION_STOP_FRAMES``); ``None`` = không cắt."""
+        try:
+            doc = json.loads((self.out_dir.parent / EVALUATION_END_FILE).read_text(encoding="utf-8"))
+            if float(doc.get("video_tail_s") or 0) <= 0:
+                return None
+            return int(doc["frame"]) + EVALUATION_STOP_FRAMES
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            return None
+
     def _write(self) -> None:
-        rows = self.rows()
-        if not rows:
+        all_rows = self.rows()
+        if not all_rows:
             return
+        cut = self.evaluation_cut_frame()
+        rows = [r for r in all_rows if cut is None or r["frame"] <= cut]
+        tail = [r for r in all_rows if cut is not None and r["frame"] > cut]
         t0 = self._frame_time.get(rows[0]["frame"], 0.0)
-        gt_rows = self.ground_truth_rows(t0)
-        for c in self._collisions:
+        gt_rows = [r for r in self.ground_truth_rows(t0) if cut is None or r["frame"] <= cut]
+        collisions = [c for c in self._collisions if cut is None or c["frame"] <= cut]
+        for c in collisions:
             c["sim_time_s"] = round(c["sim_time_s"] - t0, 3)
             c.update(impact_from_ground_truth(c, gt_rows))
         self.out_dir.mkdir(parents=True, exist_ok=True)
@@ -585,13 +645,20 @@ class SensorRecorder:
             writer = csv.DictWriter(fh, fieldnames=FRAME_COLUMNS, extrasaction="ignore")
             writer.writeheader()
             writer.writerows(rows)
+        if tail:  # đoạn đuôi sau va chạm: chỉ make_video.py đọc để vẽ tốc độ, không vào số đo/FA
+            with (self.out_dir / TAIL_FRAMES_FILE).open("w", newline="", encoding="utf-8") as fh:
+                writer = csv.DictWriter(fh, fieldnames=FRAME_COLUMNS, extrasaction="ignore")
+                writer.writeheader()
+                writer.writerows(tail)
         with (self.out_dir / "ground_truth.csv").open("w", newline="", encoding="utf-8") as fh:
             writer = csv.DictWriter(fh, fieldnames=GT_COLUMNS, extrasaction="ignore")
             writer.writeheader()
             writer.writerows(gt_rows)
-        (self.out_dir / "collisions.json").write_text(json.dumps(self._collisions, indent=1), encoding="utf-8")
-        self.summary = summarise(rows, self._collisions)
+        (self.out_dir / "collisions.json").write_text(json.dumps(collisions, indent=1), encoding="utf-8")
+        self.summary = summarise(rows, collisions)
         self.summary["ground_truth"] = summarise_ground_truth(gt_rows)
+        if self.camera_save_errors:  # summary.json giữ đúng khóa cũ; chỉ báo trong log
+            print(f"[camera] Không lưu được {self.camera_save_errors} ảnh", file=sys.stderr)
         if self.error:
             self.summary["error"] = self.error
         (self.out_dir / "summary.json").write_text(json.dumps(self.summary, indent=1), encoding="utf-8")
