@@ -46,6 +46,7 @@ import argparse
 import csv
 import json
 import math
+import os
 import queue
 import sys
 import threading
@@ -96,10 +97,26 @@ CAMERA_REF_STEP_S = 0.01  # bước mô phỏng mặc định (100 Hz); số bư
 Ảnh chỉ để xem lại, không vào lõi AEB. Server vẫn gửi mỗi tick (bỏ qua ``sensor_tick``) thì callback chỉ lưu ảnh cách ảnh trước ít nhất N bước."""
 
 CAMERA_FRAME_STEM_DIGITS = (8, 19)  # tên ảnh ``{frame:08d}.png``: ≥ 8 chữ số, server chạy lâu ngày có 9+ (khớp make_video.FRAME_NAME)
-CAMERA_FLUSH_MAX_S = 20.0
-"""Callback camera chỉ đưa ảnh vào hàng đợi, một luồng riêng nén PNG (~1,9 MB/ảnh). Trước 05/12/2026 callback tự nén: máy bận (backend ghép video lượt
-trước) thì hàng đợi của CARLA client dài ra và bị bỏ khi gỡ camera — video mất ~0,5 s cuối (kiểm CARLA thật). Gỡ camera vẫn ngay khi lượt xong (giữ camera
-sống sau khi ScenarioRunner thoát làm CARLA sập), rồi chờ luồng ghi lưu hết, tối đa ``CAMERA_FLUSH_MAX_S``."""
+CAMERA_WRITERS = 4
+CAMERA_PNG_LEVEL = 1
+CAMERA_FLUSH_MAX_S = 120.0
+"""Callback camera chỉ đưa ảnh vào hàng đợi; ``CAMERA_WRITERS`` luồng nén PNG bằng Pillow mức ``CAMERA_PNG_LEVEL`` (Pillow nhả GIL khi nén nên chạy song
+song). Đo trên ảnh CARLA 1280×720 ngày 05/12/2026: ``save_to_disk`` của CARLA ~160 ms/ảnh (1,9 MB) — trước đây chạy trong callback, chặn luồng nhận ảnh và làm
+chậm cả server (lượt ~28 s, không camera ~8 s); Pillow mức 1 ~18,5 ms/ảnh, 4 luồng ~4,9 ms/ảnh (0,9 MB). Ghi ``<frame>.tmp.png`` rồi đổi tên nên không bao giờ
+để lại ảnh dở. Gỡ camera ngay khi lượt xong (giữ camera sống sau khi ScenarioRunner thoát làm CARLA sập) rồi chờ luồng ghi lưu hết, tối đa ``CAMERA_FLUSH_MAX_S``."""
+CAMERA_TMP_SUFFIX = ".tmp.png"  # không khớp make_video.FRAME_NAME / RunService.CAMERA_FRAME_NAME
+
+
+def save_camera_png(image, path: str) -> None:  # noqa: ANN001 — carla.Image
+    """Ảnh BGRA của ``carla.Image`` → PNG nén nhanh ở ``path``; ghi file tạm rồi đổi tên. Thiếu Pillow thì dùng ``save_to_disk`` của CARLA (chậm hơn)."""
+    tmp = path[: -len(".png")] + CAMERA_TMP_SUFFIX
+    try:
+        from PIL import Image  # noqa: PLC0415 — có trong venv CARLA (requirements-carla-0.9.16.txt)
+    except ImportError:
+        image.save_to_disk(tmp)
+    else:
+        Image.frombytes("RGB", (image.width, image.height), bytes(image.raw_data), "raw", "BGRX").save(tmp, "PNG", compress_level=CAMERA_PNG_LEVEL)
+    os.replace(tmp, path)
 
 EVALUATION_END_FILE = "evaluation_end.json"
 """Controller ghi file này (cạnh ``result.json``) khi lõi chốt kết quả mà lượt còn quay thêm đoạn đuôi video sau va chạm (``video_tail_s`` > 0)."""
@@ -332,7 +349,7 @@ class SensorRecorder:
         self.camera_interval_s = self._camera_every * step_s  # khoảng thời gian giữa hai ảnh đã lưu — make_video.py dùng để đặt nhịp video
         self._last_camera_frame: int | None = None
         self._camera_queue: queue.Queue | None = None
-        self._camera_writer: threading.Thread | None = None
+        self._camera_writers: list[threading.Thread] = []
         self.camera_save_errors = 0
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
@@ -356,7 +373,8 @@ class SensorRecorder:
         # Clear only generated camera frames, even when this attempt has no camera.
         low, high = CAMERA_FRAME_STEM_DIGITS
         for path in (self.out_dir / "camera").glob("*.png"):
-            if low <= len(path.stem) <= high and path.stem.isascii() and path.stem.isdigit() and path.is_file():
+            stem = path.name[: -len(CAMERA_TMP_SUFFIX)] if path.name.endswith(CAMERA_TMP_SUFFIX) else path.stem
+            if low <= len(stem) <= high and stem.isascii() and stem.isdigit() and path.is_file():
                 path.unlink()
         self._last_camera_frame = None
         self._thread = threading.Thread(target=self._run, name="sensors", daemon=True)
@@ -401,10 +419,11 @@ class SensorRecorder:
             self._flush_camera()
             self._write()
 
-    def _start_camera_writer(self) -> None:
+    def _start_camera_writer(self, workers: int = CAMERA_WRITERS) -> None:
         self._camera_queue = queue.Queue()
-        self._camera_writer = threading.Thread(target=self._save_camera_frames, name="camera-writer", daemon=True)
-        self._camera_writer.start()
+        self._camera_writers = [threading.Thread(target=self._save_camera_frames, name=f"camera-writer-{i}", daemon=True) for i in range(workers)]
+        for writer in self._camera_writers:
+            writer.start()
 
     def _save_camera_frames(self) -> None:
         while True:
@@ -413,17 +432,21 @@ class SensorRecorder:
                 return
             image, path = item
             try:
-                image.save_to_disk(path)
+                save_camera_png(image, path)
             except Exception:  # noqa: BLE001 — thiếu một ảnh chỉ làm video hụt khung, không làm hỏng lượt chạy
-                self.camera_save_errors += 1
+                with self._lock:
+                    self.camera_save_errors += 1
 
     def _flush_camera(self, max_s: float = CAMERA_FLUSH_MAX_S) -> None:
-        """Chờ luồng ghi lưu hết ảnh đã nhận. Cảm biến đã gỡ nên không có ảnh mới; dừng sau ``max_s`` dù còn ảnh."""
-        if self._camera_writer is None or self._camera_queue is None:
+        """Chờ các luồng ghi lưu hết ảnh đã nhận. Cảm biến đã gỡ nên không có ảnh mới; quá ``max_s`` thì thôi chờ (ảnh dở chỉ là file tạm)."""
+        if not self._camera_writers or self._camera_queue is None:
             return
-        self._camera_queue.put(None)
-        self._camera_writer.join(max_s)
-        self._camera_writer = None
+        for _ in self._camera_writers:
+            self._camera_queue.put(None)
+        deadline = time.monotonic() + max_s
+        for writer in self._camera_writers:
+            writer.join(max(0.0, deadline - time.monotonic()))
+        self._camera_writers = []
 
     @staticmethod
     def _find_ego(world):  # noqa: ANN001, ANN205
@@ -575,7 +598,7 @@ class SensorRecorder:
         self._last_camera_frame = image.frame
         path = str(self.out_dir / "camera" / f"{image.frame:08d}.png")
         if self._camera_queue is None:  # chưa có luồng ghi (gọi trực tiếp ngoài _attach)
-            image.save_to_disk(path)
+            save_camera_png(image, path)
         else:  # nén PNG ở luồng riêng: callback trả về ngay, hàng đợi của CARLA client không dồn
             self._camera_queue.put((image, path))
 

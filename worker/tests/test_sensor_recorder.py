@@ -49,8 +49,9 @@ def test_camera_renders_only_the_frames_it_keeps(tmp_path) -> None:
     assert sensor_recorder.SensorRecorder("localhost", 2000, tmp_path, camera=True, step_s=0.05).camera_sensor_tick() == "0.0"
 
 
-def test_camera_keeps_frames_by_spacing_not_by_divisibility(tmp_path) -> None:
+def test_camera_keeps_frames_by_spacing_not_by_divisibility(tmp_path, monkeypatch) -> None:
     saved: list[str] = []
+    monkeypatch.setattr(sensor_recorder, "save_camera_png", lambda image, path: image.save_to_disk(path))
     recorder = sensor_recorder.SensorRecorder("localhost", 2000, tmp_path, camera=True, step_s=0.01)
     # Với sensor_tick, CARLA giao các frame không chia hết cho 3; server bỏ qua sensor_tick thì giao mỗi frame.
     for frame in (104029731, 104029734, 104029737, 104029738, 104029739, 104029740, 104029744):
@@ -212,7 +213,7 @@ def test_without_a_video_tail_every_frame_stays_in_the_measured_csv(tmp_path) ->
     assert not (tmp_path / "sensors" / sensor_recorder.TAIL_FRAMES_FILE).exists()
 
 
-def test_camera_frames_are_compressed_off_the_callback_and_all_saved_after_detach(tmp_path) -> None:
+def test_camera_frames_are_compressed_off_the_callback_and_all_saved_after_detach(tmp_path, monkeypatch) -> None:
     import threading
     import time
 
@@ -220,16 +221,40 @@ def test_camera_frames_are_compressed_off_the_callback_and_all_saved_after_detac
     saved: list[str] = []
     gate = threading.Event()
 
-    def slow_save(path: str) -> None:
+    def slow_save(image, path: str) -> None:  # noqa: ANN001
         gate.wait(2)  # nén PNG chậm (máy bận)
         time.sleep(0.01)
         saved.append(path)
 
+    monkeypatch.setattr(sensor_recorder, "save_camera_png", slow_save)
     recorder._start_camera_writer()
+    assert len(recorder._camera_writers) == sensor_recorder.CAMERA_WRITERS
     started = time.monotonic()
     for i in range(20):
-        recorder._on_camera(SimpleNamespace(frame=1000 + 3 * i, save_to_disk=slow_save))
+        recorder._on_camera(SimpleNamespace(frame=1000 + 3 * i))
     assert time.monotonic() - started < 0.5  # callback trả về ngay, không chờ nén
     gate.set()
     recorder._flush_camera()
-    assert len(saved) == 20 and recorder._camera_writer is None
+    assert len(saved) == 20 and recorder._camera_writers == []
+
+
+def test_camera_png_keeps_the_colours_and_never_leaves_a_partial_file(tmp_path) -> None:
+    from PIL import Image
+
+    # carla.Image.raw_data là BGRA: một điểm đỏ thuần phải ra (255, 0, 0) trong PNG.
+    raw = bytes([0, 0, 255, 255]) * 6
+    path = tmp_path / "104029731.png"
+    sensor_recorder.save_camera_png(SimpleNamespace(width=3, height=2, raw_data=raw), str(path))
+    with Image.open(path) as image:
+        assert image.mode == "RGB" and image.size == (3, 2) and image.getpixel((1, 1)) == (255, 0, 0)
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["104029731.png"]  # không còn .tmp.png
+
+
+def test_retry_drops_partial_frames_left_by_an_interrupted_writer(tmp_path, monkeypatch) -> None:
+    camera = tmp_path / "camera"
+    camera.mkdir()
+    (camera / ("104029731" + sensor_recorder.CAMERA_TMP_SUFFIX)).write_bytes(b"half")
+    (camera / "keep.tmp.png").write_bytes(b"x")
+    monkeypatch.setattr(sensor_recorder.threading, "Thread", lambda **_: SimpleNamespace(start=lambda: None))
+    sensor_recorder.SensorRecorder("localhost", 2000, tmp_path, camera=True).start()
+    assert sorted(p.name for p in camera.iterdir()) == ["keep.tmp.png"]
