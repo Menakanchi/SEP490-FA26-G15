@@ -103,9 +103,9 @@ sống sau khi ScenarioRunner thoát làm CARLA sập), rồi chờ luồng ghi 
 
 EVALUATION_END_FILE = "evaluation_end.json"
 """Controller ghi file này (cạnh ``result.json``) khi lõi chốt kết quả mà lượt còn quay thêm đoạn đuôi video sau va chạm (``video_tail_s`` > 0)."""
-EVALUATION_STOP_FRAMES = 2
-"""Không có đoạn đuôi, ScenarioRunner dừng 2 tick sau khi lõi chốt (đo run 243: chốt ở frame va chạm + 1, CSV hết ở + 3). Có đoạn đuôi thì ``frames.csv``,
-``ground_truth.csv``, ``collisions.json`` cắt đúng ở khung chốt + 2 để số đo/FA giống hệt; các khung sau ghi ``frames_tail.csv`` chỉ để vẽ số lên video."""
+EVALUATION_STOP_FRAMES = 3
+"""Không có đoạn đuôi, ScenarioRunner dừng 3 tick sau khi lõi chốt (kiểm CARLA thật 05/12/2026: chốt ở đúng frame va chạm, CSV hết ở + 3). Có đoạn đuôi thì ``frames.csv``,
+``ground_truth.csv``, ``collisions.json`` cắt đúng ở khung chốt + 3 để số đo/FA giống hệt (khung + 3 có xung lực va chạm); các khung sau ghi ``frames_tail.csv`` chỉ để vẽ số lên video."""
 TAIL_FRAMES_FILE = "frames_tail.csv"
 
 FRAME_COLUMNS = [

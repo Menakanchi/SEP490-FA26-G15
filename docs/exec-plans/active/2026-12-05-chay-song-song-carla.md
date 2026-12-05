@@ -183,3 +183,25 @@ tục trong dung sai so với có camera.
 
 **Việc tiếp:** tách nén PNG khỏi callback (callback chỉ chép byte ảnh vào hàng đợi, một luồng ghi riêng nén PNG; gỡ camera ngay như cũ rồi chờ luồng ghi xong),
 cân nhắc ghép video khi server CARLA rảnh; kiểm lại 5 lượt có ghép song song (đủ 135 khung) trước khi deploy.
+
+**Giai đoạn 1b — CARLA thật 05/12/2026 18:14–18:25 (backend tắt; worker mới chạy từ worktree, production giữ `a06d1ee7`):** ca va chạm = `.xosc` run 243
+(e-tron 40 km/h, đâm người đi bộ), ca dừng = run 249; mỗi nhóm 3 lượt (`D:\doan\tools\p1-verify\loop2.sh`).
+
+| Nhóm | Thời gian/lượt | Kết quả AEB (243: T_AEB, vận tốc va chạm, quãng dừng; 249: T_AEB, quãng dừng) |
+|---|---|---|
+| Code cũ, 243, có camera | 41,1 s | 2,52 / 3,56 m/s / 9,346 m ×3 (run 243 gốc trên production, cùng code cũ: 2,56 / 3,767 / 9,497) |
+| Code mới, 243, có camera (lần 1, cắt CSV +2) | 28,9 s | 2,51–2,52 / 3,573–3,755 / 9,365–9,463 — vượt dung sai ở 2/3 lượt |
+| Code mới, 243, có camera (lần 2, cắt CSV +3) | 28,9 s | 2,52 ×3 / 3,567–3,576 / 9,356–9,369 — trong dung sai |
+| Code mới, 249, có camera, ghép song song | 27,9 s | 2,52 / 9,347 ×3 — trùng code cũ |
+| Code mới, 249 và 243, **không camera** | **7,8 s** | trùng tuyệt đối code cũ lúc máy rảnh (249: 9,347; 243: 3,56 / 9,346 / 14,162) |
+
+- **Tắt camera hợp lệ cho regression/tối ưu:** kết quả trùng code cũ; lượt nhanh gấp ~3,6 lần.
+- **Cắt CSV:** lõi chốt ở **đúng khung va chạm**, CSV cũ hết ở khung chốt + 3 (không phải + 2 như suy từ run 243). Sửa `EVALUATION_STOP_FRAMES = 3`: CSV, xung
+  lực va chạm (16,68 / 16,36 m/s²) và `max_deceleration` khớp code cũ.
+- **Kết quả AEB ca va chạm có camera dao động theo tải máy** (lần 1 vượt dung sai; run 243 gốc của code cũ cũng lệch cỡ đó) — đã có từ trước, là rủi ro 1
+  (radar lấy "lần đo mới nhất"). Không camera thì tất định.
+- **Lỗi chặn deploy — video:** callback không còn chặn nên ScenarioRunner chạy cả lượt + đoạn đuôi trong ~4,3 s, nhưng luồng ghi nén PNG (`save_to_disk`, ~160 ms
+  mỗi ảnh 1280×720) tồn ~20 s; hết hạn chờ 20 s thì tiến trình thoát, ảnh cuối bị cắt dở ("image file is truncated"), video 3,3 s thay vì ~5,7 s. Cũng cho thấy
+  **nén PNG là phần tốn thời gian nhất của lượt có camera** (trước đây nó chặn callback và làm chậm cả server).
+- Đề xuất sửa: nén nhanh hơn và song song (Pillow từ byte BGRA, `compress_level=1`, 3–4 luồng; Pillow nhả GIL khi nén), ghi file tạm rồi đổi tên để không bao
+  giờ để lại PNG dở, chờ luồng ghi tới khi xong (giới hạn theo `SIMULATION_TIMEOUT_S`). Kiểm lại CARLA thật trước khi deploy.

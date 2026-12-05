@@ -189,16 +189,16 @@ def _csv_frames(path) -> list[int]:
 
 
 def test_measured_csv_ends_where_it_did_before_the_video_tail(tmp_path) -> None:
-    # Lõi chốt ở frame 100; trước đây ScenarioRunner dừng sau 2 tick nên CSV hết ở 102. Đoạn đuôi 103.. chỉ để vẽ video.
+    # Lõi chốt ở frame 100; trước đây ScenarioRunner dừng sau 3 tick nên CSV hết ở 103. Đoạn đuôi 104.. chỉ để vẽ video.
     import json
     recorder = _recorded(tmp_path, range(90, 140))
     recorder._collisions = [{"frame": 99, "sim_time_s": 0.99, "other_actor_id": 2}, {"frame": 120, "sim_time_s": 1.2, "other_actor_id": 2}]
     (tmp_path / sensor_recorder.EVALUATION_END_FILE).write_text(json.dumps({"frame": 100, "video_tail_s": 2.0}), encoding="utf-8")
     recorder._write()
     sensors = tmp_path / "sensors"
-    assert _csv_frames(sensors / "frames.csv") == list(range(90, 103))
-    assert _csv_frames(sensors / sensor_recorder.TAIL_FRAMES_FILE) == list(range(103, 140))
-    assert {r for r in _csv_frames(sensors / "ground_truth.csv")} == set(range(90, 103))
+    assert _csv_frames(sensors / "frames.csv") == list(range(90, 104))
+    assert _csv_frames(sensors / sensor_recorder.TAIL_FRAMES_FILE) == list(range(104, 140))
+    assert {r for r in _csv_frames(sensors / "ground_truth.csv")} == set(range(90, 104))
     assert [c["frame"] for c in json.loads((sensors / "collisions.json").read_text(encoding="utf-8"))] == [99]  # cú chạm lại sau đó không tính
     assert recorder.summary["collisions"] == 1
 

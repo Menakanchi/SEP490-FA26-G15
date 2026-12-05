@@ -231,12 +231,12 @@ def test_video_tail_keeps_the_scored_frames_unchanged_then_lets_physics_take_ove
     assert clock.params == []  # chưa dừng kịch bản
     assert json.loads((tmp_path / module.EVALUATION_END_FILE).read_text(encoding="utf-8")) == {
         "frame": 100, "end_reason": "COLLISION", "video_tail_s": 2.0, "stop_frames": module.EVALUATION_STOP_FRAMES}
-    for frame in (101, 102):  # 2 tick như khi chưa có đoạn đuôi: phần CSV đo được giữ nguyên
+    for frame in (101, 102, 103):  # 3 tick như khi chưa có đoạn đuôi: phần CSV đo được giữ nguyên
         _tick(ctrl, clock, frame)
         assert ctrl.walker.physics == [] and ego.velocity_calls == [] and ego.applied[-1].brake == 1.0
-    _tick(ctrl, clock, 103)
+    _tick(ctrl, clock, 104)
     assert ctrl.walker.physics == [True] and ego.velocity_calls == [("disable",)]  # CARLA tự tính cú văng, không thêm lực
-    for frame in range(104, 400):
+    for frame in range(105, 400):
         _tick(ctrl, clock, frame)
         if clock.params:
             break
