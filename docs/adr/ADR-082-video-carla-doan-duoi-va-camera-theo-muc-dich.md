@@ -45,4 +45,7 @@ Không đổi `.xosc`, lõi Java, luật chấm hay định danh simulator (`car
 CARLA thật 05/12/2026 (chi tiết và bảng số ở exec plan, mục Kiểm chứng): (a) va chạm — CSV hết ở khung chốt + 3 như cũ, xung lực va chạm khớp, video
 5,73 s (thêm 2 s); (b) không va chạm, 4 lượt liên tiếp có ghép song song — 136 khung, 407 dòng CSV, kết quả trùng code cũ; (c) không camera — trùng code cũ ở
 cả hai ca, lượt 7,8 s. Ca va chạm có camera đôi khi lệch 1 tick (T_AEB 2,51, 3,76 m/s) — code cũ trên production cũng vậy (run 243), là rủi ro radar đã biết,
-không do ADR này. Nhóm xác nhận rồi mới chuyển Accepted.
+không do ADR này. Mục 4–5 (05/12/2026 22:39–22:46, 32 lượt CARLA thật, khối dataset dựng bằng `RunDatasetWriter` rồi FA V3 offline): có camera và không camera
+cùng số dòng CSV/ground truth, cùng sự kiện tiếp xúc, FA đủ bằng chứng tiếp xúc ở mọi lượt va chạm; F12 ca CCRb AEB bật 6,46–6,49 m/s² ở cả hai kiểu (bản `/1`
+trên run 277: 63,82). Vận tốc va chạm ca CCRb 277 dao động 7,58–7,72 m/s ở cả hai kiểu (T_AEB trùng) — dao động sẵn có của CARLA, ghi ở exec plan.
+Nhóm xác nhận rồi mới chuyển Accepted.

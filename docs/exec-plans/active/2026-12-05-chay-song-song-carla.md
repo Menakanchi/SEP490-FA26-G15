@@ -156,7 +156,9 @@ tục trong dung sai so với có camera.
 - 05/12/2026 18:00: kiểm CARLA thật đạt về kết quả AEB và tốc độ nhưng video mất đoạn cuối khi ghép song song (mục Kiểm chứng) → không deploy, production giữ
   `a06d1ee7`. Không giữ camera sống sau khi ScenarioRunner thoát (làm CARLA sập).
 - 05/12/2026 tối: người dùng chốt làm F12/F13 chỉ trên khung trước tiếp xúc và yêu cầu lượt có camera / không camera cho cùng đầu ra → lượt va chạm không
-  camera cũng giữ tới khung chốt + 3; F14 cắt cùng cửa sổ vì FORMULA_SPEC_V3 (XLS-F14) định nghĩa khoảng hở "pre-force".
+  camera cũng giữ tới khung chốt + 3; F14 cắt cùng cửa sổ vì FORMULA_SPEC_V3 (XLS-F14) định nghĩa khoảng hở "pre-force". Deploy `d7e33fd1` lúc 22:46:59.
+- Rủi ro mở (thêm 05/12/2026): ca CCRb dao động số liên tục giữa các lượt cùng `.xosc` (277: vận tốc va chạm 7,58–7,72 m/s, T_AEB trùng) dù xe mục tiêu dùng
+  ground truth; lệch bắt đầu từ tốc độ chạy đều ở tick đầu. Cần đo thêm trước khi so regression ca CCRb sát dung sai.
 
 ## Kiểm chứng
 
@@ -230,3 +232,30 @@ CSV 389–392 dòng).
   Việc tiếp: đồng bộ radar theo frame (đổi hành vi CARLA → ADR + định danh mới) trước giai đoạn 2.
 - **Deploy 18:34:50:** production chạy nhánh `feat/carla-giai-doan-1` @ `61322516` (backend tắt 18:29:08–18:34:50); frontend build `iiU9_bMzdSzb0o-Da_sW1`.
   Chưa kiểm luồng web đầy đủ (chạy họ qua web, trạng thái "đang ghép video", upload R2) — cần tài khoản người dùng.
+
+**Dữ liệu module 2 → module 3, 05/12/2026 tối** (script ngoài repo `D:\doan\tools\m2m3-check`): 40 run web sau deploy (251–290, 6 va chạm CCRb) và 59 run cũ
+(15–22, 200–250). Bytes `result.json` trong `fa_json_sources` = file trên đĩa, hash khai báo khớp (ghép video sau không đổi file đã băm), mọi `status` của
+khối dataset OK; chỉ số lõi, `simulated_duration_s`, `telemetry_json` dừng ở mốc lõi chốt. FA V3 offline (`OfflineDiagnosticAnalysis`) trên đúng các bytes đó:
+CCRb va chạm mới 6/6 `RECORDED_CONTACT` đủ, không INVALID/CONFLICTING; run 21 cũ mất tiếp xúc → `COLLISION_EVIDENCE_DISAGREEMENT`. Lệch tìm ra: lượt có
+camera thêm 2 khung ground truth sau tiếp xúc nên F12 ca CCRb AEB bật nhảy 6,4 → 50–64 m/s² (`/1`); lượt không camera (giả lập từ run 277, 281, 290) mất sự
+kiện tiếp xúc như run 21. Sửa ở commit `d7e33fd1` (ADR-082 mục 4–5).
+
+**CARLA thật 22:39:27–22:46:59 (backend tắt; worker và `RunDatasetWriter` của `d7e33fd1`), 32 lượt, mỗi ca có camera (như baseline, ghép video nền) và không
+camera (như tối ưu/hồi quy); khối dataset dựng bằng `RunDatasetWriter.build` thật, rồi FA V3 offline:**
+
+| Ca (.xosc) | Lượt có / không camera | `frames.csv` / GT (dòng) | Tiếp xúc (khung − chốt) | F12 /2 (m/s²) | FA |
+|---|---|---|---|---|---|
+| 277 CCRb AEB bật | 6 / 6 | 193 / 386 cả 12 lượt | +2, +3 (1 lượt không camera +1, +3) | 6,46–6,49 | va chạm, tiếp xúc đủ ×12 |
+| 281 CCRb AEB bật | 2 / 2 | 206 / 412 | +2, +3 | 6,47–6,48 | như trên ×4 |
+| 278, 290 CCRb AEB tắt | 4 / 4 | 183 / 366; 141 / 282 | +1, +3; +2, +3 | 1,24–1,26 | như trên ×8 |
+| 243 người đi bộ | 2 / 2 | 367 / 734 | 0 | 10,46–10,48 | như trên ×4 |
+| 249, 285 xe dừng | 2 / 2 | 407 / 810; 196 / 388 (như cũ) | — | 10,48; 29,38 | không va chạm ×4 |
+
+- **Hai kiểu lượt cho cùng đầu ra:** cùng số dòng, ground truth tới khung chốt + 3, cùng sự kiện tiếp xúc, FA không còn mất tiếp xúc; không camera thêm
+  ~0,04 s mô phỏng (lượt 6,9 s so với 7,8–8,9 s có camera). Ca không va chạm giữ hình dạng cũ.
+- **Dao động sẵn có của CARLA ở CCRb (không do thay đổi này, không do camera):** 277 có T_AEB 1,24 ×12 nhưng vận tốc va chạm 7,58–7,72 m/s (có camera
+  7,606–7,623; không camera 7,581–7,721, 2/6 lượt đầu lệch ~0,1), quãng dừng 16,76–16,99 m — vượt dung sai ±0,05 m/s mục 3b ở 2/12 lượt. Tốc độ chạy đều đã
+  khác vài phần nghìn từ tick đầu (13,85 / 13,87 m/s, xe mục tiêu dùng ground truth nên không phải radar). Ghi vào rủi ro mở; cần thêm lượt để kết luận nguồn.
+- Ca CCRb dừng kịp (285): F12 29,38 m/s² là giảm tốc thật trong ground truth ngay sau khi phanh lúc 0,3 s — phi thực tế với xe thật, có từ trước, chưa xử lý.
+- **Deploy 22:46:59:** production `feat/carla-giai-doan-1` @ `d7e33fd1` (backend tắt 22:39:27–22:46:59, ~7,5 phút; không đổi frontend), log 0 ERROR;
+  `api.vehicsim.com/health` và `vehicsim.com/login` 200. Run đã lưu giữ số `d_*` `/1`; run mới ghi `/2`.
