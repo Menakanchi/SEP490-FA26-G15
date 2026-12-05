@@ -153,7 +153,7 @@ final class RunDatasetWriter {
         block.put("captured_when", capture);
         block.put("identity", identity(run, result, status));
         block.put("config", config(bundle, caseDoc, aebVersion, run, capture, status));
-        block.put("objectives", objectives(result, metrics, carla, xosc, status));
+        block.put("objectives", objectives(result, metrics, carla, xosc, groundTruth, status));
         block.put("provenance", provenance(folder, simulator, parsed ? profile.group(1) : null, result, frames, groundTruth, summary, collisionList,
                 gitCommit, status));
         block.put("sensors", summary == null ? null : Json.obj("summary", summary));
@@ -244,9 +244,13 @@ final class RunDatasetWriter {
         return v;
     }
 
-    /** C08: mỗi objective có trạng thái riêng; null không mặc định là "không áp dụng". */
+    /**
+     * C08: mỗi objective có trạng thái riêng; null không mặc định là "không áp dụng". ADR-083: run CARLA phanh bắt đầu trong
+     * {@link #INITIALIZATION_WINDOW_S} đầu lượt thì objective đang OK chuyển INVALID (giữ số để xem) — xe ego chưa ổn định sau khi xuất hiện, cú phanh
+     * cho giảm tốc giả (run 285: rơi tự do 5 tick rồi 29 m/s²). FA đọc thành JSON_OBJECTIVE_PRODUCER_QUALITY_REJECTED.
+     */
     private static Map<String, Object> objectives(Map<String, Object> result, Map<String, Object> metrics, Map<String, Object> carla, int xosc,
-                                                  Map<String, Object> status) {
+                                                  Table groundTruth, Map<String, Object> status) {
         Map<String, Object> aebResult = Json.asMap(Json.asMap(result.get("evaluation")).get("aeb_result"));
         Map<String, Object> out = new LinkedHashMap<>();
         Map<String, Object> version = new LinkedHashMap<>();
@@ -254,9 +258,13 @@ final class RunDatasetWriter {
         version.put("engine", result.get("engine"));
         version.put("aggregation", AnalysisMetrics.VERSION);
         out.put("metric_version", version);
+        Double onset = Json.asDouble(metrics.get("brake_onset_t"));
+        boolean earlyBrake = onset != null && onset < INITIALIZATION_WINDOW_S - 1e-9;
+        Integer freeFall = earlyBrake ? freeFallTicksAtBrakeOnset(groundTruth, onset) : null;
         List<String> conflicts = new ArrayList<>();
         List<String> missing = new ArrayList<>();
         List<String> notApplicable = new ArrayList<>();
+        List<String> invalid = new ArrayList<>();
         for (String key : List.of("rms_jerk_mps3", "impact_speed_mps", "stopping_distance_m")) {
             Object stored = metrics.get(key);
             Object graded = aebResult.get(key);
@@ -264,11 +272,16 @@ final class RunDatasetWriter {
             String[] st = objectiveState(key, stored, metrics);
             if (!same) {
                 st = new String[] {"CONFLICTING", "outcome.metrics." + key + " khác evaluation.aeb_result." + key};
+            } else if (earlyBrake && "OK".equals(st[0])) {
+                st = new String[] {"INVALID", "phanh bắt đầu ở t = " + onset + " s, trong " + INITIALIZATION_WINDOW_S + " s đầu lượt CARLA khi xe ego chưa ổn định"
+                        + " sau khi xuất hiện" + (freeFall != null && freeFall > 0 ? " (rơi tự do " + freeFall + " tick lúc thả giữ tốc độ)" : "")
+                        + ": số phanh không phản ánh vật lý xe (ADR-083)"};
             }
             switch (st[0]) {
                 case "CONFLICTING" -> conflicts.add(key);
                 case "MISSING" -> missing.add(key);
                 case "NOT_APPLICABLE" -> notApplicable.add(key);
+                case "INVALID" -> invalid.add(key);
                 default -> { }
             }
             Map<String, Object> entry = new LinkedHashMap<>();
@@ -284,8 +297,13 @@ final class RunDatasetWriter {
         out.put("ego_impact_speed_mps", metrics.get("ego_impact_speed_mps"));
         out.put("rms_jerk_raw_mps3", metrics.get("rms_jerk_raw_mps3"));
         out.put("jerk_filter", carla.get("jerk_filtered"));
+        out.put("carla_start", Json.obj("initialization_window_s", INITIALIZATION_WINDOW_S, "brake_onset_t", onset, "brake_during_initialization", earlyBrake,
+                "ego_free_fall_ticks_at_brake_onset", freeFall));
         if (!conflicts.isEmpty()) {
             status.put("objectives", state("CONFLICTING", "outcome.metrics khác evaluation.aeb_result ở: " + String.join(", ", conflicts)));
+        } else if (!invalid.isEmpty()) {
+            status.put("objectives", state("INVALID", "phanh bắt đầu trong " + INITIALIZATION_WINDOW_S + " s đầu lượt CARLA (xem objectives.carla_start): "
+                    + String.join(", ", invalid)));
         } else if (!missing.isEmpty()) {
             status.put("objectives", state("MISSING", "thiếu giá trị dù điều kiện áp dụng có: " + String.join(", ", missing)));
         } else {
@@ -293,6 +311,38 @@ final class RunDatasetWriter {
                     : "không áp dụng (xem state/reason từng objective): " + String.join(", ", notApplicable)));
         }
         return out;
+    }
+
+    /**
+     * Số tick liên tiếp xe ego rơi tự do ({@code az_ms2} &lt; −9 m/s², chỉ còn trọng lực) bắt đầu trong 0,15 s sau {@code onset}: bằng chứng xe còn lơ lửng
+     * khi thả giữ tốc độ để phanh. {@code null} khi không có ground truth của ego.
+     */
+    static Integer freeFallTicksAtBrakeOnset(Table groundTruth, double onset) {
+        if (groundTruth == null) {
+            return null;
+        }
+        int role = groundTruth.columns().indexOf("role");
+        int time = groundTruth.columns().indexOf("sim_time_s");
+        int az = groundTruth.columns().indexOf("az_ms2");
+        if (role < 0 || time < 0 || az < 0) {
+            return null;
+        }
+        int run = 0;
+        boolean seen = false;
+        for (List<Object> row : groundTruth.rows()) {
+            Double t = Json.asDouble(row.get(time));
+            if (!"ego".equals(row.get(role)) || t == null || t < onset - 1e-6 || t > onset + 0.15 + 1e-6) {
+                continue;
+            }
+            seen = true;
+            Double a = Json.asDouble(row.get(az));
+            if (a != null && a < -9.0) {
+                run++;
+            } else if (run > 0) {
+                break;
+            }
+        }
+        return seen ? run : null;
     }
 
     /** Trạng thái của một objective từ điều kiện áp dụng của nó: impact cần va chạm, RMS jerk và quãng phanh cần có phanh. */

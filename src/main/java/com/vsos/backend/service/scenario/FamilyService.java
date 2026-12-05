@@ -1,5 +1,6 @@
 package com.vsos.backend.service.scenario;
 
+import com.vsos.core.aeb.AebParams;
 import com.vsos.core.simulation.LeadVehicleCase;
 import com.vsos.core.simulation.Simulator;
 import com.vsos.backend.common.Vs.InvalidRequestException;
@@ -309,6 +310,49 @@ public class FamilyService {
                         + String.join("; ", late.subList(0, Math.min(5, late.size()))) + (late.size() > 5 ? " và " + (late.size() - 5) + " tổ hợp khác" : "")
                         + ". Giảm khoảng cách ban đầu hoặc tăng chênh lệch tốc độ.");
             }
+            List<String> early = startsInsideAebZone();
+            if (!early.isEmpty()) {
+                throw new InvalidRequestException("Xe ego bắt đầu quá gần xe phía trước: TTC lúc bắt đầu phải từ " + g(MIN_START_TTC_S)
+                        + " s (ngưỡng TTC mặc định " + g(AebParams.DEFAULT.ttcThreshold()) + " s + " + g(START_SETTLE_S)
+                        + " s để xe ổn định sau khi xuất hiện), nếu không AEB phanh ngay đầu lượt: "
+                        + String.join("; ", early.subList(0, Math.min(5, early.size()))) + (early.size() > 5 ? " và " + (early.size() - 5) + " tổ hợp khác" : "")
+                        + ". Tăng khoảng cách ban đầu hoặc giảm chênh lệch tốc độ.");
+            }
+        }
+
+        /** Thời gian đầu lượt để xe ổn định sau khi xuất hiện; cùng cửa sổ khởi tạo 0,5 s của dữ liệu cảm biến (CLAUDE.md mục 7.5, ADR-083). */
+        public static final double START_SETTLE_S = 0.5;
+        /**
+         * TTC lúc bắt đầu tối thiểu của tổ hợp có xe trước trong làn (ADR-083): ngưỡng TTC mặc định + {@link #START_SETTLE_S}. Thấp hơn thì AEB quyết
+         * định phanh trước khi xe ổn định; trên CARLA xe ego lúc đó còn lơ lửng sau khi xuất hiện và cú phanh cho giảm tốc giả (run 285: 29 m/s²).
+         */
+        public static final double MIN_START_TTC_S = AebParams.DEFAULT.ttcThreshold() + START_SETTLE_S;
+
+        /**
+         * Tổ hợp có xe trước trong làn ({@code lateral_overlap_pct} > 0) mà TTC lúc bắt đầu, khoảng cách / (v ego − v xe trước), dưới
+         * {@link #MIN_START_TTC_S}. Xe trước ở làn bên (ca đo phanh oan) không xét.
+         */
+        public List<String> startsInsideAebZone() {
+            List<String> out = new ArrayList<>();
+            if (overlaps().stream().noneMatch(o -> o > 0)) {
+                return out;
+            }
+            for (double ego : new TreeSet<>(egoSpeedsKmh)) {
+                for (double target : new TreeSet<>(targetSpeedsKmh)) {
+                    double closing = (ego - target) / 3.6;
+                    if (closing <= 0) {
+                        continue;
+                    }
+                    for (double dist : new TreeSet<>(initialDistancesM)) {
+                        double ttc = dist / closing;
+                        if (ttc < MIN_START_TTC_S - 1e-9) {
+                            out.add(g(ego) + "/" + g(target) + " km/h cách " + g(dist) + " m (TTC lúc bắt đầu "
+                                    + String.format(java.util.Locale.ROOT, "%.2f", ttc) + " s)");
+                        }
+                    }
+                }
+            }
+            return out;
         }
 
         /**

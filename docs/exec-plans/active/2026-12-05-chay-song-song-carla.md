@@ -158,7 +158,10 @@ tục trong dung sai so với có camera.
 - 05/12/2026 tối: người dùng chốt làm F12/F13 chỉ trên khung trước tiếp xúc và yêu cầu lượt có camera / không camera cho cùng đầu ra → lượt va chạm không
   camera cũng giữ tới khung chốt + 3; F14 cắt cùng cửa sổ vì FORMULA_SPEC_V3 (XLS-F14) định nghĩa khoảng hở "pre-force". Deploy `d7e33fd1` lúc 22:46:59.
 - Rủi ro mở (thêm 05/12/2026): ca CCRb dao động số liên tục giữa các lượt cùng `.xosc` (277: vận tốc va chạm 7,58–7,72 m/s, T_AEB trùng) dù xe mục tiêu dùng
-  ground truth; lệch bắt đầu từ tốc độ chạy đều ở tick đầu. Cần đo thêm trước khi so regression ca CCRb sát dung sai.
+  ground truth; lệch bắt đầu từ tốc độ chạy đều ở tick đầu. Cần đo thêm trước khi so regression ca CCRb sát dung sai. → Ghi TD-71; hồi quy không so dung sai
+  số liên tục nên không lật kết luận; mục 3b của exec plan chạy baseline có khối cập nhật.
+- 05/12/2026 khuya: run 285 / 289 phanh ở 0,3 s khi xe ego còn lơ lửng sau khi xuất hiện (giữ tốc độ bằng `enable_constant_velocity`) → rơi tự do 5 tick rồi
+  dừng gấp 29 m/s². Người dùng chọn chặn + gắn cờ ([ADR-083](../../adr/ADR-083-bat-dau-ngoai-vung-aeb-va-co-phanh-khoi-tao-carla.md)); sửa adapter để ở TD-70.
 
 ## Kiểm chứng
 
@@ -256,6 +259,7 @@ camera (như tối ưu/hồi quy); khối dataset dựng bằng `RunDatasetWrite
 - **Dao động sẵn có của CARLA ở CCRb (không do thay đổi này, không do camera):** 277 có T_AEB 1,24 ×12 nhưng vận tốc va chạm 7,58–7,72 m/s (có camera
   7,606–7,623; không camera 7,581–7,721, 2/6 lượt đầu lệch ~0,1), quãng dừng 16,76–16,99 m — vượt dung sai ±0,05 m/s mục 3b ở 2/12 lượt. Tốc độ chạy đều đã
   khác vài phần nghìn từ tick đầu (13,85 / 13,87 m/s, xe mục tiêu dùng ground truth nên không phải radar). Ghi vào rủi ro mở; cần thêm lượt để kết luận nguồn.
-- Ca CCRb dừng kịp (285): F12 29,38 m/s² là giảm tốc thật trong ground truth ngay sau khi phanh lúc 0,3 s — phi thực tế với xe thật, có từ trước, chưa xử lý.
+- Ca CCRb dừng kịp (285): F12 29,38 m/s² là giảm tốc thật trong ground truth ngay sau khi phanh lúc 0,3 s — phi thực tế với xe thật, có từ trước. Nguyên nhân và
+  cách xử lý: ADR-083 (chặn biến thể TTC lúc bắt đầu < 2 s, gắn cờ objective khi phanh trong 0,5 s đầu), TD-70.
 - **Deploy 22:46:59:** production `feat/carla-giai-doan-1` @ `d7e33fd1` (backend tắt 22:39:27–22:46:59, ~7,5 phút; không đổi frontend), log 0 ERROR;
   `api.vehicsim.com/health` và `vehicsim.com/login` 200. Run đã lưu giữ số `d_*` `/1`; run mới ghi `/2`.

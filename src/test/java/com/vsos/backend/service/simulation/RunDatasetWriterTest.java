@@ -99,6 +99,36 @@ class RunDatasetWriterTest {
     }
 
     @Test
+    void brakingThatStartsBeforeTheCarlaCarHasSettledMarksEveryObjectiveInvalidButKeepsTheValues(@TempDir Path folder) throws IOException {
+        // Run 285: AEB phanh ở 0,3 s, xe ego còn lơ lửng sau khi xuất hiện — rơi tự do khi thả giữ tốc độ rồi giảm tốc giả 29 m/s² (ADR-083).
+        writeSensors(folder, true, 0);
+        Files.writeString(folder.resolve("sensors/ground_truth.csv"), GT_HEADER + "\n"
+                + "1,0.29,10,ego,vehicle.x,0.0,0.0,8.0,0.0,0.0,0.0,0.0,16.67\n"
+                + "2,0.3,10,ego,vehicle.x,0.2,0.0,7.9,0.0,0.0,0.0,-9.797,16.68\n"
+                + "3,0.31,10,ego,vehicle.x,0.4,0.0,7.8,0.0,0.0,0.0,-9.797,16.68\n"
+                + "4,0.32,10,ego,vehicle.x,0.6,0.0,7.7,0.0,0.0,0.0,-9.797,16.69\n"
+                + "5,0.33,10,ego,vehicle.x,0.8,0.0,7.7,0.0,0.0,0.0,-2.75,16.5\n");
+        Map<String, Object> early = result(false, true);
+        metrics(early).put("brake_onset_t", 0.3);
+        evaluation(early).put("brake_onset_t", 0.3);
+        Map<String, Object> block = RunDatasetWriter.build(run(), bundle(), aebVersion("BASELINE"), early, folder, null);
+
+        Map<String, Object> objectives = map(block, "objectives");
+        for (String key : List.of("rms_jerk_mps3", "impact_speed_mps", "stopping_distance_m")) {
+            assertThat(map(objectives, key)).as(key).containsEntry("state", "INVALID").containsEntry("consistent", true);
+            assertThat((String) map(objectives, key).get("reason")).contains("0.5 s đầu lượt CARLA").contains("rơi tự do 3 tick");
+        }
+        assertThat(map(objectives, "impact_speed_mps")).containsEntry("value", 6.067); // số vẫn giữ để xem
+        assertThat(map(objectives, "carla_start")).containsEntry("brake_during_initialization", true).containsEntry("ego_free_fall_ticks_at_brake_onset", 3);
+        assertThat(state(block, "objectives")).isEqualTo("INVALID");
+
+        // phanh từ 0,5 s trở đi (hoặc không phanh) thì không đánh dấu
+        Map<String, Object> settled = RunDatasetWriter.build(run(), bundle(), aebVersion("BASELINE"), result(false, true), folder, null);
+        assertThat(map(map(settled, "objectives"), "carla_start")).containsEntry("brake_during_initialization", false);
+        assertThat(state(settled, "objectives")).isEqualTo("OK");
+    }
+
+    @Test
     void signalQualityMasksInitialisationImplausibleAndPostContactRowsWithoutTouchingRawData(@TempDir Path folder) throws IOException {
         writeSensors(folder, true, 1);
         Map<String, Object> block = RunDatasetWriter.build(run(), bundle(), aebVersion("BASELINE"), result(false, true), folder, null);
@@ -333,7 +363,7 @@ class RunDatasetWriterTest {
         metrics.put("rms_jerk_mps3", 17.68);
         metrics.put("stopping_distance_m", 17.518);
         metrics.put("ego_initial_speed_mps", 13.889);
-        metrics.put("brake_onset_t", 0.1);
+        metrics.put("brake_onset_t", 0.5); // biên cửa sổ khởi tạo: còn hợp lệ (ADR-083); ca phanh sớm hơn có test riêng
         Map<String, Object> aebResult = new LinkedHashMap<>(metrics);
         if (disagree) {
             aebResult.put("rms_jerk_mps3", 12.0);

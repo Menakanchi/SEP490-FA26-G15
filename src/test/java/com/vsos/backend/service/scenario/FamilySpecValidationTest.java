@@ -96,6 +96,24 @@ class FamilySpecValidationTest {
     }
 
     @Test
+    void leadVehicleSpecRejectsAStartInsideTheAebZoneButNotForAnAdjacentLaneTarget() {
+        // Run 285: 60 / 35 km/h cách 10 m → TTC lúc bắt đầu 1,44 s < 1,5 + 0,5 s: AEB phanh ngay đầu lượt, khi xe CARLA chưa ổn định (ADR-083)
+        var inPath = new FamilyService.LeadFamilySpec("test", "", "CCRB", List.of(60.0), List.of(35.0), List.of(10.0),
+                List.of(-8.0), List.of(100.0), List.of("RAIN"), List.of("DAY"));
+        assertThatThrownBy(inPath::validate).isInstanceOf(InvalidRequestException.class)
+                .hasMessageContaining("TTC lúc bắt đầu phải từ 2 s").hasMessageContaining("60/35 km/h cách 10 m (TTC lúc bắt đầu 1.44 s)");
+        // xe trước ở làn bên (ca đo phanh oan): không xét
+        var adjacent = new FamilyService.LeadFamilySpec("test", "", "CCRB", List.of(60.0), List.of(35.0), List.of(10.0),
+                List.of(-8.0), List.of(-50.0), List.of("RAIN"), List.of("DAY"));
+        assertThatCode(adjacent::validate).doesNotThrowAnyException();
+        // 50 / 35 km/h cách 10 m: TTC 2,4 s, hợp lệ (run 277)
+        var later = new FamilyService.LeadFamilySpec("test", "", "CCRB", List.of(50.0), List.of(35.0), List.of(10.0),
+                List.of(-8.0), List.of(100.0), List.of("RAIN"), List.of("DAY"));
+        assertThatCode(later::validate).doesNotThrowAnyException();
+        assertThat(FamilyService.LeadFamilySpec.MIN_START_TTC_S).isEqualTo(2.0);
+    }
+
+    @Test
     void leadVehicleSpecRejectsOverflowingVariantProduct() {
         var ego = IntStream.range(0, 2000).mapToDouble(i -> 80.0 + i * 0.01).boxed().toList();
         var distance = IntStream.range(0, 2000).mapToDouble(i -> 5.0 + i * 0.01).boxed().toList();

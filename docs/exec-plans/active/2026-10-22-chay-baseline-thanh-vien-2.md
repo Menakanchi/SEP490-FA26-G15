@@ -221,6 +221,11 @@ Chi tiết và bảng đầy đủ ở [ADR-043](../../adr/ADR-043-perception-tu
 
 ## 3b. Dung sai chạy lặp trên `-xosc6` — chốt 13/11/2026
 
+> **Cập nhật 05/12/2026 (ca xe phía trước, `-xosc16`):** dung sai dưới đây đo trên người đi bộ. Ca CCRb `.xosc` run 277 (e-tron 50 km/h sau xe 35 km/h
+> cách 10 m, mưa), 12 lượt CARLA thật: sự kiện rời rạc trùng (T_AEB 1,24 ×12) nhưng vận tốc va chạm 7,58–7,72 m/s (khoảng 0,14, vượt ±0,05 ở 2/12 lượt),
+> quãng dừng 16,76–16,99 m, RMS jerk 14,1–14,5; ca 281, 278, 290 trùng trong 0,01. Lệch bắt đầu từ tốc độ giữ đều ở tick đầu, không do camera, không do
+> radar (ca xe dùng ground truth). Chưa đặt dung sai riêng cho CCRb — xem TD-71 (và TD-70, xe lơ lửng trong pha giữ tốc độ).
+
 CARLA 0.9.16 thật, e-tron, seed 48846, `.xosc` v6 (radar, vận tốc va chạm tương đối, RMS jerk lọc Euro NCAP từ T_AEB — ADR-043, ADR-052), mỗi ca 5 lần
 (`worker/repeat_xosc.py`, `data/v6-final-20261113/repeat-*`):
 
