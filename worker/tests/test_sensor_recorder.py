@@ -6,6 +6,7 @@ import math
 from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
 import sensor_recorder
 
 
@@ -251,13 +252,13 @@ def test_camera_frames_are_compressed_off_the_callback_and_all_saved_after_detac
 
 
 def test_camera_png_keeps_the_colours_and_never_leaves_a_partial_file(tmp_path) -> None:
-    from PIL import Image
+    pil_image = pytest.importorskip("PIL.Image")  # CI chỉ cài pytest và ruff; Pillow có trong venv CARLA
 
     # carla.Image.raw_data là BGRA: một điểm đỏ thuần phải ra (255, 0, 0) trong PNG.
     raw = bytes([0, 0, 255, 255]) * 6
     path = tmp_path / "104029731.png"
     sensor_recorder.save_camera_png(SimpleNamespace(width=3, height=2, raw_data=raw), str(path))
-    with Image.open(path) as image:
+    with pil_image.open(path) as image:
         assert image.mode == "RGB" and image.size == (3, 2) and image.getpixel((1, 1)) == (255, 0, 0)
     assert sorted(p.name for p in tmp_path.iterdir()) == ["104029731.png"]  # không còn .tmp.png
 
