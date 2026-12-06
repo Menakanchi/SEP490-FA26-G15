@@ -100,7 +100,7 @@ class RunDatasetWriterTest {
 
     @Test
     void brakingThatStartsBeforeTheCarlaCarHasSettledMarksEveryObjectiveInvalidButKeepsTheValues(@TempDir Path folder) throws IOException {
-        // Run 285: AEB phanh ở 0,3 s, xe ego còn lơ lửng sau khi xuất hiện — rơi tự do khi thả giữ tốc độ rồi giảm tốc giả 29 m/s² (ADR-083).
+        // Run 285: AEB phanh ở 0,3 s, xe ego còn lơ lửng sau khi xuất hiện — rơi tự do khi thả giữ tốc độ rồi giảm tốc giả 29 m/s² (ADR-086).
         writeSensors(folder, true, 0);
         Files.writeString(folder.resolve("sensors/ground_truth.csv"), GT_HEADER + "\n"
                 + "1,0.29,10,ego,vehicle.x,0.0,0.0,8.0,0.0,0.0,0.0,0.0,16.67\n"
@@ -363,7 +363,7 @@ class RunDatasetWriterTest {
         metrics.put("rms_jerk_mps3", 17.68);
         metrics.put("stopping_distance_m", 17.518);
         metrics.put("ego_initial_speed_mps", 13.889);
-        metrics.put("brake_onset_t", 0.5); // biên cửa sổ khởi tạo: còn hợp lệ (ADR-083); ca phanh sớm hơn có test riêng
+        metrics.put("brake_onset_t", 0.5); // biên cửa sổ khởi tạo: còn hợp lệ (ADR-086); ca phanh sớm hơn có test riêng
         Map<String, Object> aebResult = new LinkedHashMap<>(metrics);
         if (disagree) {
             aebResult.put("rms_jerk_mps3", 12.0);

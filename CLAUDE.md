@@ -13,7 +13,7 @@ kiểm tra luồng và xử lý những bẫy vận hành đã gặp; dùng chun
 > DB đã có dữ liệu: sao lưu rồi chạy theo thứ tự [033](database/mysql/migrations/033_2026-12-01_an-model-xe-tach-khoi-ho-tro.sql) (`is_hidden`),
 > [034](database/mysql/migrations/034_2026-12-01_ung-vien-toi-uu-chua-chon-ve-ban-thu.sql) (chỉ sửa dữ liệu: phiên bản AEB từ trial tối ưu chưa được chọn về DRAFT),
 > [035](database/mysql/migrations/035_2026-12-01_account_requests.sql), [036](database/mysql/migrations/036_2026-12-01_account_request_delivery.sql) (yêu cầu cấp tài khoản),
-> [037](database/mysql/migrations/037_2026-12-01_simulation_run_repetition_index.sql) (chỉ mục), [038](database/mysql/migrations/038_2026-12-01_task_report_attachments.sql) (tệp kèm báo cáo, lên 45 bảng) và [039](database/mysql/migrations/039_2026-12-01_ho-kich-ban-chay-kem-aeb-tat.sql) (`scenarios.run_aeb_off`: họ lưu thiết lập chạy kèm lượt AEB tắt). Thiếu 035 thì đăng nhập lỗi vì entity `User` đọc `personal_email`, `must_change_password`; thiếu 039 thì tạo / sửa họ lỗi.
+> [037](database/mysql/migrations/037_2026-12-01_simulation_run_repetition_index.sql) (chỉ mục), [038](database/mysql/migrations/038_2026-12-01_task_report_attachments.sql) (tệp kèm báo cáo, lên 45 bảng) và [040](database/mysql/migrations/040_2026-12-01_ho-kich-ban-chay-kem-aeb-tat.sql) (`scenarios.run_aeb_off`: họ lưu thiết lập chạy kèm lượt AEB tắt). Thiếu 035 thì đăng nhập lỗi vì entity `User` đọc `personal_email`, `must_change_password`; thiếu 040 thì tạo / sửa họ lỗi.
 > Cấp tài khoản cần SMTP thật (mật khẩu ban đầu chỉ gửi qua email); không đặt `app.account-provisioning.demo-password` ở production.
 
 > **Bắt buộc sau khi pull (26/11/2026, [ADR-065](docs/adr/ADR-065-khoi-dataset-trong-result-json.md), [ADR-067](docs/adr/ADR-067-api-failure-analysis-v3-va-4-bang-fa-json.md)):**
@@ -222,7 +222,7 @@ Chi tiết thao tác và API ở [CARLA local](docs/vehicsim/carla-local.md).
   Từ 05/12/2026 `video.mp4` do backend ghép sau khi trả khóa CARLA (`CarlaVideoService`, log `video.log`); web báo "đang ghép" trong lúc chờ.
   Lượt va chạm có camera quay thêm 2 s cho video (`sensors/frames_tail.csv`); lượt tối ưu/hồi quy không ghi camera. Mọi lượt va chạm cắt CSV đo ở khung chốt + 3
   (`evaluation_end.json`) nên có camera hay không đều cùng đầu ra; F12/F13/F14 chỉ dùng khung trước tiếp xúc
-  ([ADR-082](docs/adr/ADR-082-video-carla-doan-duoi-va-camera-theo-muc-dich.md)).
+  ([ADR-085](docs/adr/ADR-085-video-carla-doan-duoi-va-camera-theo-muc-dich.md)).
 - Xem CSV/ảnh trong `sensors/frames.csv`, `ground_truth.csv`, `collisions.json`, `summary.json`, `camera/*.png`
   (recorder có thể đặt trong thư mục con theo lượt). Không ghi camera thì không có RGB/video để hiển thị.
 - Mô phỏng hoàn tất và AEB không đạt là hai trạng thái khác nhau. Worker có thể thoát 0 dù phát hiện va chạm.

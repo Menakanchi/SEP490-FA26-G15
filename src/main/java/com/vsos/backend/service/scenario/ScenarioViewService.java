@@ -51,7 +51,7 @@ public class ScenarioViewService {
             out.add(Json.obj(
                     "id", f.lng("id"), "code", f.str("code"), "name", f.str("name"), "description", f.str("description"), "category", f.str("category"),
                     "version", bases.size(), "version_count", bases.size(), "base_version_id", baseId,
-                    // Thiết lập chạy kèm lượt AEB tắt của họ (migration 039); chưa có cột thì coi là bật.
+                    // Thiết lập chạy kèm lượt AEB tắt của họ (migration 040); chưa có cột thì coi là bật.
                     "run_aeb_off", !Boolean.FALSE.equals(f.boolOrNull("run_aeb_off")),
                     "variants", variantIds.size(), "risk_counts", FamilyService.riskCounts(variantRows),
                     "parameter_space", Json.asMap(base.json("scenario_ir_json").get("parameter_space")),

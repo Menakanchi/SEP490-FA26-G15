@@ -87,7 +87,7 @@ vào lõi AEB, nên định danh simulator giữ nguyên); thời gian trung bì
 ## Giai đoạn 1b — Video dài hơn sau va chạm, sửa mất khung, tắt camera lượt tối ưu/hồi quy (05/12/2026)
 
 Người dùng chốt: đoạn đuôi **2 s** sau va chạm; **tắt camera** cho lượt `OPTIMIZATION` và `REGRESSION`; người đi bộ **bật vật lý để CARLA tự tính** (không
-thêm lực giả). Quyết định ở [ADR-082](../../adr/ADR-082-video-carla-doan-duoi-va-camera-theo-muc-dich.md).
+thêm lực giả). Quyết định ở [ADR-085](../../adr/ADR-085-video-carla-doan-duoi-va-camera-theo-muc-dich.md).
 
 1. Sửa mất khung cuối: callback camera chỉ đưa ảnh vào hàng đợi, luồng `camera-writer` nén PNG; gỡ camera ngay như cũ rồi chờ luồng ghi (tối đa 20 s).
 2. Đoạn đuôi: `run_xosc.py --video-tail` (mặc định 2 s, chỉ khi `--camera`) → thuộc tính `video_tail_s` trong `.xosc` runtime. Controller: lõi chốt `COLLISION`
@@ -98,7 +98,7 @@ thêm lực giả). Quyết định ở [ADR-082](../../adr/ADR-082-video-carla-
 > **Cập nhật 05/12/2026 tối (kiểm dữ liệu module 2 → module 3):** lượt va chạm có camera ghi thêm 2 khung ground truth sau tiếp xúc và đủ sự kiện tiếp xúc,
 > lượt không camera thì không (ca xe-xe mất tiếp xúc như run 21 cũ), và số tham khảo F12/F13/F14 bị cú đâm kéo lệch (run 277: 63,82 thay vì 6,38 m/s²). Sửa:
 > (4) mọi lượt va chạm giữ kịch bản tới khung chốt + 3 và cắt CSV đo ở đó, có camera hay không; (5) F12/F13/F14 chỉ dùng ground truth trước tiếp xúc
-> (`run-dataset-derived/2`). Ghi ở ADR-082 mục 4–5; bằng chứng ở mục Kiểm chứng.
+> (`run-dataset-derived/2`). Ghi ở ADR-085 mục 4–5; bằng chứng ở mục Kiểm chứng.
 
 **Xong khi (CARLA thật):** (a) ca va chạm (run 243): sự kiện rời rạc trùng code cũ, `frames.csv` cùng số dòng và `summary.json` trong dung sai, video dài hơn
 ~2 s, xem cảnh người đi bộ; (b) ca dừng (run 249) chạy liên tiếp có ghép song song: đủ ~135 khung; (c) cùng ca, tắt camera: sự kiện rời rạc trùng, số liên
@@ -161,7 +161,7 @@ tục trong dung sai so với có camera.
   ground truth; lệch bắt đầu từ tốc độ chạy đều ở tick đầu. Cần đo thêm trước khi so regression ca CCRb sát dung sai. → Ghi TD-71; hồi quy không so dung sai
   số liên tục nên không lật kết luận; mục 3b của exec plan chạy baseline có khối cập nhật.
 - 05/12/2026 khuya: run 285 / 289 phanh ở 0,3 s khi xe ego còn lơ lửng sau khi xuất hiện (giữ tốc độ bằng `enable_constant_velocity`) → rơi tự do 5 tick rồi
-  dừng gấp 29 m/s². Người dùng chọn chặn + gắn cờ ([ADR-083](../../adr/ADR-083-bat-dau-ngoai-vung-aeb-va-co-phanh-khoi-tao-carla.md)); sửa adapter để ở TD-70.
+  dừng gấp 29 m/s². Người dùng chọn chặn + gắn cờ ([ADR-086](../../adr/ADR-086-bat-dau-ngoai-vung-aeb-va-co-phanh-khoi-tao-carla.md)); sửa adapter để ở TD-70.
 
 ## Kiểm chứng
 
@@ -241,7 +241,7 @@ CSV 389–392 dòng).
 khối dataset OK; chỉ số lõi, `simulated_duration_s`, `telemetry_json` dừng ở mốc lõi chốt. FA V3 offline (`OfflineDiagnosticAnalysis`) trên đúng các bytes đó:
 CCRb va chạm mới 6/6 `RECORDED_CONTACT` đủ, không INVALID/CONFLICTING; run 21 cũ mất tiếp xúc → `COLLISION_EVIDENCE_DISAGREEMENT`. Lệch tìm ra: lượt có
 camera thêm 2 khung ground truth sau tiếp xúc nên F12 ca CCRb AEB bật nhảy 6,4 → 50–64 m/s² (`/1`); lượt không camera (giả lập từ run 277, 281, 290) mất sự
-kiện tiếp xúc như run 21. Sửa ở commit `d7e33fd1` (ADR-082 mục 4–5).
+kiện tiếp xúc như run 21. Sửa ở commit `d7e33fd1` (ADR-085 mục 4–5).
 
 **CARLA thật 22:39:27–22:46:59 (backend tắt; worker và `RunDatasetWriter` của `d7e33fd1`), 32 lượt, mỗi ca có camera (như baseline, ghép video nền) và không
 camera (như tối ưu/hồi quy); khối dataset dựng bằng `RunDatasetWriter.build` thật, rồi FA V3 offline:**
@@ -260,6 +260,6 @@ camera (như tối ưu/hồi quy); khối dataset dựng bằng `RunDatasetWrite
   7,606–7,623; không camera 7,581–7,721, 2/6 lượt đầu lệch ~0,1), quãng dừng 16,76–16,99 m — vượt dung sai ±0,05 m/s mục 3b ở 2/12 lượt. Tốc độ chạy đều đã
   khác vài phần nghìn từ tick đầu (13,85 / 13,87 m/s, xe mục tiêu dùng ground truth nên không phải radar). Ghi vào rủi ro mở; cần thêm lượt để kết luận nguồn.
 - Ca CCRb dừng kịp (285): F12 29,38 m/s² là giảm tốc thật trong ground truth ngay sau khi phanh lúc 0,3 s — phi thực tế với xe thật, có từ trước. Nguyên nhân và
-  cách xử lý: ADR-083 (chặn biến thể TTC lúc bắt đầu < 2 s, gắn cờ objective khi phanh trong 0,5 s đầu), TD-70.
+  cách xử lý: ADR-086 (chặn biến thể TTC lúc bắt đầu < 2 s, gắn cờ objective khi phanh trong 0,5 s đầu), TD-70.
 - **Deploy 22:46:59:** production `feat/carla-giai-doan-1` @ `d7e33fd1` (backend tắt 22:39:27–22:46:59, ~7,5 phút; không đổi frontend), log 0 ERROR;
   `api.vehicsim.com/health` và `vehicsim.com/login` 200. Run đã lưu giữ số `d_*` `/1`; run mới ghi `/2`.

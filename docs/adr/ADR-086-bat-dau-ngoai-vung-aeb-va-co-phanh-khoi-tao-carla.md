@@ -1,9 +1,9 @@
-# ADR-083 — Biến thể xe phía trước không bắt đầu trong vùng kích hoạt AEB; gắn cờ objective khi CARLA phanh trong pha khởi tạo
+# ADR-086 — Biến thể xe phía trước không bắt đầu trong vùng kích hoạt AEB; gắn cờ objective khi CARLA phanh trong pha khởi tạo
 
 **Trạng thái:** Proposed 05/12/2026 — người dùng chọn "chặn + gắn cờ", không đổi hành vi CARLA.
 **Liên quan:** [ADR-065](ADR-065-khoi-dataset-trong-result-json.md) (khối dataset), [ADR-050](ADR-050-mo-category-xe-phia-truoc-bo-dong-hoc.md) (CCR),
 [ADR-053](ADR-053-xosc7-dieu-khien-toc-do-vung-thap.md) / [ADR-060](ADR-060-nguong-dat-toc-do-theo-ban-dap.md) (dừng gấp, đặt tốc độ),
-[ADR-082](ADR-082-video-carla-doan-duoi-va-camera-theo-muc-dich.md); nợ gốc ở TD-70 ([tech-debt-tracker](../exec-plans/tech-debt-tracker.md)).
+[ADR-085](ADR-085-video-carla-doan-duoi-va-camera-theo-muc-dich.md); nợ gốc ở TD-70 ([tech-debt-tracker](../exec-plans/tech-debt-tracker.md)).
 
 ## Bối cảnh
 

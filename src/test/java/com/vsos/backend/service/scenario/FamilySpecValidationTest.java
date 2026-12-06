@@ -97,7 +97,7 @@ class FamilySpecValidationTest {
 
     @Test
     void leadVehicleSpecRejectsAStartInsideTheAebZoneButNotForAnAdjacentLaneTarget() {
-        // Run 285: 60 / 35 km/h cách 10 m → TTC lúc bắt đầu 1,44 s < 1,5 + 0,5 s: AEB phanh ngay đầu lượt, khi xe CARLA chưa ổn định (ADR-083)
+        // Run 285: 60 / 35 km/h cách 10 m → TTC lúc bắt đầu 1,44 s < 1,5 + 0,5 s: AEB phanh ngay đầu lượt, khi xe CARLA chưa ổn định (ADR-086)
         var inPath = new FamilyService.LeadFamilySpec("test", "", "CCRB", List.of(60.0), List.of(35.0), List.of(10.0),
                 List.of(-8.0), List.of(100.0), List.of("RAIN"), List.of("DAY"));
         assertThatThrownBy(inPath::validate).isInstanceOf(InvalidRequestException.class)

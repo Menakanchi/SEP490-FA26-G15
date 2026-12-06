@@ -245,7 +245,7 @@ final class RunDatasetWriter {
     }
 
     /**
-     * C08: mỗi objective có trạng thái riêng; null không mặc định là "không áp dụng". ADR-083: run CARLA phanh bắt đầu trong
+     * C08: mỗi objective có trạng thái riêng; null không mặc định là "không áp dụng". ADR-086: run CARLA phanh bắt đầu trong
      * {@link #INITIALIZATION_WINDOW_S} đầu lượt thì objective đang OK chuyển INVALID (giữ số để xem) — xe ego chưa ổn định sau khi xuất hiện, cú phanh
      * cho giảm tốc giả (run 285: rơi tự do 5 tick rồi 29 m/s²). FA đọc thành JSON_OBJECTIVE_PRODUCER_QUALITY_REJECTED.
      */
@@ -275,7 +275,7 @@ final class RunDatasetWriter {
             } else if (earlyBrake && "OK".equals(st[0])) {
                 st = new String[] {"INVALID", "phanh bắt đầu ở t = " + onset + " s, trong " + INITIALIZATION_WINDOW_S + " s đầu lượt CARLA khi xe ego chưa ổn định"
                         + " sau khi xuất hiện" + (freeFall != null && freeFall > 0 ? " (rơi tự do " + freeFall + " tick lúc thả giữ tốc độ)" : "")
-                        + ": số phanh không phản ánh vật lý xe (ADR-083)"};
+                        + ": số phanh không phản ánh vật lý xe (ADR-086)"};
             }
             switch (st[0]) {
                 case "CONFLICTING" -> conflicts.add(key);
