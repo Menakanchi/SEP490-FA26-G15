@@ -9,6 +9,10 @@ kiểm tra luồng và xử lý những bẫy vận hành đã gặp; dùng chun
 > [hướng dẫn cập nhật](docs/vehicsim/huong-dan-cap-nhat-sau-doi-ten-goi.md) và tra mục 7 của
 > [quy tắc đặt tên](docs/vehicsim/quy-tac-dat-ten.md) để đổi `package`/`import`.
 
+> **Bắt buộc sau khi pull (04/12/2026, [ADR-084](docs/adr/ADR-084-go-thanh-vien-project-bo-giao-task-va-ngay-bat-dau.md)):** DB đã có: sao lưu rồi chạy
+> [migration 039](database/mysql/migrations/039_2026-12-04_task_started_at.sql) (cột `workspace_tasks.started_at`, ngày bắt đầu tính từ lúc có người phụ trách); thiếu 039 thì
+> backend lỗi khi đọc / giao task. DB dựng mới từ `01_schema.sql` đã có cột này. Thứ tự chạy theo số: 039 này, rồi 040 (khối 01/12 bên dưới).
+
 > **Bắt buộc sau khi pull (01/12/2026, [ADR-080](docs/adr/ADR-080-an-model-xe-tach-khoi-ho-tro.md), [ADR-081](docs/adr/ADR-081-cap-tai-khoan-hang-loat-kich-hoat.md)):**
 > DB đã có dữ liệu: sao lưu rồi chạy theo thứ tự [033](database/mysql/migrations/033_2026-12-01_an-model-xe-tach-khoi-ho-tro.sql) (`is_hidden`),
 > [034](database/mysql/migrations/034_2026-12-01_ung-vien-toi-uu-chua-chon-ve-ban-thu.sql) (chỉ sửa dữ liệu: phiên bản AEB từ trial tối ưu chưa được chọn về DRAFT),

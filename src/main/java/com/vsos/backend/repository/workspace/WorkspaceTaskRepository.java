@@ -21,7 +21,7 @@ import java.util.List;
 public class WorkspaceTaskRepository {
 
     private static final String COLUMNS = """
-            SELECT t.id, t.title, t.description, t.priority, t.status, t.progress_pct, t.due_date, t.created_date, t.updated_at,
+            SELECT t.id, t.title, t.description, t.priority, t.status, t.progress_pct, t.due_date, t.created_date, t.updated_at, t.started_at,
                    (t.due_date IS NOT NULL AND t.due_date < CURDATE() AND t.status <> 'DONE') AS overdue,
                    a.id AS assignee_id, CONCAT_WS(' ', a.last_name, a.middle_name, a.first_name) AS assignee_name, a.email AS assignee_email,
                    p.id AS project_id, p.name AS project_name,
@@ -50,8 +50,17 @@ public class WorkspaceTaskRepository {
      * Task của workspace, lọc tuỳ chọn theo trạng thái / người nhận ({@code assigneeId = 0} = chưa giao ai), sắp theo {@link #ORDER}.
      */
     public List<TaskItem> list(long workspaceId, String status, Long assigneeId) {
+        return list(workspaceId, status, assigneeId, null);
+    }
+
+    /** Như trên, thêm lọc theo project ({@code projectId} null = mọi task của workspace). */
+    public List<TaskItem> list(long workspaceId, String status, Long assigneeId, Long projectId) {
         StringBuilder sql = new StringBuilder(SELECT).append(" WHERE t.workspace_id = ?");
         List<Object> args = new ArrayList<>(List.of(workspaceId));
+        if (projectId != null) {
+            sql.append(" AND t.project_id = ?");
+            args.add(projectId);
+        }
         if (status != null) {
             sql.append(" AND t.status = ?");
             args.add(status);
@@ -131,19 +140,27 @@ public class WorkspaceTaskRepository {
 
     public long insert(long workspaceId, Long projectId, String title, String description, String priority, String status, int progressPct,
                        Long assigneeId, long createdBy, LocalDate dueDate) {
+        // Ngày bắt đầu = lúc có người phụ trách: task tạo không giao ai thì NULL, giao ngay khi tạo thì bắt đầu từ bây giờ (ADR-084).
         return db.insert("""
                 INSERT INTO workspace_tasks (workspace_id, project_id, title, description, priority, status, progress_pct,
-                                             assigned_to_user_id, created_by_user_id, due_date)
-                VALUES (?,?,?,?,?,?,?,?,?,?)
+                                             assigned_to_user_id, started_at, created_by_user_id, due_date)
+                VALUES (?,?,?,?,?,?,?,?,""" + (assigneeId == null ? "NULL" : "CURRENT_TIMESTAMP") + """
+                ,?,?)
                 """, workspaceId, projectId, title, description, priority, status, progressPct, assigneeId, createdBy, dueDate);
     }
 
+    /**
+     * Sửa task. {@code assigneeChanged}: người nhận vừa đổi (chưa giao → có người, hoặc người này → người khác) thì tính lại ngày bắt đầu
+     * từ bây giờ, bỏ người nhận thì ngày bắt đầu về NULL; người nhận giữ nguyên thì giữ ngày bắt đầu (ADR-084).
+     */
     public void update(long workspaceId, long taskId, Long projectId, String title, String description, String priority, String status,
-                       int progressPct, Long assigneeId, LocalDate dueDate) {
+                       int progressPct, Long assigneeId, LocalDate dueDate, boolean assigneeChanged) {
+        String started = !assigneeChanged ? "" : assigneeId == null ? ", started_at = NULL" : ", started_at = CURRENT_TIMESTAMP";
         db.update("""
                 UPDATE workspace_tasks
                    SET project_id = ?, title = ?, description = ?, priority = ?, status = ?, progress_pct = ?,
-                       assigned_to_user_id = ?, due_date = ?
+                       assigned_to_user_id = ?, due_date = ?""" + started + """
+
                  WHERE workspace_id = ? AND id = ?
                 """, projectId, title, description, priority, status, progressPct, assigneeId, dueDate, workspaceId, taskId);
     }
@@ -164,11 +181,12 @@ public class WorkspaceTaskRepository {
                 r.isNull("assignee_id") ? null : new UserRef(r.lng("assignee_id"), r.str("assignee_name"), r.str("assignee_email")),
                 r.isNull("project_id") ? null : new ProjectRef(r.lng("project_id"), r.str("project_name")),
                 new UserRef(r.lng("creator_id"), r.str("creator_name"), r.str("creator_email")),
-                toDate(r.get("due_date")), r.bool("overdue"), (int) r.lng("report_count"), r.ts("created_date"), r.ts("updated_at"));
+                toDate(r.get("due_date")), r.bool("overdue"), (int) r.lng("report_count"), r.ts("created_date"), r.ts("updated_at"),
+                r.ts("started_at"));
     }
 
     /** Cột DATE: driver MySQL trả {@code java.sql.Date} hoặc {@code LocalDate} tuỳ cấu hình. */
-    static LocalDate toDate(Object value) {
+    public static LocalDate toDate(Object value) {
         if (value == null) {
             return null;
         }

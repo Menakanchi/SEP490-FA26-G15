@@ -113,6 +113,94 @@ public class ProjectRepository {
         return db.first("SELECT id, workspace_id FROM projects WHERE id = ? FOR UPDATE", projectId);
     }
 
+    private static final String FULL_NAME = "CONCAT_WS(' ', %1$s.last_name, %1$s.middle_name, %1$s.first_name)";
+
+    /** Thành viên đã được thêm vào project, mới thêm trước. */
+    public List<Row> projectMembers(long projectId) {
+        return db.list("""
+                SELECT u.id AS user_id, %s AS full_name, u.email, r.code AS role, pm.joined_at, %s AS added_by_name
+                  FROM project_members pm
+                  JOIN users u ON u.id = pm.user_id
+                  JOIN roles r ON r.id = u.role_id
+                  LEFT JOIN users a ON a.id = pm.added_by_user_id
+                 WHERE pm.project_id = ?
+                 ORDER BY pm.joined_at DESC, pm.id DESC
+                """.formatted(FULL_NAME.formatted("u"), FULL_NAME.formatted("a")), projectId);
+    }
+
+    /** Thành viên đang hoạt động của workspace mà chưa nằm trong project. */
+    public List<Row> memberCandidates(long projectId, long workspaceId) {
+        return db.list("""
+                SELECT u.id AS user_id, %s AS full_name, u.email, r.code AS role
+                  FROM workspace_members wm
+                  JOIN users u ON u.id = wm.user_id
+                  JOIN roles r ON r.id = u.role_id
+                 WHERE wm.workspace_id = ? AND u.is_active = TRUE
+                   AND NOT EXISTS (SELECT 1 FROM project_members pm WHERE pm.project_id = ? AND pm.user_id = u.id)
+                 ORDER BY full_name, u.id
+                """.formatted(FULL_NAME.formatted("u")), workspaceId, projectId);
+    }
+
+    /** Khoá dòng thành viên workspace đang hoạt động; false nếu người này không còn trong workspace. */
+    public boolean lockActiveWorkspaceMemberAccount(long workspaceId, long userId) {
+        return db.first("""
+                SELECT 1 AS ok FROM workspace_members wm JOIN users u ON u.id = wm.user_id
+                 WHERE wm.workspace_id = ? AND wm.user_id = ? AND u.is_active = TRUE FOR UPDATE
+                """, workspaceId, userId) != null;
+    }
+
+    /**
+     * Thêm một thành viên; true nếu vừa thêm, false nếu người này đã ở trong project (giữ nguyên dòng cũ, không báo lại).
+     * Gọi khi đã khoá dòng project ({@link #lockProject}) nên hai lượt thêm cùng lúc không chen nhau.
+     */
+    public boolean addProjectMember(long projectId, long workspaceId, long userId, long addedBy) {
+        if (db.first("SELECT 1 AS ok FROM project_members WHERE project_id = ? AND user_id = ?", projectId, userId) != null) return false;
+        db.update("INSERT INTO project_members (project_id, workspace_id, user_id, added_by_user_id) VALUES (?, ?, ?, ?)",
+                projectId, workspaceId, userId, addedBy);
+        return true;
+    }
+
+    public boolean isProjectMember(long projectId, long userId) {
+        return db.first("SELECT 1 AS ok FROM project_members WHERE project_id = ? AND user_id = ?", projectId, userId) != null;
+    }
+
+    /** Người này có ở workspace không (mọi trạng thái workspace: người đã ở workspace lưu trữ vẫn xem được lịch sử). */
+    public boolean isWorkspaceMember(long workspaceId, long userId) {
+        return db.first("SELECT 1 AS ok FROM workspace_members WHERE workspace_id = ? AND user_id = ?", workspaceId, userId) != null;
+    }
+
+    /** Tên workspace và tên Manager được gán, để viết nội dung thông báo. */
+    public Row workspaceInfo(long workspaceId) {
+        return db.first("""
+                SELECT w.name, %s AS manager_name
+                  FROM workspaces w JOIN users u ON u.id = w.manager_id
+                 WHERE w.id = ?
+                """.formatted(FULL_NAME.formatted("u")), workspaceId);
+    }
+
+    /** Task chưa xong của người này trong project (ADR-084), cũ nhất trước; {@code lock} khoá các dòng khi sắp bỏ người nhận. */
+    public List<Row> openTasksOf(long projectId, long userId, boolean lock) {
+        return db.list("""
+                SELECT t.id, t.title, t.status, t.priority, t.progress_pct, t.due_date, t.started_at,
+                       (t.due_date IS NOT NULL AND t.due_date < CURDATE()) AS overdue
+                  FROM workspace_tasks t
+                 WHERE t.project_id = ? AND t.assigned_to_user_id = ? AND t.status <> 'DONE'
+                 ORDER BY t.id
+                """ + (lock ? " FOR UPDATE" : ""), projectId, userId);
+    }
+
+    /** Bỏ người nhận khỏi task chưa xong của người này trong project; ngày bắt đầu về NULL, tiến độ giữ nguyên. Trả số task. */
+    public int unassignOpenTasksOf(long projectId, long userId) {
+        return db.update("""
+                UPDATE workspace_tasks SET assigned_to_user_id = NULL, started_at = NULL
+                 WHERE project_id = ? AND assigned_to_user_id = ? AND status <> 'DONE'
+                """, projectId, userId);
+    }
+
+    public int removeProjectMember(long projectId, long userId) {
+        return db.update("DELETE FROM project_members WHERE project_id = ? AND user_id = ?", projectId, userId);
+    }
+
     /** Lock membership and workspace state while applying a project management change. */
     public boolean lockActiveWorkspaceMember(long userId, long workspaceId) {
         return db.first("""
@@ -292,6 +380,8 @@ public class ProjectRepository {
                 projectId);
         db.update("DELETE FROM scenarios WHERE project_id = ?", projectId);
         db.update("DELETE FROM aeb_versions WHERE project_id = ? ORDER BY id DESC", projectId);
+        // Thông báo thêm / gỡ thành viên trỏ tới project này; xóa cùng project để người nhận không bấm vào đường dẫn chết.
+        db.update("DELETE FROM notifications WHERE reference_type = 'PROJECT' AND reference_id = ?", projectId);
         db.update("DELETE FROM projects WHERE id = ?", projectId);
         return runIds;
     }

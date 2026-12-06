@@ -57,15 +57,31 @@ class WorkspaceProjectSecurityTest {
                 request(HttpMethod.PATCH, BASE + "/9").contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"New\"}"),
                 request(HttpMethod.POST, BASE + "/9/archive"),
                 request(HttpMethod.POST, BASE + "/9/unarchive"),
+                request(HttpMethod.GET, BASE + "/9/members"),
+                request(HttpMethod.POST, BASE + "/9/members").contentType(MediaType.APPLICATION_JSON).content("{\"user_ids\":[4]}"),
+                request(HttpMethod.GET, BASE + "/9/members/4/open-tasks"),
+                request(HttpMethod.DELETE, BASE + "/9/members/4?confirm_open_tasks=2"),
                 request(HttpMethod.DELETE, BASE + "/9").contentType(MediaType.APPLICATION_JSON).content("{\"confirm_name\":\"Demo\"}"));
     }
-    @Test void onlyManagerCanUseWorkspaceProjectRoutes() throws Exception {
+    /** Thành công của Manager: tạo project 201, xóa project 204, các route còn lại (kể cả xóa thành viên) 200. */
+    private static int managerStatus(MockHttpServletRequestBuilder route) {
+        var built = route.buildRequest(new org.springframework.mock.web.MockServletContext());
+        if (built.getMethod().equals("POST") && built.getRequestURI().equals(BASE)) return 201;
+        if (built.getMethod().equals("DELETE") && built.getRequestURI().equals(BASE + "/9")) return 204;
+        return 200;
+    }
+    /** Chỉ hai route đọc (chi tiết, thành viên) mở cho Kỹ sư / Người duyệt của workspace; mọi route còn lại chỉ Manager. */
+    private static boolean readOnlyRoute(MockHttpServletRequestBuilder route) {
+        var built = route.buildRequest(new org.springframework.mock.web.MockServletContext());
+        return built.getMethod().equals("GET")
+                && (built.getRequestURI().equals(BASE + "/9") || built.getRequestURI().equals(BASE + "/9/members"));
+    }
+    @Test void managerManagesAndWorkspaceMembersOnlyReadProjectDetails() throws Exception {
         for (RoleCode code : RoleCode.values()) for (var route : routes()) {
             int status = mvc.perform(route.with(user(as(code)))).andReturn().getResponse().getStatus();
-            assertThat(status).as("%s %s", code, route).isEqualTo(code == RoleCode.MANAGER
-                    ? (route.buildRequest(new org.springframework.mock.web.MockServletContext()).getRequestURI().equals(BASE)
-                        ? 201 : route.buildRequest(new org.springframework.mock.web.MockServletContext()).getMethod().equals("DELETE") ? 204 : 200)
-                    : 403);
+            boolean allowed = code == RoleCode.MANAGER
+                    || (readOnlyRoute(route) && (code == RoleCode.ENGINEER || code == RoleCode.REVIEWER));
+            assertThat(status).as("%s %s", code, route).isEqualTo(allowed ? managerStatus(route) : 403);
         }
         for (var route : routes()) assertThat(mvc.perform(route).andReturn().getResponse().getStatus()).isEqualTo(401);
     }

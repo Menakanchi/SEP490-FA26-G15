@@ -11,3 +11,29 @@ export function accountRequestNotificationHref(
   if (role === "MANAGER") return `/account-requests?request_id=${id}`;
   return null;
 }
+
+function positiveId(value: number | null | undefined): number | null {
+  return typeof value === "number" && Number.isSafeInteger(value) && value > 0 ? value : null;
+}
+
+/** Thông báo về một project (thêm / gỡ thành viên, ADR-082) dẫn tới trang project trong workspace; thiếu workspace hoặc project thì không dẫn đi đâu. */
+export function projectNotificationHref(
+  notification: Pick<NotificationItem, "reference_type" | "reference_id" | "workspace_id">,
+): string | null {
+  const projectId = positiveId(notification.reference_id);
+  const workspaceId = positiveId(notification.workspace_id);
+  if (notification.reference_type !== "PROJECT" || projectId === null || workspaceId === null) return null;
+  return `/workspace/${workspaceId}/projects/${projectId}`;
+}
+
+/** Đích bấm của một thông báo và nhãn gợi ý; null nếu loại này chưa có trang đích (chỉ đánh dấu đã đọc). */
+export function notificationLink(
+  notification: Pick<NotificationItem, "reference_type" | "reference_id" | "workspace_id">,
+  role: string | undefined,
+): { href: string; label: string } | null {
+  const account = accountRequestNotificationHref(notification, role);
+  if (account) return { href: account, label: "Xem yêu cầu" };
+  const project = projectNotificationHref(notification);
+  if (project) return { href: project, label: "Xem project" };
+  return null;
+}
