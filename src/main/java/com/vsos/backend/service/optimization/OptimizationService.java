@@ -7,7 +7,6 @@ package com.vsos.backend.service.optimization;
 
 
 import com.vsos.backend.common.audit.AuditLog;
-import com.vsos.core.mobo.MoboEngine;
 import com.vsos.core.mobo.MoboProposal;
 import com.vsos.core.mobo.MoboTrial;
 import com.vsos.core.mobo.ParameterBounds;
@@ -222,6 +221,7 @@ public class OptimizationService {
     private final TaskExecutor executor;
     private final AnalysisService analysis;
     private final FailureAnalysisHandoffService handoffs;
+    private final PythonMoboClient moboClient;
 
 
 
@@ -244,7 +244,13 @@ public class OptimizationService {
     public OptimizationService(Db db, Queries queries, RunService runService, AebService aebService,
             RegressionService regressionService, FamilyService familyService, VehicSimProperties props,
             TaskExecutor executor, AnalysisService analysis) {
-        this(db, queries, runService, aebService, regressionService, familyService, props, executor, analysis, null);
+        this(db, queries, runService, aebService, regressionService, familyService, props, executor, analysis, null, null);
+    }
+
+    public OptimizationService(Db db, Queries queries, RunService runService, AebService aebService,
+            RegressionService regressionService, FamilyService familyService, VehicSimProperties props,
+            TaskExecutor executor, AnalysisService analysis, FailureAnalysisHandoffService handoffs) {
+        this(db, queries, runService, aebService, regressionService, familyService, props, executor, analysis, handoffs, null);
     }
 
     @Autowired
@@ -281,7 +287,7 @@ public class OptimizationService {
 
 
             @Qualifier("optimizationExecutor") TaskExecutor executor,
-            AnalysisService analysis, FailureAnalysisHandoffService handoffs) {
+            AnalysisService analysis, FailureAnalysisHandoffService handoffs, PythonMoboClient moboClient) {
 
 
 
@@ -316,6 +322,7 @@ public class OptimizationService {
         this.executor = executor;
         this.analysis = analysis;
         this.handoffs = handoffs;
+        this.moboClient = moboClient;
 
 
 
@@ -1637,7 +1644,7 @@ public class OptimizationService {
 
 
     /**
-     * Đề xuất cấu hình AEB tiếp theo bằng lõi MOBO Java ({@link MoboEngine}, qEHVI); không còn tiến trình Python.
+     * Đề xuất cấu hình AEB tiếp theo bằng thư viện Python BoTorch ({@link PythonMoboClient}, qEHVI).
      * Kết quả có {@code proposed_params}, {@code sampling_source}, {@code acquisition_value} và {@code pareto_trial_numbers}.
      */
     Map<String, Object> proposeCandidate(Row optRun, List<Row> completedTrials, int nInitialPoints) {
@@ -1655,7 +1662,10 @@ public class OptimizationService {
         if (trials.stream().anyMatch(trial -> !bounds.isValid(trial.params()))) {
             throw new IllegalStateException("Stored trial parameters are outside the campaign search space");
         }
-        MoboProposal proposal = new MoboEngine(bounds, nInitialPoints, MOBO_SEED).propose(trials);
+        if (moboClient == null) {
+            throw new IllegalStateException("BoTorch PythonMoboClient is not configured");
+        }
+        MoboProposal proposal = moboClient.propose(bounds, trials, nInitialPoints, MOBO_SEED);
         // Sampling rounds to three decimals; keep narrow/non-grid requested endpoints inside their stored bounds.
         for (String key : ParameterBounds.PARAM_KEYS) {
             proposal.params().put(key, Math.max(bounds.lower(key), Math.min(bounds.upper(key), proposal.params().get(key))));

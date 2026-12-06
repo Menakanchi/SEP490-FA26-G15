@@ -2,14 +2,31 @@ package com.vsos.backend.service.optimization;
 
 import com.vsos.backend.common.Json;
 import com.vsos.backend.repository.common.Row;
+import com.vsos.core.mobo.MoboProposal;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import java.util.*;
 import static org.assertj.core.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 class OptimizationEvidenceTest {
-    private final OptimizationService service=new OptimizationService(null,null,null,null,null,null,null,null,null);
+    private static PythonMoboClient stubMoboClient() {
+        PythonMoboClient client = mock(PythonMoboClient.class);
+        when(client.propose(any(), any(), anyInt(), anyLong())).thenAnswer(inv -> new MoboProposal(
+                new LinkedHashMap<>(Map.of(
+                        "TTC_THRESHOLD", 1.100,
+                        "BRAKE_ACTIVATION_DELAY", 0.155,
+                        "BRAKE_BUILDUP_RATE", 10.5,
+                        "MAX_DECELERATION", 6.5)),
+                MoboProposal.INITIAL_DESIGN, null, List.of()));
+        return client;
+    }
+    private final OptimizationService service=new OptimizationService(null,null,null,null,null,null,null,null,null,null,stubMoboClient());
     private final OptimizationService.BaselineStats baseline=new OptimizationService.BaselineStats(50,0);
     private Map<String,Object> run(boolean braked,boolean collision,Double jerk,Double impact,Double stopping) {
         return Json.obj("status","COMPLETED","end_reason","TARGET_CLEARED","aeb_mode","ON","verdict",collision?"FAIL":"PASS",

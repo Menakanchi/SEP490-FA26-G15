@@ -9,6 +9,10 @@ kiểm tra luồng và xử lý những bẫy vận hành đã gặp; dùng chun
 > [hướng dẫn cập nhật](docs/vehicsim/huong-dan-cap-nhat-sau-doi-ten-goi.md) và tra mục 7 của
 > [quy tắc đặt tên](docs/vehicsim/quy-tac-dat-ten.md) để đổi `package`/`import`.
 
+> **Bắt buộc sau khi pull (06/12/2026, [ADR-087](docs/adr/ADR-087-mobo-chuyen-sang-botorch-python.md)):** bộ tối ưu MOBO chạy bằng
+> Python `BoTorch` (`mobo/engine.py`, `mobo/bridge.py`, cầu nối `vsos-mobo/1`). Chạy một lần để cài `mobo/.venv` (Python ≥ 3.11):
+> Windows `powershell -ExecutionPolicy Bypass -File .\scripts\setup-mobo.ps1`; macOS/Linux `bash scripts/setup-mobo.sh`. Thiếu `mobo/.venv` thì backend vẫn khởi động bình thường nhưng bước chạy tối ưu MOBO sẽ báo lỗi.
+
 > **Bắt buộc sau khi pull (04/12/2026, [ADR-084](docs/adr/ADR-084-go-thanh-vien-project-bo-giao-task-va-ngay-bat-dau.md)):** DB đã có: sao lưu rồi chạy
 > [migration 039](database/mysql/migrations/039_2026-12-04_task_started_at.sql) (cột `workspace_tasks.started_at`, ngày bắt đầu tính từ lúc có người phụ trách); thiếu 039 thì
 > backend lỗi khi đọc / giao task. DB dựng mới từ `01_schema.sql` đã có cột này. Thứ tự chạy theo số: 039 này, rồi 040 (khối 01/12 bên dưới).
@@ -74,7 +78,7 @@ tóm tắt cũ hay số trong một tài liệu đơn lẻ. Ba luật đọc:
 - Đã có: mô tả → sinh biến thể → baseline → phân tích lỗi → candidate chỉnh tay → regression → Reviewer quyết định.
 - Đã có: xuất `.xosc` và chạy ScenarioRunner/CARLA 0.9.16 từ web, ghi kết quả và ảnh/cảm biến theo từng run.
 - Mục tiêu bàn giao 5 màn: thiết kế → chạy baseline → phân tích → **tối ưu AEB** → kiểm thử/phê duyệt.
-  Đã có `OptimizationService` / `MoboEngine`, vòng trial và Pareto; campaign nhận dataset FA v2 + checksum hoặc handoff V3 đủ điều kiện, giữ partition tối ưu/xác minh. V3 thiếu context hợp lệ chỉ dùng chẩn đoán. DB cũ cần migration 023 cho validation nhiều seed. Sensitivity/Robustness còn thiếu.
+  Đã có `OptimizationService` / `PythonMoboClient` (`mobo/engine.py`, BoTorch), vòng trial và Pareto; campaign nhận dataset FA v2 + checksum hoặc handoff V3 đủ điều kiện, giữ partition tối ưu/xác minh. V3 thiếu context hợp lệ chỉ dùng chẩn đoán. DB cũ cần migration 023 cho validation nhiều seed. Sensitivity/Robustness còn thiếu.
 - Phạm vi, điểm nối và nghiệm thu của từng phần nằm trong
   [phân chia 5 thành viên](docs/vehicsim/phan-chia-cong-viec-5-thanh-vien.md).
   Tên người, deadline và tiến độ theo GitHub Issues/Project; không ghi tiến độ cá nhân vào file này.
@@ -96,6 +100,7 @@ Chạy từ thư mục gốc repo; nếu máy mới chưa có `.env`, tạo từ
 
 ```powershell
 Copy-Item .env.example .env
+powershell -ExecutionPolicy Bypass -File .\scripts\setup-mobo.ps1
 Push-Location frontend
 npm ci
 Pop-Location
