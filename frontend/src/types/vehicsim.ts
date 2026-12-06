@@ -973,9 +973,16 @@ export interface WorkspaceSummary {
   member_count: number; project_count: number; pending_report_count: number; created_date: string;
 }
 export interface WorkspaceProject {
+  /** `member_count` = số thành viên đã thêm vào project (không phải số thành viên workspace). */
   id: number; name: string; status: "ACTIVE" | "ARCHIVED"; owner: WorkspaceUserRef; member_count: number; created_date: string;
 }
 export interface WorkspaceDetail { workspace: WorkspaceSummary; projects: WorkspaceProject[] }
+/** Thành viên được Manager thêm vào project (ADR-082): danh sách phân công, không đổi quyền truy cập của thành viên workspace. */
+export interface ProjectMemberItem {
+  user_id: number; full_name: string; email: string; role: WorkspaceMemberRole; joined_at: string; added_by_name: string | null;
+}
+export interface ProjectMemberCandidate { user_id: number; full_name: string; email: string; role: WorkspaceMemberRole }
+export interface ProjectMembers { members: ProjectMemberItem[]; candidates: ProjectMemberCandidate[] }
 export type WorkspaceMemberRole = "ENGINEER" | "REVIEWER";
 export interface WorkspaceMember {
   user_id: number; full_name: string; email: string; role: WorkspaceMemberRole; is_active: boolean; joined_at: string;
@@ -999,6 +1006,13 @@ export interface WorkspaceTask {
   id: number; title: string; description: string | null; priority: TaskPriority; status: TaskStatus; progress_pct: number;
   assignee: WorkspaceUserRef | null; project: { id: number; name: string } | null; created_by: WorkspaceUserRef;
   due_date: string | null; overdue: boolean; report_count: number; created_date: string; updated_at: string;
+  /** Ngày bắt đầu = lúc người phụ trách hiện tại được giao; null khi chưa có người phụ trách (ADR-084). */
+  started_at: string | null;
+}
+/** Task chưa xong của một thành viên trong project, Manager xem trước khi gỡ người đó (ADR-084). */
+export interface ProjectOpenTask {
+  id: number; title: string; status: TaskStatus; priority: TaskPriority; progress_pct: number; due_date: string | null; overdue: boolean;
+  started_at: string | null;
 }
 export interface WorkspaceTaskRequest {
   title: string; description: string | null; priority: TaskPriority; status: TaskStatus; progress_pct: number;

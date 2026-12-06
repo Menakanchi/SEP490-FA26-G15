@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
-import { accountRequestNotificationHref } from "@/components/notificationNavigation";
+import { notificationLink } from "@/components/notificationNavigation";
 import { compactActionClass, cx } from "@/components/VehicSimUi";
 import { vehicsimApi } from "@/services/vehicsim";
 import type { NotificationItem } from "@/types/vehicsim";
@@ -149,7 +149,8 @@ export function NotificationBell() {
           <div className="max-h-[420px] overflow-y-auto">
             {items && items.length === 0 && <p className="px-4 py-8 text-center text-[13px] text-vehicsim-muted">Chưa có thông báo nào.</p>}
             {(items ?? []).map((n) => {
-              const href = accountRequestNotificationHref(n, user?.roleCode);
+              const link = notificationLink(n, user?.roleCode);
+              const href = link?.href ?? null;
               return (
               <button
                 key={n.id}
@@ -169,10 +170,10 @@ export function NotificationBell() {
                   <span className={cx("text-[13px] leading-[1.35] text-vehicsim-ink", !n.is_read && "font-bold")}>{n.title}</span>
                   <span className="text-[12px] leading-[1.4] text-vehicsim-muted">{n.content}</span>
                   <span className="text-[11px] text-vehicsim-faint">
-                    {TYPE_LABEL[n.type] ?? n.type}
+                    {n.reference_type === "PROJECT" ? "Project" : (TYPE_LABEL[n.type] ?? n.type)}
                     {n.workspace_name ? ` · ${n.workspace_name}` : ""} · {ago(n.created_date)}
                   </span>
-                  {href ? <span className="text-[11px] font-semibold text-vehicsim-decision">Xem yêu cầu</span> : !n.is_read && <span className="text-[11px] font-semibold text-vehicsim-decision">Đánh dấu đã đọc</span>}
+                  {link ? <span className="text-[11px] font-semibold text-vehicsim-decision">{link.label}</span> : !n.is_read && <span className="text-[11px] font-semibold text-vehicsim-decision">Đánh dấu đã đọc</span>}
                 </span>
               </button>
             ); })}

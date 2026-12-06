@@ -4,12 +4,12 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useParams } from "next/navigation";
 import { VehicSimPage } from "@/components/VehicSimPage";
 import { Modal } from "@/components/project/ProjectUi";
-import { Card, CardTitle, EmptyState, ErrorNote, FilterSelect, Pagination, PillButton, StatCard, Tag, cx, TableScroll } from "@/components/VehicSimUi";
+import { EmptyState, ErrorNote, FilterSelect, Pagination, PillButton, StatCard, Tag, cx, TableScroll, fmt } from "@/components/VehicSimUi";
 import { WORKSPACE_ROLES, WORKSPACE_MANAGER_ROLES } from "@/components/workspaceAccess";
+import { EMPTY_TASK as EMPTY, Field, PRIORITY, TaskForm, inputCls, taskToRequest as toRequest } from "@/components/workspace/TaskForm";
 import { useAuth } from "@/context/AuthContext";
 import { vehicsimApi } from "@/services/vehicsim";
 import type {
-  TaskPriority,
   MemberTaskStatus,
   TaskStatus,
   WorkspaceDetail,
@@ -24,64 +24,15 @@ const STATUS: Record<TaskStatus, { label: string; tone: "neutral" | "info" | "wa
   REVIEW: { label: "Chờ kiểm tra", tone: "warn" },
   DONE: { label: "Hoàn thành", tone: "ok" },
 };
-const PRIORITY: Record<TaskPriority, { label: string; tone: "neutral" | "info" | "warn" | "danger" }> = {
-  LOW: { label: "Thấp", tone: "neutral" },
-  MEDIUM: { label: "Trung bình", tone: "info" },
-  HIGH: { label: "Cao", tone: "warn" },
-  URGENT: { label: "Khẩn", tone: "danger" },
-};
 const STATUSES = Object.keys(STATUS) as TaskStatus[];
 /** Người được giao tự đặt các trạng thái này; DONE do Manager xác nhận. */
 const MEMBER_STATUSES = STATUSES.filter((s): s is MemberTaskStatus => s !== "DONE");
-const PRIORITIES = Object.keys(PRIORITY) as TaskPriority[];
-
-/** Ngày hôm nay theo giờ máy, dạng yyyy-MM-dd cho ô chọn ngày. */
-function today(): string {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-}
 
 /** "2026-10-30" → "30/10/2026" (cột DATE, không đổi múi giờ). */
 function dateLabel(iso: string | null): string {
   if (!iso) return "—";
   const [y, m, d] = iso.split("-");
   return `${d}/${m}/${y}`;
-}
-
-const EMPTY: WorkspaceTaskRequest = {
-  title: "",
-  description: null,
-  priority: "MEDIUM",
-  status: "TODO",
-  progress_pct: 0,
-  assignee_id: null,
-  project_id: null,
-  due_date: null,
-};
-
-function toRequest(t: WorkspaceTask): WorkspaceTaskRequest {
-  return {
-    title: t.title,
-    description: t.description,
-    priority: t.priority,
-    status: t.status,
-    progress_pct: t.progress_pct,
-    assignee_id: t.assignee?.id ?? null,
-    project_id: t.project?.id ?? null,
-    due_date: t.due_date,
-  };
-}
-
-const inputCls =
-  "w-full rounded-[12px] border border-solid border-vehicsim-line bg-vehicsim-surface px-3 py-2 text-[13px] text-vehicsim-ink placeholder:text-vehicsim-faint focus:outline-none focus:ring-2 focus:ring-vehicsim-line-strong disabled:bg-vehicsim-soft";
-
-function Field({ label, children, className }: { label: string; children: React.ReactNode; className?: string }) {
-  return (
-    <label className={cx("flex flex-col gap-1", className)}>
-      <span className="text-[12px] font-semibold text-vehicsim-muted">{label}</span>
-      {children}
-    </label>
-  );
 }
 
 /** M6 — giao task; M7 — theo dõi và sửa task trong workspace. */
@@ -268,11 +219,6 @@ export default function WorkspaceTasksPage() {
     }
   };
 
-  // Người nhận đang chọn có thể đã rời workspace (task cũ đã DONE): vẫn giữ trong danh sách chọn để không mất giá trị.
-  const assigneeOptions = members.filter((m) => m.is_active || m.user_id === form.assignee_id);
-  const keepAssignee = editingTask?.assignee && !members.some((m) => m.user_id === editingTask.assignee?.id) ? editingTask.assignee : null;
-  const projectOptions = (detail?.projects ?? []).filter((p) => p.status === "ACTIVE" || p.id === form.project_id);
-
   return (
     <VehicSimPage
       crumbs={[
@@ -335,92 +281,17 @@ export default function WorkspaceTasksPage() {
           </div>}
 
           {editing !== null && (
-            <Card className="p-5">
-              <form onSubmit={save} className="flex flex-col gap-4">
-                <CardTitle>{editing === "new" ? "Giao task mới" : `Sửa task #${editing}`}</CardTitle>
-                <Field label="Tên task *">
-                  <input
-                    value={form.title}
-                    onChange={(e) => set("title", e.target.value)}
-                    maxLength={255}
-                    required
-                    placeholder="VD: Chạy lại baseline họ PX2 trên CARLA"
-                    className={inputCls}
-                  />
-                </Field>
-                <Field label="Mô tả">
-                  <textarea
-                    value={form.description ?? ""}
-                    onChange={(e) => set("description", e.target.value)}
-                    maxLength={5000}
-                    rows={3}
-                    className={inputCls}
-                  />
-                </Field>
-                <div className="grid grid-cols-3 gap-4">
-                  <Field label="Người nhận">
-                    <select
-                      value={form.assignee_id ?? ""}
-                      onChange={(e) => set("assignee_id", e.target.value ? Number(e.target.value) : null)}
-                      className={inputCls}
-                    >
-                      <option value="">— Chưa giao —</option>
-                      {assigneeOptions.map((m) => (
-                        <option key={m.user_id} value={m.user_id}>
-                          {m.full_name} ({m.role === "ENGINEER" ? "Kỹ sư" : "Người duyệt"})
-                        </option>
-                      ))}
-                      {keepAssignee && <option value={keepAssignee.id}>{keepAssignee.full_name} (đã rời workspace)</option>}
-                    </select>
-                  </Field>
-                  <Field label="Project">
-                    <select
-                      value={form.project_id ?? ""}
-                      onChange={(e) => set("project_id", e.target.value ? Number(e.target.value) : null)}
-                      disabled={!!editingTask && editingTask.report_count > 0}
-                      className={inputCls}
-                    >
-                      <option value="">— Không gắn project —</option>
-                      {projectOptions.map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.name}
-                          {p.status !== "ACTIVE" ? " (đã lưu trữ)" : ""}
-                        </option>
-                      ))}
-                    </select>
-                  </Field>
-                  <Field label="Hạn hoàn thành">
-                    <input
-                      type="date"
-                      value={form.due_date ?? ""}
-                      min={editing === "new" ? today() : undefined}
-                      onChange={(e) => set("due_date", e.target.value || null)}
-                      className={inputCls}
-                    />
-                  </Field>
-                  <Field label="Độ ưu tiên">
-                    <select value={form.priority} onChange={(e) => set("priority", e.target.value as TaskPriority)} className={inputCls}>
-                      {PRIORITIES.map((p) => (
-                        <option key={p} value={p}>
-                          {PRIORITY[p].label}
-                        </option>
-                      ))}
-                    </select>
-                  </Field>
-                </div>
-                {editingTask && editingTask.report_count > 0 && (
-                  <p className="text-[12px] text-vehicsim-faint">Task đã có báo cáo nên không đổi project được.</p>
-                )}
-                <div className="flex items-center gap-2">
-                  <PillButton type="submit" variant="dark" disabled={busy || !form.title.trim()}>
-                    {busy ? "Đang lưu…" : editing === "new" ? "Giao task" : "Lưu thay đổi"}
-                  </PillButton>
-                  <PillButton onClick={() => { setEditing(null); setTab("manage"); }} disabled={busy}>
-                    Huỷ
-                  </PillButton>
-                </div>
-              </form>
-            </Card>
+            <TaskForm
+              editing={editing}
+              form={form}
+              onChange={set}
+              members={members}
+              editingTask={editingTask}
+              projects={detail?.projects ?? []}
+              busy={busy}
+              onSubmit={save}
+              onCancel={() => { setEditing(null); setTab("manage"); }}
+            />
           )}
 
           {tab === "manage" && <>
@@ -459,7 +330,7 @@ export default function WorkspaceTasksPage() {
               </EmptyState>
             )}
             {visible.length > 0 && (
-              <TableScroll label="Bảng nhiệm vụ" minWidth={1260}>
+              <TableScroll label="Bảng nhiệm vụ" minWidth={1355}>
                 <div className="flex h-11 items-center border-y border-solid border-slate-700 bg-slate-800 px-5 text-[12.5px] font-black uppercase tracking-wider text-white">
                   <span className="w-[45px] shrink-0 pr-2 text-center font-bold">STT</span>
                   <span className="w-[265px] shrink-0 pr-4">Task</span>
@@ -467,6 +338,7 @@ export default function WorkspaceTasksPage() {
                   <span className="w-[95px] shrink-0">Ưu tiên</span>
                   <span className="w-[145px] shrink-0 pr-3">Trạng thái</span>
                   <span className="w-[125px] shrink-0 pr-3">Tiến độ</span>
+                  <span className="w-[95px] shrink-0">Bắt đầu</span>
                   <span className="w-[95px] shrink-0">Hạn</span>
                   <span className="w-[180px] shrink-0 text-right">Thao tác</span>
                 </div>
@@ -526,6 +398,9 @@ export default function WorkspaceTasksPage() {
                         />
                       </span>
                       <span className="w-[34px] text-right text-[12px] font-semibold text-vehicsim-ink">{t.progress_pct}%</span>
+                    </span>
+                    <span className="w-[95px] shrink-0 text-[13px] text-vehicsim-faint" title={t.started_at ? undefined : "Chưa có người phụ trách"}>
+                      {t.started_at ? fmt.date(t.started_at) : "—"}
                     </span>
                     <span className={cx("w-[95px] shrink-0 text-[13px]", t.overdue ? "font-semibold text-vehicsim-danger" : "text-vehicsim-faint")}>
                       {dateLabel(t.due_date)}
@@ -601,6 +476,7 @@ export default function WorkspaceTasksPage() {
                     ["Ưu tiên", PRIORITY[viewTask.priority].label],
                     ["Trạng thái", STATUS[viewTask.status].label],
                     ["Tiến độ", `${viewTask.progress_pct}%`],
+                    ["Ngày bắt đầu", viewTask.started_at ? fmt.date(viewTask.started_at) : "Chưa có người phụ trách"],
                     ["Hạn", `${dateLabel(viewTask.due_date)}${viewTask.overdue ? " (quá hạn)" : ""}`],
                     ["Người giao", viewTask.created_by?.full_name ?? "—"],
                     ["Báo cáo", String(viewTask.report_count)],

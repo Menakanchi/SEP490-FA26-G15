@@ -93,6 +93,9 @@ giữ lại). VehicSim: ADR-023 trở đi.
 | [ADR-063](ADR-063-bu-pha-tang-luc-rieng-theo-xe.md) | `.xosc` v15: bù pha tăng lực riêng Patrol 0,11 s / Sprinter 0,17 s (kiểm `-xosc14`: còn dài hơn 0,23–0,69 m) | ✅ **Accepted 23/11** — chủ dự án chốt; kiểm `-xosc15` đạt (≤ 0,27 m) |
 | [ADR-078](ADR-078-admin-duyet-vai-tro-thanh-vien.md) | Manager đề nghị cấp role; Admin duyệt trước khi cấp role và thêm thành viên | ✅ **Accepted 30/11** — thay phần Manager tự cấp role của ADR-045 |
 | [ADR-081](ADR-081-cap-tai-khoan-hang-loat-kich-hoat.md) | Cấp tài khoản hệ thống theo ticket, gửi email sau commit và xác minh trước khi truy cập | ✅ **Accepted 01/12** theo yêu cầu Phase 02; độc lập ADR-078 |
+| [ADR-082](ADR-082-thanh-vien-project-do-manager-phan-cong.md) | Manager thêm / gỡ thành viên project (danh sách phân công, không phải quyền truy cập) và thông báo cho người đó; số thành viên project tách khỏi workspace; màn chi tiết project (Kỹ sư / Người duyệt chỉ xem) | ✅ **Accepted 03/12** theo yêu cầu người dùng; bổ sung ADR-079, không đổi schema |
+| [ADR-083](ADR-083-giao-task-co-project-tu-them-thanh-vien.md) | Giao task có project (ngoài hoặc ngay trong project): người nhận tự vào thành viên project, trang project hiện task; project lưu trữ không nhận người mới | ✅ **Accepted 04/12** theo yêu cầu người dùng; bổ sung ADR-082, không đổi schema |
+| [ADR-084](ADR-084-go-thanh-vien-project-bo-giao-task-va-ngay-bat-dau.md) | Gỡ thành viên project còn task dở: Manager xem tiến độ rồi xác nhận, task về chưa giao; ngày bắt đầu task tính từ lúc có người phụ trách (migration 039) | ✅ **Accepted 04/12** theo yêu cầu người dùng; bổ sung ADR-083 |
 
 ## Luật
 

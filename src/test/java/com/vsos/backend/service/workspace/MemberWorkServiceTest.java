@@ -81,7 +81,7 @@ class MemberWorkServiceTest {
         return new TaskItem(TASK, "Kiểm tra họ ban đêm", null, "HIGH", status, 40,
                 assignee == null ? null : new UserRef(assignee, "Người Duyệt", "r@example.com"),
                 projectId == null ? null : new ProjectRef(projectId, "VF9"), new UserRef(MANAGER, "Quản Lý", "m@example.com"),
-                null, false, 0, LocalDateTime.now(), LocalDateTime.now());
+                null, false, 0, LocalDateTime.now(), LocalDateTime.now(), null);
     }
 
     private static ReportSubmitRequest report(Long projectId, Long taskId, String attachment) {

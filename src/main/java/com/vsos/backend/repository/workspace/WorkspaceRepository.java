@@ -76,12 +76,12 @@ public class WorkspaceRepository {
         return row != null && "ACTIVE".equals(row.str("status"));
     }
 
-    /** Project thuộc workspace, kèm chủ project và số thành viên workspace được truy cập. */
+    /** Project thuộc workspace, kèm chủ project và số thành viên đã được Manager thêm vào project (không phải số thành viên workspace). */
     public List<ProjectItem> projectsOf(long workspaceId) {
         return db.list("""
                 SELECT p.id, p.name, p.status, p.created_date,
                        o.id AS owner_id, %s AS owner_name, o.email AS owner_email,
-                       (SELECT COUNT(*) FROM workspace_members wm WHERE wm.workspace_id = p.workspace_id) AS member_count
+                       (SELECT COUNT(*) FROM project_members pm WHERE pm.project_id = p.id) AS member_count
                   FROM projects p
                   JOIN users o ON o.id = p.created_by_user_id
                  WHERE p.workspace_id = ?
@@ -269,7 +269,7 @@ public class WorkspaceRepository {
     /** Gỡ người nhận khỏi task chưa DONE của người này trong workspace (khi bớt thành viên). Trả số task đã gỡ. */
     public int unassignOpenTasks(long workspaceId, long userId) {
         return db.update("""
-                UPDATE workspace_tasks SET assigned_to_user_id = NULL
+                UPDATE workspace_tasks SET assigned_to_user_id = NULL, started_at = NULL
                  WHERE workspace_id = ? AND assigned_to_user_id = ? AND status <> 'DONE'
                 """, workspaceId, userId);
     }
