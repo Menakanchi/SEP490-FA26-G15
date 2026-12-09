@@ -19,6 +19,9 @@ $mvnw = Join-Path $root 'mvnw.cmd'
 if (-not (Test-Path $mvnw)) { throw "mvnw.cmd not found in $root" }
 if (-not (Get-Command java -ErrorAction SilentlyContinue)) { throw 'java not found (JDK 21 required).' }
 if (-not (Get-Command python -ErrorAction SilentlyContinue)) { Write-Host 'WARNING: python not on PATH - simulations need Python >= 3.10 (set VEHICSIM_WORKER_PYTHON).' }
+if (-not (Test-Path (Join-Path $root 'mobo\.venv\Scripts\python.exe')) -and -not $env:VEHICSIM_MOBO_PYTHON) {
+    Write-Host 'WARNING: mobo\.venv not found - run .\scripts\setup-mobo.ps1 once before running MOBO optimization.' -ForegroundColor Yellow
+}
 
 # Run a native command silently and return success. Goes through cmd.exe because
 # Windows PowerShell 5.1 turns redirected stderr (e.g. compose warnings) into errors.

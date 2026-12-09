@@ -1,4 +1,5 @@
 # Backend VehicSim: Spring Boot (Java 21). Bộ mô phỏng động học chạy trong tiến trình Java (lõi com.vsos.core, ADR-042);
+# MOBO chạy qua cầu nối tiến trình nền Python BoTorch (mobo/, ADR-087);
 # worker/ chỉ là adapter CARLA, chạy trên máy có CARLA chứ không trong image này.
 
 # ---- Stage 1: Build ----
@@ -14,13 +15,25 @@ RUN ./mvnw -B -q -DskipTests package
 # ---- Stage 2: Runtime ----
 FROM eclipse-temurin:21-jre
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends curl \
+    && apt-get install -y --no-install-recommends curl python3 python3-venv \
     && rm -rf /var/lib/apt/lists/* \
     && useradd -m appuser
 WORKDIR /app
+
+# Cài PyTorch bản CPU + BoTorch vào /app/mobo/.venv trước khi copy app.jar để giữ cache layer.
+COPY mobo/requirements.txt /app/mobo/requirements.txt
+RUN python3 -m venv /app/mobo/.venv \
+    && /app/mobo/.venv/bin/pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu "torch>=2.2.2,<3.0" \
+    && /app/mobo/.venv/bin/pip install --no-cache-dir -r /app/mobo/requirements.txt \
+    && /app/mobo/.venv/bin/python -c "import torch, botorch, gpytorch"
+COPY mobo/__init__.py mobo/engine.py mobo/bridge.py /app/mobo/
+
 COPY --from=build /build/target/vehicsim-backend-1.0.0.jar app.jar
 RUN mkdir -p data/vehicsim && chown -R appuser:appuser /app
 USER appuser
+
+ENV VEHICSIM_MOBO_PYTHON=/app/mobo/.venv/bin/python \
+    VEHICSIM_MOBO_SCRIPT=/app/mobo/bridge.py
 
 EXPOSE 8001
 

@@ -28,7 +28,7 @@ public final class OfflineMoboHandoff {
         }
         List<Artifact> sources=new ArrayList<>();for(String path:List.of("src/main/java/com/vsos/core/evaluation/AnalysisMetrics.java",
                 "src/main/java/com/vsos/backend/service/analysis/AnalysisService.java","src/main/java/com/vsos/backend/service/optimization/OptimizationService.java",
-                "src/main/java/com/vsos/core/mobo/MoboEngine.java","src/main/java/com/vsos/core/mobo/ParameterBounds.java"))
+                "src/main/java/com/vsos/backend/service/optimization/PythonMoboClient.java","src/main/java/com/vsos/core/mobo/ParameterBounds.java"))
             sources.add(HandoffSnapshots.source(repository.resolve(path),path));
         var result=new MoboHandoffBuilder().build(new MoboHandoffBuilder.Input(members,null,null,SearchRangeResolver.repositorySources(repository),
                 HandoffSnapshots.source(repository.resolve("src/main/java/com/vsos/core/aeb/AebStack.java"),"aeb-mechanism-source"),sources));

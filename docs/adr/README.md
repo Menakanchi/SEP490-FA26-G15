@@ -98,6 +98,7 @@ giữ lại). VehicSim: ADR-023 trở đi.
 | [ADR-084](ADR-084-go-thanh-vien-project-bo-giao-task-va-ngay-bat-dau.md) | Gỡ thành viên project còn task dở: Manager xem tiến độ rồi xác nhận, task về chưa giao; ngày bắt đầu task tính từ lúc có người phụ trách (migration 039) | ✅ **Accepted 04/12** theo yêu cầu người dùng; bổ sung ADR-083 |
 | [ADR-085](ADR-085-video-carla-doan-duoi-va-camera-theo-muc-dich.md) | Video CARLA ghép sau khi trả khóa; đoạn đuôi 2 s sau va chạm (người đi bộ bật vật lý); lượt tối ưu/hồi quy không ghi camera; mọi lượt va chạm cắt CSV đo ở khung chốt + 3; F12/F13/F14 chỉ dùng khung trước tiếp xúc | 🟡 **Proposed 05/12** — đã kiểm CARLA thật, chờ nhóm xác nhận |
 | [ADR-086](ADR-086-bat-dau-ngoai-vung-aeb-va-co-phanh-khoi-tao-carla.md) | Họ xe phía trước không được bắt đầu với TTC < 1,5 + 0,5 s khi xe trước trong làn; run CARLA phanh trong 0,5 s đầu có objective `INVALID` ở khối dataset (FA báo lỗi chất lượng) | 🟡 **Proposed 05/12** — người dùng chọn chặn + gắn cờ; sửa adapter để ở TD-70 |
+| [ADR-087](ADR-087-mobo-chuyen-sang-botorch-python.md) | Chuyển bộ tối ưu MOBO sang 100% Python BoTorch (`mobo/engine.py`, `mobo/bridge.py`, cầu nối persistent stdio `vsos-mobo/1`), gỡ code MOBO tự viết ở Java; giữ nguyên lõi AEB/mô phỏng/chấm điểm Java của ADR-042 | 🟡 **Proposed 06/12** — đang ở nhánh `feat/mobo-botorch-python`, chờ nhóm duyệt trước khi gộp `main` |
 
 ## Luật
 

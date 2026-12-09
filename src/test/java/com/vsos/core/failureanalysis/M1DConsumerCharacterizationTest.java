@@ -40,7 +40,7 @@ class M1DConsumerCharacterizationTest {
         values.put("TTC_THRESHOLD",Double.NaN);assertThat(ParameterBounds.defaults().isValid(values)).isFalse();}
     @Test void correctedConsumerDoesNotReuseThePreviousRevisionAuditAuthority(){assertThat(source.audited()).isFalse();
         assertThat(source.texts().get("OptimizationService")).doesNotContain("Math.min(3.5, Math.round((currentTtc + 0.1) * 100.0) / 100.0)")
-                .contains("new MoboEngine(bounds, nInitialPoints, MOBO_SEED)");
+                .contains("moboClient.propose(bounds, trials, nInitialPoints, MOBO_SEED)");
         assertThat(source.gaps()).filteredOn(gap -> "FINITE_PARAMETER_BOUNDARY_NOT_GUARDED".equals(gap.get("code")))
                 .singleElement().extracting(gap -> gap.get("status")).isEqualTo("UNKNOWN");}
     @Test void allProbeExecutionIsExplicitlySyntheticAndNoDispatch(){assertThat(at(probe.data(),"/evidence_scope")).isEqualTo("SYNTHETIC_TEST_ONLY");

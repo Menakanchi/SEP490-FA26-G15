@@ -1,0 +1,9 @@
+# BoTorch CPU-only MOBO dependencies for VehicSim (Python >= 3.10, tested on 3.12)
+# Install on macOS / Linux / Windows:
+#   uv pip install --index-strategy unsafe-best-match --extra-index-url https://download.pytorch.org/whl/cpu -r mobo/requirements.txt
+numpy<2
+scipy<1.16
+scikit-learn<1.8
+torch>=2.2.2,<3.0
+gpytorch>=1.13
+botorch>=0.12
