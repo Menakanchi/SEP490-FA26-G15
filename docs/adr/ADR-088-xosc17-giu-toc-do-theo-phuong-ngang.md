@@ -1,7 +1,7 @@
-# ADR-084 — `.xosc` v17 / `-xosc17`: adapter giữ tốc độ xe theo phương ngang, xe tiếp đất thay vì lơ lửng
+# ADR-088 — `.xosc` v17 / `-xosc17`: adapter giữ tốc độ xe theo phương ngang, xe tiếp đất thay vì lơ lửng
 
-**Trạng thái:** Proposed 05/12/2026 — người dùng yêu cầu "sửa tất cả" sau ADR-083; đã kiểm CARLA thật và deploy, chờ nhóm xác nhận.
-**Liên quan:** sửa gốc TD-70; bổ sung [ADR-083](ADR-083-bat-dau-ngoai-vung-aeb-va-co-phanh-khoi-tao-carla.md); giữ nguyên
+**Trạng thái:** Proposed 05/12/2026 — người dùng yêu cầu "sửa tất cả" sau ADR-086; đã kiểm CARLA thật và deploy, chờ nhóm xác nhận.
+**Liên quan:** sửa gốc TD-70; bổ sung [ADR-086](ADR-086-bat-dau-ngoai-vung-aeb-va-co-phanh-khoi-tao-carla.md); giữ nguyên
 [ADR-053](ADR-053-xosc7-dieu-khien-toc-do-vung-thap.md) / [ADR-060](ADR-060-nguong-dat-toc-do-theo-ban-dap.md) (đặt tốc độ vùng thấp), [ADR-066](ADR-066-xac-nhan-va-cham-nguoi-di-bo-carla.md).
 
 ## Bối cảnh
@@ -19,7 +19,7 @@ tick đầu, nên xe đi thẳng theo độ nghiêng lúc spawn và không bao g
    File ≤ v16 không có thuộc tính nên chạy tay vẫn đúng hành vi cũ.
 2. Định danh `vehicsim.xosc/v17`, `carla-0.9.16-xosc17`. Backend không chạy lại run `-xosc16`, không ghép với v17; v16 còn đọc được ngoài web.
    Lõi chấm, luật, bộ động học (`vehicsim-kinematic-1.4`) không đổi; các gate "từ v16" (ADR-066) gồm v17.
-3. Cờ phanh sớm của ADR-083 từ v17 chỉ đặt khi ground truth cho thấy xe còn rơi tự do lúc phanh; luật chặn họ bắt đầu trong vùng AEB giữ nguyên.
+3. Cờ phanh sớm của ADR-086 từ v17 chỉ đặt khi ground truth cho thấy xe còn rơi tự do lúc phanh; luật chặn họ bắt đầu trong vùng AEB giữ nguyên.
 
 ## Hệ quả
 

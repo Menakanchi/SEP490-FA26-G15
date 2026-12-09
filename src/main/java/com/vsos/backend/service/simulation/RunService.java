@@ -556,7 +556,7 @@ public class RunService {
                 // 1,93 m cho mọi xe (ADR-057); xosc11 phanh trễ một bước / bàn đạp còn khâu bù (ADR-058);
                 // xosc12 chưa có bảng bàn đạp 3 xe (ADR-059); xosc13 Patrol / Sprinter chưa bù pha tăng lực (ADR-061):
                 // xosc14 người khởi hành sớm bù bộ động học ≤ 1.3 (ADR-062); xosc15 chưa xác nhận va chạm người đi bộ bằng cảm biến (ADR-066);
-                // xosc16 xe lơ lửng khi giữ tốc độ bằng enable_constant_velocity (ADR-084): không chạy lại bằng bộ xuất mới, không ghép với xosc17.
+                // xosc16 xe lơ lửng khi giữ tốc độ bằng enable_constant_velocity (ADR-088): không chạy lại bằng bộ xuất mới, không ghép với xosc17.
                 throw new SimulatorException("run CARLA dùng " + profile.substring(profile.lastIndexOf('-') + 1)
                         + " đã cũ; tạo lượt chạy mới để dùng profile " + XOSC_SUFFIX);
             }

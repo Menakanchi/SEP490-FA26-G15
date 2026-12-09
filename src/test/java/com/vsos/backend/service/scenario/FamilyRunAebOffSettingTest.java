@@ -18,7 +18,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-/** Thiết lập "chạy kèm lượt AEB tắt" lưu trên họ ({@code scenarios.run_aeb_off}, migration 039). */
+/** Thiết lập "chạy kèm lượt AEB tắt" lưu trên họ ({@code scenarios.run_aeb_off}, migration 040). */
 class FamilyRunAebOffSettingTest {
     private Db db;
     private FamilyService families;
@@ -43,7 +43,7 @@ class FamilyRunAebOffSettingTest {
         assertThat(families.runAebOff(1L, 20L)).isFalse();
         scenario(true);
         assertThat(families.runAebOff(1L, 20L)).isTrue();
-        // DB chưa chạy migration 039 (không có cột) hoặc họ không tồn tại: bật, đúng mặc định baseline đo cả AEB tắt (ADR-055).
+        // DB chưa chạy migration 040 (không có cột) hoặc họ không tồn tại: bật, đúng mặc định baseline đo cả AEB tắt (ADR-055).
         scenario(null);
         assertThat(families.runAebOff(1L, 20L)).isTrue();
         when(db.first(startsWith("SELECT * FROM scenarios"), any(Object[].class))).thenReturn(null);

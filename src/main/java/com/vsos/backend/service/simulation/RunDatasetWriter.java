@@ -51,7 +51,7 @@ final class RunDatasetWriter {
     private static final Pattern PROFILE = Pattern.compile("^carla-(\\d+\\.\\d+\\.\\d+)(?:-xosc(\\d+))?$");
     private static final int VEHICLE_CORRIDOR_FROM_XOSC = 11;
     private static final int RELATIVE_IMPACT_FROM_XOSC = 9;
-    /** Từ v17 (ADR-084) adapter giữ tốc độ theo phương ngang, xe ego tiếp đất trước khi phanh: cờ phanh sớm của ADR-083 dựa trên ground truth. */
+    /** Từ v17 (ADR-088) adapter giữ tốc độ theo phương ngang, xe ego tiếp đất trước khi phanh: cờ phanh sớm của ADR-086 dựa trên ground truth. */
     static final int SETTLED_START_FROM_XOSC = 17;
     private static final List<String> HASHED_FILES = List.of("bundle.json", "scenario.xosc", "scenario.runtime.xosc", "lifecycle.json",
             "scenario_runner.log", "sensors/frames.csv", "sensors/ground_truth.csv", "sensors/collisions.json", "sensors/summary.json");
@@ -247,7 +247,7 @@ final class RunDatasetWriter {
     }
 
     /**
-     * C08: mỗi objective có trạng thái riêng; null không mặc định là "không áp dụng". ADR-083: run CARLA phanh bắt đầu trong
+     * C08: mỗi objective có trạng thái riêng; null không mặc định là "không áp dụng". ADR-086: run CARLA phanh bắt đầu trong
      * {@link #INITIALIZATION_WINDOW_S} đầu lượt thì objective đang OK chuyển INVALID (giữ số để xem) — xe ego chưa ổn định sau khi xuất hiện, cú phanh
      * cho giảm tốc giả (run 285: rơi tự do 5 tick rồi 29 m/s²). FA đọc thành JSON_OBJECTIVE_PRODUCER_QUALITY_REJECTED.
      */
@@ -263,7 +263,7 @@ final class RunDatasetWriter {
         Double onset = Json.asDouble(metrics.get("brake_onset_t"));
         boolean inWindow = onset != null && onset < INITIALIZATION_WINDOW_S - 1e-9;
         Integer freeFall = inWindow ? freeFallTicksAtBrakeOnset(groundTruth, onset) : null;
-        // ≤ v16 xe lơ lửng suốt pha giữ tốc độ: phanh trong cửa sổ là đủ để gắn cờ. Từ v17 (ADR-084) xe tiếp đất sau ~0,2 s: chỉ gắn cờ khi ground truth
+        // ≤ v16 xe lơ lửng suốt pha giữ tốc độ: phanh trong cửa sổ là đủ để gắn cờ. Từ v17 (ADR-088) xe tiếp đất sau ~0,2 s: chỉ gắn cờ khi ground truth
         // cho thấy xe còn rơi tự do lúc bắt đầu phanh (hoặc không có ground truth để kiểm).
         boolean earlyBrake = inWindow && (xosc < SETTLED_START_FROM_XOSC || freeFall == null || freeFall > 0);
         List<String> conflicts = new ArrayList<>();
@@ -280,7 +280,7 @@ final class RunDatasetWriter {
             } else if (earlyBrake && "OK".equals(st[0])) {
                 st = new String[] {"INVALID", "phanh bắt đầu ở t = " + onset + " s, trong " + INITIALIZATION_WINDOW_S + " s đầu lượt CARLA khi xe ego chưa ổn định"
                         + " sau khi xuất hiện" + (freeFall != null && freeFall > 0 ? " (rơi tự do " + freeFall + " tick lúc thả giữ tốc độ)" : "")
-                        + ": số phanh không phản ánh vật lý xe (ADR-083)"};
+                        + ": số phanh không phản ánh vật lý xe (ADR-086)"};
             }
             switch (st[0]) {
                 case "CONFLICTING" -> conflicts.add(key);

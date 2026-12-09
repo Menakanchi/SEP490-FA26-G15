@@ -132,7 +132,7 @@ class XoscReadParityTest {
         return expected;
     }
 
-    /** v17 (ADR-084): controller AEB thêm đúng một thuộc tính {@code speed_hold = horizontal} ngay sau {@code out_dir}; mọi byte khác như trước. */
+    /** v17 (ADR-088): controller AEB thêm đúng một thuộc tính {@code speed_hold = horizontal} ngay sau {@code out_dir}; mọi byte khác như trước. */
     private static String withSpeedHold(String expected, String name) {
         java.util.regex.Matcher m = java.util.regex.Pattern.compile("\n( *)<Property name=\"out_dir\" value=\"\" />").matcher(expected);
         assertThat(m.find()).as(name + " có thuộc tính out_dir của controller AEB").isTrue();

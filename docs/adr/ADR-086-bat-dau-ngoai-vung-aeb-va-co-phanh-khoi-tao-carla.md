@@ -1,9 +1,9 @@
-# ADR-083 — Biến thể xe phía trước không bắt đầu trong vùng kích hoạt AEB; gắn cờ objective khi CARLA phanh trong pha khởi tạo
+# ADR-086 — Biến thể xe phía trước không bắt đầu trong vùng kích hoạt AEB; gắn cờ objective khi CARLA phanh trong pha khởi tạo
 
 **Trạng thái:** Proposed 05/12/2026 — người dùng chọn "chặn + gắn cờ", không đổi hành vi CARLA.
 **Liên quan:** [ADR-065](ADR-065-khoi-dataset-trong-result-json.md) (khối dataset), [ADR-050](ADR-050-mo-category-xe-phia-truoc-bo-dong-hoc.md) (CCR),
 [ADR-053](ADR-053-xosc7-dieu-khien-toc-do-vung-thap.md) / [ADR-060](ADR-060-nguong-dat-toc-do-theo-ban-dap.md) (dừng gấp, đặt tốc độ),
-[ADR-082](ADR-082-video-carla-doan-duoi-va-camera-theo-muc-dich.md); nợ gốc ở TD-70 ([tech-debt-tracker](../exec-plans/tech-debt-tracker.md)).
+[ADR-085](ADR-085-video-carla-doan-duoi-va-camera-theo-muc-dich.md); nợ gốc ở TD-70 ([tech-debt-tracker](../exec-plans/tech-debt-tracker.md)).
 
 ## Bối cảnh
 
@@ -32,7 +32,7 @@
 - Phiên bản AEB đang thử có ngưỡng TTC lớn hơn 1,5 s vẫn có thể phanh trong 0,5 s đầu: mục 2 là lưới chặn thứ hai.
 - Cột số trong `simulation_runs` (tối ưu, hồi quy đọc) vẫn là số của lõi; cờ chỉ nằm ở khối dataset và FA. Run đã lưu (285, 289) giữ khối dataset cũ.
 - Mốc 0,5 s chưa đo trực tiếp (không có run nào phanh trong 0,3–1,2 s); đo khi sửa TD-70.
-- **Cập nhật 05/12/2026 (ADR-084, `-xosc17`):** gốc lỗi (xe lơ lửng) đã sửa — run 285 phanh ở 0,3 s không còn rơi tự do, ra va chạm như bộ động học.
+- **Cập nhật 05/12/2026 (ADR-088, `-xosc17`):** gốc lỗi (xe lơ lửng) đã sửa — run 285 phanh ở 0,3 s không còn rơi tự do, ra va chạm như bộ động học.
   Từ v17 cờ ở mục 2 chỉ đặt khi ground truth thấy xe còn rơi tự do lúc phanh; luật chặn ở mục 1 giữ nguyên (AEB phanh ngay đầu lượt thì không thử được
   khâu phát hiện / quyết định).
 

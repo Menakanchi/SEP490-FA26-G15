@@ -8,13 +8,13 @@ from __future__ import annotations
 
 import math
 
-# Thuộc tính controller trong .xosc từ v17 (ADR-084, XoscExport.SPEED_HOLD): cách giữ tốc độ xe ego / xe phía trước.
+# Thuộc tính controller trong .xosc từ v17 (ADR-088, XoscExport.SPEED_HOLD): cách giữ tốc độ xe ego / xe phía trước.
 SPEED_HOLD = "speed_hold"
 SPEED_HOLD_HORIZONTAL = "horizontal"
 
 
 def horizontal_velocity(yaw_deg: float, speed: float, vz: float) -> tuple[float, float, float]:
-    """Vận tốc thế giới để giữ tốc độ ngang ``speed`` (m/s) theo hướng xe ``yaw_deg`` mà không đụng vận tốc đứng ``vz`` (ADR-084).
+    """Vận tốc thế giới để giữ tốc độ ngang ``speed`` (m/s) theo hướng xe ``yaw_deg`` mà không đụng vận tốc đứng ``vz`` (ADR-088).
 
     ``enable_constant_velocity`` của CARLA áp cả vector theo trục xe nên xe ScenarioRunner đặt cao 0,2 m cứ lơ lửng (TD-70). Đặt lại vận tốc ngang mỗi
     tick và giữ ``vz`` thì trọng lực, giảm xóc và mặt đường vẫn tác dụng; lõi Java đo vận tốc ego trên mặt phẳng ngang nên tốc độ ngang đúng bằng của bộ

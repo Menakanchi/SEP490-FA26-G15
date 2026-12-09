@@ -1,4 +1,4 @@
-# ADR-082 — Video CARLA: ghép sau khóa, đoạn đuôi sau va chạm, camera theo mục đích lượt chạy
+# ADR-085 — Video CARLA: ghép sau khóa, đoạn đuôi sau va chạm, camera theo mục đích lượt chạy
 
 **Trạng thái:** Proposed 05/12/2026 — người dùng chốt ba lựa chọn (đoạn đuôi 2 s, tắt camera cho lượt tối ưu và hồi quy, bật vật lý người đi bộ);
 chờ kiểm CARLA thật theo [exec plan chạy song song CARLA](../exec-plans/active/2026-12-05-chay-song-song-carla.md) (giai đoạn 1 và 1b).

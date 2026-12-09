@@ -98,7 +98,7 @@ class CarlaSessionLogicTest {
         // but their combined distance to the front corner exceeds the 0.3 m radius.
         assertThat(CarlaSession.pedestrianOverlaps(v15, 36.667, -1.25, 36.413, 0.0, 4.75, 1.93)).isTrue();
         assertThat(CarlaSession.pedestrianOverlaps(v16, 36.667, -1.25, 36.413, 0.0, 4.75, 1.93)).isFalse();
-        // v17 (ADR-084) chỉ đổi cách adapter giữ tốc độ: va chạm người đi bộ vẫn theo hình tròn và cảm biến như v16
+        // v17 (ADR-088) chỉ đổi cách adapter giữ tốc độ: va chạm người đi bộ vẫn theo hình tròn và cảm biến như v16
         var v17 = new com.vsos.core.xosc.Xosc.Profile("-xosc17", 0.01, 0.05);
         assertThat(CarlaSession.pedestrianOverlaps(v17, 36.667, -1.25, 36.413, 0.0, 4.75, 1.93)).isFalse();
         assertThat(CarlaSession.fromV16(v17)).isTrue();

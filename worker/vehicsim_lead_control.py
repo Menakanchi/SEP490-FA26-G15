@@ -4,7 +4,7 @@ Xe mục tiêu ở Euro NCAP là mục tiêu mềm do robot kéo theo profile v�
 (``ChangeActorTargetSpeed``) còn mức giảm tốc do PID của xe quyết định, nên controller này ép đúng profile của bộ động học
 (``com.vsos.core.simulation.LeadVehicleSimulator``): chạy đều ``speed_mps``; nếu ``decel_mps2`` < 0 thì từ ``brake_start_s`` giảm đều tới khi dừng.
 Tham số lấy từ Properties của controller trong ``.xosc`` (``XoscExport.exportLead``). Đường road 40 thẳng nên giữ vận tốc theo hướng xe là đủ bám làn.
-Từ ``.xosc`` v17 (ADR-084, ``speed_hold = horizontal``) chỉ giữ vận tốc ngang, để xe tiếp đất thay vì lơ lửng như ``enable_constant_velocity``.
+Từ ``.xosc`` v17 (ADR-088, ``speed_hold = horizontal``) chỉ giữ vận tốc ngang, để xe tiếp đất thay vì lơ lửng như ``enable_constant_velocity``.
 
 Module/class name tuân theo ActorControl của ScenarioRunner: vehicsim_lead_control -> VehicsimLeadControl.
 """
@@ -24,7 +24,7 @@ class VehicsimLeadControl(BasicControl):
         self.speed = float(options.get("speed_mps") or 0.0)
         self.decel = float(options.get("decel_mps2") or 0.0)
         self.brake_start = float(options.get("brake_start_s") or 1.0)
-        # ADR-084: .xosc v17 giữ tốc độ theo phương ngang (xe tiếp đất); file cũ giữ enable_constant_velocity theo trục xe.
+        # ADR-088: .xosc v17 giữ tốc độ theo phương ngang (xe tiếp đất); file cũ giữ enable_constant_velocity theo trục xe.
         self.horizontal_hold = options.get(SPEED_HOLD) == SPEED_HOLD_HORIZONTAL
         self.started_at = None
         self.cruising = False

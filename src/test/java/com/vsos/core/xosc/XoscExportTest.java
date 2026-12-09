@@ -181,7 +181,7 @@ class XoscExportTest {
 
     @Test
     void v17ControllersAskTheAdapterToHoldOnlyTheHorizontalSpeed() {
-        // ADR-084: xe ego và xe phía trước tiếp đất thay vì lơ lửng với enable_constant_velocity (TD-70)
+        // ADR-088: xe ego và xe phía trước tiếp đất thay vì lơ lửng với enable_constant_velocity (TD-70)
         String xml = XoscExport.export(Bundle.readSpec(ir()));
         assertThat(xml).contains("vehicsim.xosc/v17")
                 .contains("<Property name=\"" + XoscExport.SPEED_HOLD + "\" value=\"" + XoscExport.SPEED_HOLD_HORIZONTAL + "\" />");

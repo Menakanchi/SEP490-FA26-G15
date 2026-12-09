@@ -31,7 +31,7 @@ import com.vsos.core.common.Py;
 public final class Xosc {
 
     /**
-     * v17 hiện hành (05/12/2026, ADR-084): như v16 nhưng controller xe ego và xe phía trước có thuộc tính {@code speed_hold = horizontal}: adapter giữ
+     * v17 hiện hành (05/12/2026, ADR-088): như v16 nhưng controller xe ego và xe phía trước có thuộc tính {@code speed_hold = horizontal}: adapter giữ
      * tốc độ bằng cách đặt lại vận tốc ngang mỗi tick, để trọng lực và giảm xóc tác dụng, thay cho {@code enable_constant_velocity} theo trục xe (làm xe
      * lơ lửng 0,2 m sau khi ScenarioRunner đặt xe, TD-70). Lõi chấm và luật không đổi.
      */

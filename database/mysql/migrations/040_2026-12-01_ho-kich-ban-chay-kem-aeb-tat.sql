@@ -1,5 +1,5 @@
 -- =====================================================================
--- Migration 039 — 01/12/2026: thiết lập "chạy kèm lượt AEB tắt" lưu theo họ kịch bản. Không đổi số bảng (45).
+-- Migration 040 — 01/12/2026: thiết lập "chạy kèm lượt AEB tắt" lưu theo họ kịch bản. Không đổi số bảng (45).
 --
 -- scenarios.run_aeb_off: TRUE = mỗi lần chạy baseline của họ thêm một lượt AEB tắt cho mỗi biến thể (cùng seed,
 -- cùng lần lặp) để phân tích có cặp đối chứng AEB bật/tắt (ADR-055). Áp cho mọi đường chạy: tạo/sửa họ có "Chạy cơ sở",
@@ -9,7 +9,7 @@
 --
 -- Chạy một lần (giữ dữ liệu), sau khi sao lưu:
 --   docker compose exec -T mysql sh -c 'mysql --default-character-set=utf8mb4 -uroot -p"$MYSQL_ROOT_PASSWORD" vehicsim' \
---     < database/mysql/migrations/039_2026-12-01_ho-kich-ban-chay-kem-aeb-tat.sql
+--     < database/mysql/migrations/040_2026-12-01_ho-kich-ban-chay-kem-aeb-tat.sql
 -- =====================================================================
 ALTER TABLE scenarios
   ADD COLUMN run_aeb_off BOOLEAN NOT NULL DEFAULT TRUE

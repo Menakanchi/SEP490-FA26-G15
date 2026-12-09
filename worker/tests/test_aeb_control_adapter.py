@@ -154,7 +154,7 @@ class SpeedVehicle(FakeVehicle):
 
 
 class GroundedVehicle(SpeedVehicle):
-    """Xe CARLA giả cho chế độ ``speed_hold = horizontal`` (ADR-084): hướng 90° (trục y), đang rơi / bám dốc với vz = −0,4 m/s."""
+    """Xe CARLA giả cho chế độ ``speed_hold = horizontal`` (ADR-088): hướng 90° (trục y), đang rơi / bám dốc với vz = −0,4 m/s."""
 
     def __init__(self) -> None:
         super().__init__()
@@ -172,7 +172,7 @@ class GroundedVehicle(SpeedVehicle):
 
 
 def test_v17_holds_horizontal_speed_every_tick_and_lets_gravity_act(adapter, tmp_path) -> None:  # noqa: ANN001
-    """ADR-084: chạy đều thì mỗi tick đặt lại vận tốc ngang theo hướng xe và giữ vz; không dùng enable_constant_velocity (xe lơ lửng, TD-70)."""
+    """ADR-088: chạy đều thì mỗi tick đặt lại vận tốc ngang theo hướng xe và giữ vz; không dùng enable_constant_velocity (xe lơ lửng, TD-70)."""
     module, clock = adapter
     ego = GroundedVehicle()
     ctrl = module.VehicsimAebControl(ego, {"out_dir": str(tmp_path), "xosc_file": "x.xosc", "simulator_version": "carla-0.9.16-xosc17",

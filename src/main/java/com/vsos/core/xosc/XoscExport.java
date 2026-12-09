@@ -20,7 +20,7 @@ import com.vsos.core.simulation.VehicleSpec;
 public final class XoscExport {
 
     /**
-     * Thuộc tính controller (từ v17, ADR-084): cách adapter giữ tốc độ xe ego / xe phía trước. {@code horizontal} = mỗi tick đặt lại vận tốc ngang theo
+     * Thuộc tính controller (từ v17, ADR-088): cách adapter giữ tốc độ xe ego / xe phía trước. {@code horizontal} = mỗi tick đặt lại vận tốc ngang theo
      * hướng xe, giữ vận tốc đứng để xe tiếp đất và bám mặt đường; thiếu thuộc tính (file ≤ v16) = {@code enable_constant_velocity} theo trục xe như cũ.
      */
     public static final String SPEED_HOLD = "speed_hold";

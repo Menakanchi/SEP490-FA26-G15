@@ -9,7 +9,7 @@ kiểm tra luồng và xử lý những bẫy vận hành đã gặp; dùng chun
 > [hướng dẫn cập nhật](docs/vehicsim/huong-dan-cap-nhat-sau-doi-ten-goi.md) và tra mục 7 của
 > [quy tắc đặt tên](docs/vehicsim/quy-tac-dat-ten.md) để đổi `package`/`import`.
 
-> **Bắt buộc sau khi pull (05/12/2026, [ADR-084](docs/adr/ADR-084-xosc17-giu-toc-do-theo-phuong-ngang.md)):** định danh CARLA đổi sang `.xosc` v17 / `-xosc17`
+> **Bắt buộc sau khi pull (05/12/2026, [ADR-088](docs/adr/ADR-088-xosc17-giu-toc-do-theo-phuong-ngang.md)):** định danh CARLA đổi sang `.xosc` v17 / `-xosc17`
 > (xe ego và xe phía trước giữ tốc độ theo phương ngang, hết lơ lửng sau khi xuất hiện). **Chạy lại baseline CARLA**; run `-xosc16` giữ số, không ghép,
 > backend không chạy lại. Không cần migration.
 
@@ -17,7 +17,7 @@ kiểm tra luồng và xử lý những bẫy vận hành đã gặp; dùng chun
 > DB đã có dữ liệu: sao lưu rồi chạy theo thứ tự [033](database/mysql/migrations/033_2026-12-01_an-model-xe-tach-khoi-ho-tro.sql) (`is_hidden`),
 > [034](database/mysql/migrations/034_2026-12-01_ung-vien-toi-uu-chua-chon-ve-ban-thu.sql) (chỉ sửa dữ liệu: phiên bản AEB từ trial tối ưu chưa được chọn về DRAFT),
 > [035](database/mysql/migrations/035_2026-12-01_account_requests.sql), [036](database/mysql/migrations/036_2026-12-01_account_request_delivery.sql) (yêu cầu cấp tài khoản),
-> [037](database/mysql/migrations/037_2026-12-01_simulation_run_repetition_index.sql) (chỉ mục), [038](database/mysql/migrations/038_2026-12-01_task_report_attachments.sql) (tệp kèm báo cáo, lên 45 bảng) và [039](database/mysql/migrations/039_2026-12-01_ho-kich-ban-chay-kem-aeb-tat.sql) (`scenarios.run_aeb_off`: họ lưu thiết lập chạy kèm lượt AEB tắt). Thiếu 035 thì đăng nhập lỗi vì entity `User` đọc `personal_email`, `must_change_password`; thiếu 039 thì tạo / sửa họ lỗi.
+> [037](database/mysql/migrations/037_2026-12-01_simulation_run_repetition_index.sql) (chỉ mục), [038](database/mysql/migrations/038_2026-12-01_task_report_attachments.sql) (tệp kèm báo cáo, lên 45 bảng) và [040](database/mysql/migrations/040_2026-12-01_ho-kich-ban-chay-kem-aeb-tat.sql) (`scenarios.run_aeb_off`: họ lưu thiết lập chạy kèm lượt AEB tắt). Thiếu 035 thì đăng nhập lỗi vì entity `User` đọc `personal_email`, `must_change_password`; thiếu 040 thì tạo / sửa họ lỗi.
 > Cấp tài khoản cần SMTP thật (mật khẩu ban đầu chỉ gửi qua email); không đặt `app.account-provisioning.demo-password` ở production.
 
 > **Bắt buộc sau khi pull (26/11/2026, [ADR-065](docs/adr/ADR-065-khoi-dataset-trong-result-json.md), [ADR-067](docs/adr/ADR-067-api-failure-analysis-v3-va-4-bang-fa-json.md)):**
@@ -213,7 +213,7 @@ Chi tiết thao tác và API ở [CARLA local](docs/vehicsim/carla-local.md).
   (chỉ đọc trạng thái CARLA, áp bàn đạp) → cầu nối `vsos-bridge/1` → cùng `AebStack` và luật chấm của lõi Java.
   Mỗi run chụp lõi thành `core/vsos-core.jar` riêng, nên `mvnw clean` giữa run không làm hỏng run đó.
 - Artifact hiện tại là `vehicsim.xosc/v17`, profile `carla-0.9.16-xosc17` (v17 = v16 + adapter giữ tốc độ xe theo phương ngang để xe tiếp đất,
-  [ADR-084](docs/adr/ADR-084-xosc17-giu-toc-do-theo-phuong-ngang.md); v16 = v15 + xác nhận va chạm người đi bộ bằng cảm biến CARLA,
+  [ADR-088](docs/adr/ADR-088-xosc17-giu-toc-do-theo-phuong-ngang.md); v16 = v15 + xác nhận va chạm người đi bộ bằng cảm biến CARLA,
   [ADR-066](docs/adr/ADR-066-xac-nhan-va-cham-nguoi-di-bo-carla.md); lịch sử: bước 0,01 s; v4 = v3 + người "dừng ở lề" đứng lại, TD-47;
   v5 = v4 + mô-men phanh đã hiệu chuẩn `vs_physics_wheel_max_brake_torque`, ADR-051; từ 11/11 thêm thời tiết theo preset CARLA và
   `decel_available` theo phanh 100% đo được, [exec plan 11/11](docs/exec-plans/active/2026-11-11-cong-thuc-cp-crossing-carla.md); v6 = v5 + lệnh giảm tốc ra bàn đạp kẹp ở μ·g, ADR-052; v7 = v6 + dưới 6 m/s adapter đặt tốc độ thay cú dừng gấp, ADR-053; v8 = v7 + bảng bàn đạp e-tron theo tốc độ, người đi bộ khởi hành sớm v × 0,34 s, trượt dừng lề 0,056 s, ADR-054; v9 = v8 + AEB của ca người đi bộ nhận perception từ radar, [ADR-043](docs/adr/ADR-043-perception-tu-radar-chay-bong-truoc.md) và ADR-055; v10 = v9 + bù pha tăng lực phanh e-tron, [ADR-056](docs/adr/ADR-056-xosc10-bu-pha-tang-luc-phanh.md); v11 = v10 + hành lang AEB theo bề rộng xe, [ADR-057](docs/adr/ADR-057-hanh-lang-aeb-theo-be-rong-xe.md); v12 = v11 + phanh đúng mốc, bàn đạp thuần feed-forward khi có bảng, [ADR-058](docs/adr/ADR-058-thoi-diem-phanh-va-ban-dap-feed-forward.md); v13 = v12 + bảng bàn đạp Model 3 / Patrol / Sprinter, [ADR-059](docs/adr/ADR-059-ban-dap-theo-toc-do-3-xe.md), ngưỡng đặt tốc độ theo bàn đạp và khôi phục khâu bù, [ADR-060](docs/adr/ADR-060-nguong-dat-toc-do-theo-ban-dap.md); v14 = v13 + bù pha tăng lực Patrol / Sprinter, [ADR-061](docs/adr/ADR-061-bu-pha-tang-luc-patrol-sprinter.md); v15 = v14 bỏ khởi hành sớm của người đi bộ, đi cùng bộ động học 1.4 (người tăng tốc dần), [ADR-062](docs/adr/ADR-062-nguoi-di-bo-tang-toc-dan.md), và bù pha tăng lực riêng Patrol 0,11 s / Sprinter 0,17 s, [ADR-063](docs/adr/ADR-063-bu-pha-tang-luc-rieng-theo-xe.md)). File v1 phải xuất lại từ web; không ghép baseline
@@ -227,7 +227,7 @@ Chi tiết thao tác và API ở [CARLA local](docs/vehicsim/carla-local.md).
   Từ 05/12/2026 `video.mp4` do backend ghép sau khi trả khóa CARLA (`CarlaVideoService`, log `video.log`); web báo "đang ghép" trong lúc chờ.
   Lượt va chạm có camera quay thêm 2 s cho video (`sensors/frames_tail.csv`); lượt tối ưu/hồi quy không ghi camera. Mọi lượt va chạm cắt CSV đo ở khung chốt + 3
   (`evaluation_end.json`) nên có camera hay không đều cùng đầu ra; F12/F13/F14 chỉ dùng khung trước tiếp xúc
-  ([ADR-082](docs/adr/ADR-082-video-carla-doan-duoi-va-camera-theo-muc-dich.md)).
+  ([ADR-085](docs/adr/ADR-085-video-carla-doan-duoi-va-camera-theo-muc-dich.md)).
 - Xem CSV/ảnh trong `sensors/frames.csv`, `ground_truth.csv`, `collisions.json`, `summary.json`, `camera/*.png`
   (recorder có thể đặt trong thư mục con theo lượt). Không ghi camera thì không có RGB/video để hiển thị.
 - Mô phỏng hoàn tất và AEB không đạt là hai trạng thái khác nhau. Worker có thể thoát 0 dù phát hiện va chạm.

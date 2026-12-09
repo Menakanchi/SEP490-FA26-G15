@@ -395,7 +395,7 @@ public final class CarlaSession {
         return fromV16(profile) || Xosc.V15_SIMULATOR_SUFFIX.equals(profile.suffix());
     }
 
-    /** Từ v16 (ADR-066, xác nhận va chạm người đi bộ bằng cảm biến CARLA): v16 và v17 hiện hành (ADR-084 chỉ đổi cách adapter giữ tốc độ). */
+    /** Từ v16 (ADR-066, xác nhận va chạm người đi bộ bằng cảm biến CARLA): v16 và v17 hiện hành (ADR-088 chỉ đổi cách adapter giữ tốc độ). */
     static boolean fromV16(Xosc.Profile profile) {
         return Xosc.SIMULATOR_SUFFIX.equals(profile.suffix()) || Xosc.V16_SIMULATOR_SUFFIX.equals(profile.suffix());
     }

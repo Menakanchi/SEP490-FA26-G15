@@ -80,7 +80,7 @@ class VehicsimAebControl(NpcVehicleControl):
         self._finish_frame: int | None = None  # khác None: lõi đã chốt va chạm, đang giữ kịch bản tới khung chốt + EVALUATION_STOP_FRAMES
         self._tail_until: float | None = None
         self._released = False
-        # Cách giữ tốc độ (ADR-084): .xosc v17 có speed_hold = horizontal — đặt lại vận tốc ngang mỗi tick để xe tiếp đất; file cũ giữ
+        # Cách giữ tốc độ (ADR-088): .xosc v17 có speed_hold = horizontal — đặt lại vận tốc ngang mỗi tick để xe tiếp đất; file cũ giữ
         # enable_constant_velocity theo trục xe như trước.
         self.horizontal_hold = options.get(SPEED_HOLD) == SPEED_HOLD_HORIZONTAL
         self._held_speed: float | None = None

@@ -3,7 +3,7 @@
 > Video CARLA mới có thể lưu ở bucket S3 riêng tư; xem [cách cấu hình và kiểm tra](carla-video-object-storage.md). Các artifact khác vẫn lưu local.
 
 > **Cập nhật 05/12/2026 ([exec plan chạy song song CARLA](../exec-plans/active/2026-12-05-chay-song-song-carla.md), giai đoạn 1):**
-> - Profile hiện hành là `.xosc` v17 / `carla-0.9.16-xosc17` (v16 + adapter giữ tốc độ xe theo phương ngang mỗi tick, thuộc tính `speed_hold`, ADR-084;
+> - Profile hiện hành là `.xosc` v17 / `carla-0.9.16-xosc17` (v16 + adapter giữ tốc độ xe theo phương ngang mỗi tick, thuộc tính `speed_hold`, ADR-088;
 >   v16 = v15 + xác nhận va chạm người đi bộ bằng cảm biến, ADR-066); phần "Hợp đồng và giới hạn" bên dưới còn ghi v15.
 > - **Video ghép sau khi trả khóa CARLA:** backend gọi worker kèm `--defer-video`; worker giữ ảnh camera, ghi nhịp ảnh vào `lifecycle.json` (`camera`) rồi thoát,
 >   lượt kế tiếp chạy ngay. `CarlaVideoService` gọi `worker/make_video.py <thư mục run> --background` (ưu tiên thấp, ffmpeg 2 luồng) trên pool `videoExecutor`
@@ -13,7 +13,7 @@
 > - `lifecycle.json` có `timing_s`: mốc (giây) của từng bước một lượt, để đo thời gian.
 > - `run_xosc.py --tm-port` (hoặc `CARLA_TM_PORT`, mặc định 8005) và `--no-follow` (bỏ `follow_hero`); `dev-carla.ps1 -Offscreen` bật server
 >   `-RenderOffScreen` và thêm `--no-follow` — mất màn hình theo dõi trực tiếp, chỉ áp khi script tự bật server.
-> - **Giai đoạn 1b ([ADR-082](../adr/ADR-082-video-carla-doan-duoi-va-camera-theo-muc-dich.md), Proposed):** lượt có camera mà va chạm thì quay thêm 2 s
+> - **Giai đoạn 1b ([ADR-085](../adr/ADR-085-video-carla-doan-duoi-va-camera-theo-muc-dich.md), Proposed):** lượt có camera mà va chạm thì quay thêm 2 s
 >   (`--video-tail`), người đi bộ bật vật lý để CARLA tự tính; `result.json` ghi lúc lõi chốt, phần sau mốc cắt ở `sensors/frames_tail.csv` chỉ để vẽ video.
 >   Lượt `OPTIMIZATION`/`REGRESSION` không ghi camera. Mọi lượt va chạm (có camera hay không) giữ kịch bản tới khung chốt + 3 và cắt `frames.csv`,
 >   `ground_truth.csv`, `collisions.json` ở đó theo `evaluation_end.json`, nên hai kiểu lượt cho cùng đầu ra; số tham khảo F12/F13/F14 chỉ dùng ground truth

@@ -320,10 +320,10 @@ public class FamilyService {
             }
         }
 
-        /** Thời gian đầu lượt để xe ổn định sau khi xuất hiện; cùng cửa sổ khởi tạo 0,5 s của dữ liệu cảm biến (CLAUDE.md mục 7.5, ADR-083). */
+        /** Thời gian đầu lượt để xe ổn định sau khi xuất hiện; cùng cửa sổ khởi tạo 0,5 s của dữ liệu cảm biến (CLAUDE.md mục 7.5, ADR-086). */
         public static final double START_SETTLE_S = 0.5;
         /**
-         * TTC lúc bắt đầu tối thiểu của tổ hợp có xe trước trong làn (ADR-083): ngưỡng TTC mặc định + {@link #START_SETTLE_S}. Thấp hơn thì AEB quyết
+         * TTC lúc bắt đầu tối thiểu của tổ hợp có xe trước trong làn (ADR-086): ngưỡng TTC mặc định + {@link #START_SETTLE_S}. Thấp hơn thì AEB quyết
          * định phanh trước khi xe ổn định; trên CARLA xe ego lúc đó còn lơ lửng sau khi xuất hiện và cú phanh cho giảm tốc giả (run 285: 29 m/s²).
          */
         public static final double MIN_START_TTC_S = AebParams.DEFAULT.ttcThreshold() + START_SETTLE_S;
@@ -581,7 +581,7 @@ public class FamilyService {
     @Transactional
     /**
      * Thiết lập "chạy kèm lượt AEB tắt" của họ ({@code scenarios.run_aeb_off}, ADR-055): mặc định cho mọi lần chạy baseline của họ,
-     * kể cả chạy ngay khi tạo / sửa họ. Họ không tồn tại hoặc DB chưa có cột (chưa chạy migration 039) thì coi là bật.
+     * kể cả chạy ngay khi tạo / sửa họ. Họ không tồn tại hoặc DB chưa có cột (chưa chạy migration 040) thì coi là bật.
      */
     public boolean runAebOff(long projectId, long scenarioId) {
         Row row = db.first("SELECT * FROM scenarios WHERE id = ? AND project_id = ?", scenarioId, projectId);
