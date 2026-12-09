@@ -14,7 +14,7 @@ public final class ConsumerSourceInspection {
     private static final Map<String,String> PATHS=Map.of(
             "AnalysisMetrics","core/evaluation/AnalysisMetrics.java","AnalysisService","backend/service/analysis/AnalysisService.java",
             "OptimizationController","backend/controller/optimization/OptimizationController.java","OptimizationService","backend/service/optimization/OptimizationService.java",
-            "MoboEngine","core/mobo/MoboEngine.java","MoboTrial","core/mobo/MoboTrial.java","ParameterBounds","core/mobo/ParameterBounds.java",
+            "MoboEngine","backend/service/optimization/PythonMoboClient.java","MoboTrial","core/mobo/MoboTrial.java","ParameterBounds","core/mobo/ParameterBounds.java",
             "RegressionService","backend/service/regression/RegressionService.java");
     private static final Map<String,String> AUDITED=Map.of(
             "AnalysisMetrics","5bdd7de19e3cb0e10ef47a24d9a2d6ca224a2190c6e153b589d7d2cf9f94df99",

@@ -43,6 +43,33 @@ echo "[check] worker: pytest…"
 "$PY" -m pytest worker/tests -q || fail "test worker đỏ"
 
 # ---------------------------------------------------------------------------
+# MOBO BoTorch (mobo/) — dùng mobo/.venv nếu có.
+# ---------------------------------------------------------------------------
+MOBO_PY=""
+if [ -x "mobo/.venv/bin/python" ]; then
+  MOBO_PY="mobo/.venv/bin/python"
+elif [ -x "mobo/.venv/Scripts/python.exe" ]; then
+  MOBO_PY="mobo/.venv/Scripts/python.exe"
+fi
+
+if [ -n "$MOBO_PY" ]; then
+  echo "[check] mobo: ruff…"
+  if "$MOBO_PY" -m ruff --version >/dev/null 2>&1; then
+    "$MOBO_PY" -m ruff check mobo || fail "ruff mobo đỏ — '$MOBO_PY -m ruff check mobo --fix'"
+  else
+    echo "[check] mobo/.venv chưa có ruff — bỏ qua lint mobo." >&2
+  fi
+  echo "[check] mobo: pytest…"
+  if "$MOBO_PY" -m pytest --version >/dev/null 2>&1; then
+    "$MOBO_PY" -m pytest mobo/tests -q || fail "test mobo đỏ"
+  else
+    echo "[check] mobo/.venv chưa có pytest — bỏ qua test mobo (chạy setup-mobo --dev để cài)." >&2
+  fi
+else
+  echo "[check] chưa có mobo/.venv — bỏ qua test mobo (chạy scripts/setup-mobo.ps1 hoặc bash scripts/setup-mobo.sh)." >&2
+fi
+
+# ---------------------------------------------------------------------------
 # Frontend — CHỈ chạy khi frontend/ thực sự đổi (người làm backend không phải chờ Next.js build).
 # ---------------------------------------------------------------------------
 if git diff --cached --quiet -- frontend 2>/dev/null && git diff --quiet HEAD -- frontend 2>/dev/null; then

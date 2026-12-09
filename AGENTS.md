@@ -43,7 +43,7 @@ Chi tiết chức năng và nghiệm thu: [phân chia 5 thành viên](docs/vehic
 | 1. Thiết kế kịch bản | `/scenarios/new` | `DescribeService`, `FamilyService`, `ScenarioRules`, `LlmService` | Họ kịch bản + biến thể hợp lệ |
 | 2. Chạy baseline | `/scenarios`, `/analysis/carla` | `RunService`, `core/xosc/XoscExport`; `worker/run_xosc.py`, `sensor_recorder.py` | Run + seed + xe/AEB/simulator + kết quả/artifact |
 | 3. Phân tích lỗi | `/analysis/failures/**` | `AnalysisService`, `AnalysisViewService`, `core/evaluation/AnalysisMetrics` | Dataset v2: tập tối ưu/xác minh + baseline/seed + chỉ số/nguyên nhân |
-| 4. Tối ưu AEB | `/aeb`, `/aeb/mobo/**` | `AebService`, `OptimizationService`, `core/mobo/MoboEngine` | Candidate + campaign/trial; dataset FA v2 + checksum giữ đúng tập tối ưu/xác minh |
+| 4. Tối ưu AEB | `/aeb`, `/aeb/mobo/**` | `AebService`, `OptimizationService`, `PythonMoboClient`, `mobo/engine.py` (BoTorch) | Candidate + campaign/trial; dataset FA v2 + checksum giữ đúng tập tối ưu/xác minh |
 | 5. Regression và phê duyệt | `/validation/**` | `RegressionController`, `RegressionService`, `ReviewDecisionService`, `RegressionRepository` | Kết quả xác minh + quyết định; baseline mới nếu Accept |
 
 Code ở [src/main/java/com/vsos/backend/](src/main/java/com/vsos/backend/), chia `<tầng>/<chức năng>` theo

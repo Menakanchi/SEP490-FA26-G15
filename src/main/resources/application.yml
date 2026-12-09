@@ -107,6 +107,10 @@ vehicsim:
   recover-on-startup: ${VEHICSIM_RECOVER_ON_STARTUP:true}
   writes-per-window: ${VEHICSIM_WRITES_PER_WINDOW:30}                  # tạo họ / candidate / regression mỗi người
   max-active-runs-per-user: ${VEHICSIM_MAX_ACTIVE_RUNS_PER_USER:1500}  # run PENDING + RUNNING
+  mobo:
+    python: ${VEHICSIM_MOBO_PYTHON:}                    # để trống: tự tìm mobo/.venv/bin/python hoặc Scripts/python.exe
+    script: ${VEHICSIM_MOBO_SCRIPT:mobo/bridge.py}
+    timeout-seconds: ${VEHICSIM_MOBO_TIMEOUT_S:60}
 
 # LLM cho bước "Sinh từ mô tả" (DeepSeek / OpenAI, cùng giao thức chat-completions).
 llm:

@@ -31,6 +31,8 @@ import type {
   OptimizationTrial,
   Playback,
   ProjectItem,
+  ProjectMembers,
+  ProjectOpenTask,
   ProjectJourney,
   ProjectList,
   ProjectRequest,
@@ -280,6 +282,16 @@ export const vehicsimApi = {
     apiRequest<ProjectItem>(`/vehicsim/workspaces/${id}/projects/${projectId}/${archive ? "archive" : "unarchive"}`, { method: "POST" }),
   deleteWorkspaceProject: (id: number, projectId: number, name: string) =>
     apiRequest<{ deleted: true; cleanup_failed_run_ids: number[] } | undefined>(`/vehicsim/workspaces/${id}/projects/${projectId}`, { method: "DELETE", body: JSON.stringify({ confirm_name: name }) }),
+  workspaceProjectMembers: (id: number, projectId: number) =>
+    apiRequest<ProjectMembers>(`/vehicsim/workspaces/${id}/projects/${projectId}/members`),
+  addWorkspaceProjectMembers: (id: number, projectId: number, userIds: number[]) =>
+    apiRequest<ProjectMembers>(`/vehicsim/workspaces/${id}/projects/${projectId}/members`, { method: "POST", body: JSON.stringify({ user_ids: userIds }) }),
+  /** Task chưa xong của một thành viên trong project: xem trước khi gỡ (ADR-084). */
+  workspaceProjectMemberOpenTasks: (id: number, projectId: number, userId: number) =>
+    apiRequest<ProjectOpenTask[]>(`/vehicsim/workspaces/${id}/projects/${projectId}/members/${userId}/open-tasks`),
+  /** `confirmOpenTasks`: số task chưa xong đã xem; các task đó trở về chưa giao ai khi gỡ. */
+  removeWorkspaceProjectMember: (id: number, projectId: number, userId: number, confirmOpenTasks = 0) =>
+    apiRequest<ProjectMembers>(`/vehicsim/workspaces/${id}/projects/${projectId}/members/${userId}${query({ confirm_open_tasks: confirmOpenTasks })}`, { method: "DELETE" }),
   /** Hồ sơ một thành viên: chỉ Manager được gán của workspace / ADMIN (ADR-074). */
   workspaceMemberProfile: (id: number, userId: number) => apiRequest<WorkspaceMemberProfile>(`/vehicsim/workspaces/${id}/members/${userId}`),
   workspaceMemberCandidates: (id: number, q: string) =>
@@ -303,8 +315,8 @@ export const vehicsimApi = {
   /** Manager được gán sửa tên và mô tả workspace; đổi Manager / lưu trữ ở Quản trị. */
   updateWorkspaceInfo: (id: number, body: UpdateWorkspaceRequest) =>
     apiRequest<WorkspaceSummary>(`/vehicsim/workspaces/${id}`, { method: "PUT", body: JSON.stringify(body) }),
-  /** Task của workspace; `assignee_id = 0` là chưa giao ai. */
-  workspaceTasks: (id: number, filters: { status?: string; assignee_id?: number } = {}) =>
+  /** Task của workspace; `assignee_id = 0` là chưa giao ai; `project_id` lọc theo project (trang project). */
+  workspaceTasks: (id: number, filters: { status?: string; assignee_id?: number; project_id?: number } = {}) =>
     apiRequest<WorkspaceTask[]>(`/vehicsim/workspaces/${id}/tasks${query(filters)}`),
   createWorkspaceTask: (id: number, body: WorkspaceTaskRequest) =>
     apiRequest<WorkspaceTask>(`/vehicsim/workspaces/${id}/tasks`, { method: "POST", body: JSON.stringify(body) }),

@@ -276,7 +276,7 @@ export function PillButton({ variant = "light", href, children, className, icon,
   );
   if (href) {
     return (
-      <Link href={href} className={cls}>
+      <Link href={href} className={cls} aria-label={rest["aria-label"]}>
         {content}
       </Link>
     );

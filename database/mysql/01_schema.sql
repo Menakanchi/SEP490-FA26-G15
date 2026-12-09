@@ -275,6 +275,7 @@ CREATE TABLE workspace_tasks (
   status              ENUM('TODO','IN_PROGRESS','REVIEW','DONE') NOT NULL DEFAULT 'TODO',
   progress_pct        TINYINT UNSIGNED NOT NULL DEFAULT 0,
   assigned_to_user_id BIGINT UNSIGNED NULL,
+  started_at          DATETIME NULL COMMENT 'Lúc người phụ trách hiện tại được giao; NULL khi chưa có người phụ trách (ADR-084)',
   created_by_user_id  BIGINT UNSIGNED NOT NULL,
   due_date            DATE NULL,
   created_date        DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,

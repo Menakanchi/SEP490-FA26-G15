@@ -45,7 +45,7 @@ export default function WorkspaceDetailPage() {
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState<number | null>(null);
 
-  const [managedProject, setManagedProject] = useState<number | null>(null);
+  const [managedProject, setManagedProject] = useState<{ id: number; deleting: boolean } | null>(null);
   const [creatingProject, setCreatingProject] = useState(false);
   const [projectName, setProjectName] = useState("");
   const [projectDescription, setProjectDescription] = useState("");
@@ -577,19 +577,20 @@ export default function WorkspaceDetailPage() {
               </form>
             )}
             {canCreateProject && managedProject !== null && (
-              <WorkspaceProjectManagement key={managedProject} workspaceId={id} projectId={managedProject}
-                onClose={() => setManagedProject(null)}
+              <WorkspaceProjectManagement key={`${managedProject.id}-${managedProject.deleting}`} workspaceId={id} projectId={managedProject.id}
+                startDeleting={managedProject.deleting} onClose={() => setManagedProject(null)}
                 onChanged={(message) => { setNotice(message); setManagedProject(null); void load(); }} />
             )}
             <div className="overflow-hidden rounded-[14px] border border-solid border-vehicsim-line">
-              <TableScroll label="Bảng project trong workspace" minWidth={840}>
+              <TableScroll label="Bảng project trong workspace" minWidth={canCreateProject ? 1040 : 800}>
                 <div className="flex h-11 items-center border-b border-solid border-slate-700 bg-slate-800 px-4 text-[12.5px] font-black uppercase tracking-wider text-white">
                   <span className="w-[45px] shrink-0 pr-2 text-center font-bold">STT</span>
-                  <span className="w-[240px] shrink-0 pr-4">Project</span>
-                  <span className="w-[180px] shrink-0 pr-3">Chủ project</span>
-                  <span className="w-[110px] shrink-0">Thành viên workspace</span>
-                  <span className="w-[110px] shrink-0">Trạng thái</span>
-                  <span className="w-[105px] shrink-0">Ngày tạo</span>
+                  <span className="w-[200px] shrink-0 pr-4">Project</span>
+                  <span className="w-[160px] shrink-0 pr-3">Chủ project</span>
+                  <span className="w-[110px] shrink-0">Thành viên</span>
+                  <span className="w-[120px] shrink-0">Trạng thái</span>
+                  <span className="w-[100px] shrink-0">Ngày tạo</span>
+                  {canCreateProject && <span className="w-[250px] shrink-0">Thao tác</span>}
                 </div>
                 {detail && detail.projects.length === 0 && (
                   <EmptyState title="Chưa có project">Quản lý tạo project cho workspace.</EmptyState>
@@ -599,15 +600,22 @@ export default function WorkspaceDetailPage() {
                     <span className="w-[45px] shrink-0 pr-2 text-center text-[12px] font-bold text-vehicsim-faint tabular-nums">
                       {(projectPage - 1) * PROJECT_PAGE_SIZE + idx + 1}
                     </span>
-                    <span className="w-[240px] shrink-0 truncate pr-4 text-[13px] font-bold text-vehicsim-ink">
-                      {canCreateProject ? <button className="text-vehicsim-decision underline-offset-2 hover:underline" onClick={() => setManagedProject(p.id)}>{p.name}</button> : p.name}
+                    <span className="w-[200px] shrink-0 truncate pr-4 text-[13px] font-bold text-vehicsim-ink">
+                      <Link className="text-vehicsim-decision underline-offset-2 hover:underline" href={`/workspace/${id}/projects/${p.id}`}>{p.name}</Link>
                     </span>
-                    <span className="w-[200px] shrink-0 truncate pr-3 text-[13px] text-vehicsim-muted">{p.owner.full_name}</span>
-                    <span className="w-[120px] shrink-0 text-[13px] text-vehicsim-ink">{p.member_count}</span>
+                    <span className="w-[160px] shrink-0 truncate pr-3 text-[13px] text-vehicsim-muted">{p.owner.full_name}</span>
+                    <span className="w-[110px] shrink-0 text-[13px] text-vehicsim-ink">{p.member_count}</span>
                     <span className="w-[120px] shrink-0">
                       <Tag tone={p.status === "ACTIVE" ? "ok" : "neutral"}>{p.status === "ACTIVE" ? "Hoạt động" : "Đã lưu trữ"}</Tag>
                     </span>
-                    <span className="w-[110px] shrink-0 text-[13px] text-vehicsim-faint">{fmt.date(p.created_date)}</span>
+                    <span className="w-[100px] shrink-0 text-[13px] text-vehicsim-faint">{fmt.date(p.created_date)}</span>
+                    {canCreateProject && (
+                      <span className="flex w-[250px] shrink-0 items-center gap-2">
+                        <PillButton href={`/workspace/${id}/projects/${p.id}`} className="min-h-9 whitespace-nowrap px-3 py-1.5" icon={null} aria-label={`Xem chi tiết project ${p.name}`}>Chi tiết</PillButton>
+                        <PillButton className="min-h-9 whitespace-nowrap px-3 py-1.5" icon={null} aria-label={`Sửa project ${p.name}`} onClick={() => setManagedProject({ id: p.id, deleting: false })}>Sửa</PillButton>
+                        <PillButton className="min-h-9 whitespace-nowrap px-3 py-1.5" icon={null} aria-label={`Xóa project ${p.name}`} onClick={() => setManagedProject({ id: p.id, deleting: true })}>Xóa</PillButton>
+                      </span>
+                    )}
                   </div>
                 ))}
               </TableScroll>

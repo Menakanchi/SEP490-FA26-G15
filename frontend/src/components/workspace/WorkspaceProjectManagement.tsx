@@ -5,8 +5,13 @@ import { ErrorNote, PillButton } from "@/components/VehicSimUi";
 import { vehicsimApi } from "@/services/vehicsim";
 import type { ProjectItem, VehicleOption } from "@/types/vehicsim";
 
-export function WorkspaceProjectManagement({ workspaceId, projectId, onClose, onChanged }: {
+/**
+ * Sửa / lưu trữ / xóa một project của workspace (Manager, ADR-079). `startDeleting` mở sẵn bước xác nhận xóa;
+ * `onDeleted` (nếu có) được gọi thay cho `onChanged` sau khi xóa, vì project không còn để tải lại.
+ */
+export function WorkspaceProjectManagement({ workspaceId, projectId, onClose, onChanged, onDeleted, startDeleting = false }: {
   workspaceId: number; projectId: number; onClose: () => void; onChanged: (message: string) => void;
+  onDeleted?: (message: string) => void; startDeleting?: boolean;
 }) {
   const [project, setProject] = useState<ProjectItem | null>(null);
   const [vehicles, setVehicles] = useState<VehicleOption[]>([]);
@@ -14,7 +19,7 @@ export function WorkspaceProjectManagement({ workspaceId, projectId, onClose, on
   const [description, setDescription] = useState("");
   const [vehicle, setVehicle] = useState<number | "">("");
   const [confirmation, setConfirmation] = useState("");
-  const [deleting, setDeleting] = useState(false);
+  const [deleting, setDeleting] = useState(startDeleting);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -59,7 +64,7 @@ export function WorkspaceProjectManagement({ workspaceId, projectId, onClose, on
     try {
       const result = await vehicsimApi.deleteWorkspaceProject(workspaceId, projectId, confirmation);
       const failed = result?.cleanup_failed_run_ids ?? [];
-      onChanged(failed.length ? `Đã xóa project; còn ${failed.length} lượt chờ dọn file.` : "Đã xóa project.");
+      (onDeleted ?? onChanged)(failed.length ? `Đã xóa project; còn ${failed.length} lượt chờ dọn file.` : "Đã xóa project.");
     } catch (e) { setError(e instanceof Error ? e.message : "Không xóa được project"); }
     finally { setBusy(false); }
   }

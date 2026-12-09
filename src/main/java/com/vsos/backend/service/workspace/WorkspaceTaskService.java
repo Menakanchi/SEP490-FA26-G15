@@ -1,6 +1,7 @@
 package com.vsos.backend.service.workspace;
 
 import com.vsos.backend.common.audit.AuditLog;
+import com.vsos.backend.dto.workspace.WorkspaceDtos.ProjectRef;
 import com.vsos.backend.dto.workspace.WorkspaceDtos.TaskItem;
 import com.vsos.backend.dto.workspace.WorkspaceDtos.TaskRequest;
 import com.vsos.backend.dto.workspace.WorkspaceDtos.WorkspaceSummary;
@@ -18,6 +19,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import com.vsos.backend.service.notification.NotificationService;
+import com.vsos.backend.service.project.ProjectService;
 
 /**
  * Manager giao và theo dõi task trong workspace mình quản lý (M6, M7 — FE-03-07). Quyền MANAGER / ADMIN kiểm ở controller;
@@ -27,6 +29,10 @@ import com.vsos.backend.service.notification.NotificationService;
  * được ở quá khứ khi đặt mới; DONE thì tiến độ 100 %. Task đã có báo cáo không xoá được (FK CASCADE sẽ xoá luôn báo cáo) và không đổi
  * project được (FK ghép {@code task_reports(task_id, project_id)} chặn). Giữ nguyên giá trị cũ thì không bị kiểm lại — task gắn project
  * nay đã lưu trữ hoặc đã quá hạn vẫn sửa được các trường khác. Workspace ARCHIVED chỉ xem.
+ * <p>
+ * Task có cả project lẫn người nhận (ADR-083): người nhận được tự thêm vào thành viên project nếu chưa có (và nhận thông báo thêm vào
+ * project), nên task hiện ở trang project và người nhận xem được project đó. Chỉ chạy khi giao mới, đổi người nhận hoặc đổi project;
+ * sửa các trường khác không đụng tới danh sách thành viên. Project lưu trữ không nhận thêm người mới.
  * <p>
  * Giao (hoặc đổi người nhận) thì báo {@code TASK_ASSIGNED} cho người nhận. Người được giao tự cập nhật tiến độ (trừ DONE) ở
  * {@link MemberWorkService}.
@@ -44,13 +50,15 @@ public class WorkspaceTaskService {
     private final WorkspaceRepository members;
     private final WorkspaceTaskRepository tasks;
     private final NotificationService notifications;
+    private final ProjectService projects;
 
     public WorkspaceTaskService(WorkspaceService workspaces, WorkspaceRepository members, WorkspaceTaskRepository tasks,
-                                NotificationService notifications) {
+                                NotificationService notifications, ProjectService projects) {
         this.workspaces = workspaces;
         this.members = members;
         this.tasks = tasks;
         this.notifications = notifications;
+        this.projects = projects;
     }
 
     /**
@@ -58,12 +66,17 @@ public class WorkspaceTaskService {
      * thấy mọi task; thành viên chỉ thấy task giao cho chính mình (bỏ qua bộ lọc người nhận).
      */
     public List<TaskItem> list(long userId, long workspaceId, String status, Long assigneeId) {
+        return list(userId, workspaceId, status, assigneeId, null);
+    }
+
+    /** Như trên, thêm lọc theo project (trang project hiện task của nó); người không phải Manager vẫn chỉ thấy task giao cho mình. */
+    public List<TaskItem> list(long userId, long workspaceId, String status, Long assigneeId, Long projectId) {
         WorkspaceSummary ws = workspaces.requireMemberOrManager(userId, workspaceId);
         String s = blankToNull(status);
         if (s != null && !STATUSES.contains(s)) {
             throw new InvalidRequestException("Trạng thái phải thuộc " + STATUSES);
         }
-        return tasks.list(workspaceId, s, WorkspaceService.isManagerOf(ws, userId) ? assigneeId : Long.valueOf(userId));
+        return tasks.list(workspaceId, s, WorkspaceService.isManagerOf(ws, userId) ? assigneeId : Long.valueOf(userId), projectId);
     }
 
     /** M6: giao task mới. */
@@ -75,8 +88,10 @@ public class WorkspaceTaskService {
         long id = tasks.insert(workspaceId, f.projectId, f.title, f.description, f.priority, f.status, f.progress, f.assigneeId, userId,
                 f.dueDate);
         AuditLog.event("workspace.task_create", "success", "workspace_id", workspaceId, "task_id", id, "by", userId);
-        notifyAssigned(ws, userId, id, f);
-        return tasks.find(workspaceId, id);
+        addAssigneeToProject(userId, workspaceId, f);
+        TaskItem saved = tasks.find(workspaceId, id);
+        notifyAssigned(ws, userId, id, f, saved.project());
+        return saved;
     }
 
     /** M7: sửa task (gửi đủ mọi trường). */
@@ -96,13 +111,20 @@ public class WorkspaceTaskService {
             throw new InvalidRequestException("Task vừa thay đổi; tải lại trang trước khi sửa");
         }
         Fields f = validate(workspaceId, body, current);
-        tasks.update(workspaceId, taskId, f.projectId, f.title, f.description, f.priority, f.status, f.progress, f.assigneeId, f.dueDate);
-        if (!Objects.equals(previousAssignee, f.assigneeId)) {
-            notifyAssigned(ws, userId, taskId, f);
+        boolean assigneeChanged = !Objects.equals(previousAssignee, f.assigneeId);
+        tasks.update(workspaceId, taskId, f.projectId, f.title, f.description, f.priority, f.status, f.progress, f.assigneeId, f.dueDate,
+                assigneeChanged);
+        Long previousProject = current.project() == null ? null : current.project().id();
+        if (assigneeChanged || !Objects.equals(previousProject, f.projectId)) {
+            addAssigneeToProject(userId, workspaceId, f);
+        }
+        TaskItem saved = tasks.find(workspaceId, taskId);
+        if (assigneeChanged) {
+            notifyAssigned(ws, userId, taskId, f, saved.project());
         }
         AuditLog.event("workspace.task_update", "success", "workspace_id", workspaceId, "task_id", taskId, "by", userId,
                 "status", f.status);
-        return tasks.find(workspaceId, taskId);
+        return saved;
     }
 
     /** M7: xoá task chưa có báo cáo. */
@@ -122,13 +144,20 @@ public class WorkspaceTaskService {
         AuditLog.event("workspace.task_delete", "success", "workspace_id", workspaceId, "task_id", taskId, "by", userId);
     }
 
+    /** Task có project và người nhận thì người nhận phải thuộc project (ADR-083): chưa thì thêm. */
+    private void addAssigneeToProject(long actorId, long workspaceId, Fields f) {
+        if (f.projectId != null && f.assigneeId != null) {
+            projects.ensureTaskAssigneeIsMember(actorId, workspaceId, f.projectId, f.assigneeId);
+        }
+    }
+
     /** Báo cho người vừa được giao task (tạo mới có người nhận, hoặc đổi sang người nhận khác). */
-    private void notifyAssigned(WorkspaceSummary ws, long actorId, long taskId, Fields f) {
+    private void notifyAssigned(WorkspaceSummary ws, long actorId, long taskId, Fields f, ProjectRef project) {
         if (f.assigneeId == null) {
             return;
         }
         notifications.notify(f.assigneeId, actorId, ws.id(), "TASK_ASSIGNED", "Bạn được giao task: " + f.title,
-                "Workspace " + ws.name() + " · ưu tiên " + PRIORITY_LABELS.get(f.priority)
+                "Workspace " + ws.name() + (project == null ? "" : " · project " + project.name()) + " · ưu tiên " + PRIORITY_LABELS.get(f.priority)
                         + (f.dueDate == null ? "" : " · hạn " + f.dueDate.format(DateTimeFormatter.ofPattern("dd/MM/yyyy"))) + ".",
                 "TASK", taskId);
     }

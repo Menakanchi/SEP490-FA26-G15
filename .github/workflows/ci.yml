@@ -1,10 +1,11 @@
 name: CI
 
-# Ba cổng độc lập, giống hệt `make check` / scripts/pre_push_check.sh:
+# Bốn cổng độc lập, khớp với `make check` / scripts/pre_push_check.sh:
 #   backend  — Spring Boot (Java 21): ./mvnw clean test
 #   worker   — adapter CARLA Python (ADR-042; lõi AEB đã ở Java): biên dịch lõi rồi pytest + ruff
+#   mobo     — bộ tối ưu MOBO Python BoTorch (ADR-087): ruff + pytest mobo/tests
 #   frontend — Next.js: eslint, tsc, Analysis unit/contract, next build, npm audit (chỉ dependencies chạy thật)
-# Test Java và worker không cần MySQL / Redis / CARLA / khoá LLM.
+# Test Java, worker và mobo không cần MySQL / Redis / CARLA / khoá LLM.
 on:
   push:
     branches: [main]
@@ -48,6 +49,26 @@ jobs:
         run: python -m ruff check worker
       - name: Test
         run: python -m pytest worker/tests -q
+
+  mobo:
+    runs-on: self-hosted
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: mobo/requirements.txt
+      - name: Install BoTorch (CPU) and test tools
+        run: |
+          if [ "$(uname -s)" != "Darwin" ]; then
+            python -m pip install --quiet --index-url https://download.pytorch.org/whl/cpu "torch>=2.2.2,<3.0"
+          fi
+          python -m pip install --quiet -r mobo/requirements.txt pytest==8.* ruff==0.16.0
+      - name: Lint
+        run: python -m ruff check mobo
+      - name: Test
+        run: python -m pytest mobo/tests -q
 
   frontend:
     runs-on: self-hosted
