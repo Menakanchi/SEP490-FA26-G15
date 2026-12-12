@@ -95,6 +95,9 @@ thêm lực giả). Quyết định ở [ADR-085](../../adr/ADR-085-video-carla-
    (bản đầu ghi + 2 là sai, đã sửa khi kiểm CARLA thật), phần sau ghi `frames_tail.csv`; `make_video.py` vẽ tốc độ từ cả hai.
 3. Backend bỏ `--camera` cho `OPTIMIZATION`/`REGRESSION` (`RunService.recordsCamera`); `carlaData` trả `camera_skipped`, web giải thích.
 
+> **Cập nhật 12/12/2026:** lượt `REGRESSION` ghi camera trở lại (Reviewer cần xem video trước khi Accept / Reject); chỉ `OPTIMIZATION` bỏ `--camera`.
+> Ghi ở ADR-085 mục 3. Còn phải chạy một lần kiểm thử hồi quy trên CARLA thật để thấy video hiện ở web.
+
 > **Cập nhật 05/12/2026 tối (kiểm dữ liệu module 2 → module 3):** lượt va chạm có camera ghi thêm 2 khung ground truth sau tiếp xúc và đủ sự kiện tiếp xúc,
 > lượt không camera thì không (ca xe-xe mất tiếp xúc như run 21 cũ), và số tham khảo F12/F13/F14 bị cú đâm kéo lệch (run 277: 63,82 thay vì 6,38 m/s²). Sửa:
 > (4) mọi lượt va chạm giữ kịch bản tới khung chốt + 3 và cắt CSV đo ở đó, có camera hay không; (5) F12/F13/F14 chỉ dùng ground truth trước tiếp xúc

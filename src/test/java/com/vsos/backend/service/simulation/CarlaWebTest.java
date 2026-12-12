@@ -322,15 +322,17 @@ class CarlaWebTest {
     }
 
     @Test
-    void optimizationAndRegressionRunsSkipTheCameraToRunFaster() {
+    void onlyOptimizationRunsSkipTheCameraToRunFaster() {
         Path input = directory.resolve("runs/42/scenario.xosc");
         Path folder = directory.resolve("runs/42");
         runs.setVideos(mock(CarlaVideoService.class));
         when(props.carlaCommand()).thenReturn("[\"python\",\"worker/run_xosc.py\",\"--camera\",\"--hud\"]");
         assertThat(RunService.recordsCamera("BASELINE")).isTrue();
         assertThat(RunService.recordsCamera("EVALUATION")).isTrue();
+        assertThat(RunService.recordsCamera("ROBUSTNESS")).isTrue();
+        // Reviewer xem lại video lượt regression trước khi Accept / Reject (ADR-085, cập nhật 12/12/2026).
+        assertThat(RunService.recordsCamera("REGRESSION")).isTrue();
         assertThat(RunService.recordsCamera("OPTIMIZATION")).isFalse();
-        assertThat(RunService.recordsCamera("REGRESSION")).isFalse();
         assertThat(runs.workerCommand(input, folder, false))
                 .containsExactly("python", "worker/run_xosc.py", "--hud", input.toString(), "--out", folder.toString(), "--fast");
     }
@@ -344,6 +346,8 @@ class CarlaWebTest {
         when(db.scalar(startsWith("SELECT purpose FROM simulation_runs"), any(Object[].class))).thenReturn("OPTIMIZATION");
         assertThat(runs.carlaData(1, 42, mock(TelemetryMetricsService.class))).containsEntry("camera_skipped", true);
         when(db.scalar(startsWith("SELECT purpose FROM simulation_runs"), any(Object[].class))).thenReturn("BASELINE");
+        assertThat(runs.carlaData(1, 42, mock(TelemetryMetricsService.class))).containsEntry("camera_skipped", false);
+        when(db.scalar(startsWith("SELECT purpose FROM simulation_runs"), any(Object[].class))).thenReturn("REGRESSION");
         assertThat(runs.carlaData(1, 42, mock(TelemetryMetricsService.class))).containsEntry("camera_skipped", false);
     }
 

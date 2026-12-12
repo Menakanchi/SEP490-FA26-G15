@@ -786,11 +786,12 @@ public class RunService {
     }
 
     /**
-     * Lượt tối ưu MOBO và regression không ghi camera (exec plan 2026-12-05-chay-song-song-carla, giai đoạn 1b): không render camera, không lưu PNG,
-     * không ghép video, không đoạn đuôi sau va chạm, nên chạy nhanh hơn. Camera chỉ để xem lại, không vào lõi AEB; CSV cảm biến và số đo vẫn đủ.
+     * Chỉ lượt tối ưu MOBO không ghi camera (ADR-085 mục 3, cập nhật 12/12/2026): không render camera, không lưu PNG, không ghép video, không đoạn đuôi
+     * sau va chạm, vì một đợt tối ưu có rất nhiều trial. Lượt regression ghi camera như baseline để Reviewer xem lại video trước khi quyết định.
+     * Camera chỉ để xem lại, không vào lõi AEB; CSV cảm biến và số đo như nhau dù có camera hay không (ADR-085 mục 4).
      */
     static boolean recordsCamera(String purpose) {
-        return !"OPTIMIZATION".equals(purpose) && !"REGRESSION".equals(purpose);
+        return !"OPTIMIZATION".equals(purpose);
     }
 
     /**

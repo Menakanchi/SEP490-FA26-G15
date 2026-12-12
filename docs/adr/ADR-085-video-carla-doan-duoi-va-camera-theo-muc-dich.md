@@ -1,7 +1,7 @@
 # ADR-085 — Video CARLA: ghép sau khóa, đoạn đuôi sau va chạm, camera theo mục đích lượt chạy
 
-**Trạng thái:** Proposed 05/12/2026 — người dùng chốt ba lựa chọn (đoạn đuôi 2 s, tắt camera cho lượt tối ưu và hồi quy, bật vật lý người đi bộ);
-chờ kiểm CARLA thật theo [exec plan chạy song song CARLA](../exec-plans/active/2026-12-05-chay-song-song-carla.md) (giai đoạn 1 và 1b).
+**Trạng thái:** Proposed 05/12/2026 — người dùng chốt ba lựa chọn (đoạn đuôi 2 s, tắt camera cho lượt tối ưu và hồi quy, bật vật lý người đi bộ;
+12/12/2026 bật lại camera cho hồi quy, xem mục 3); chờ kiểm CARLA thật theo [exec plan chạy song song CARLA](../exec-plans/active/2026-12-05-chay-song-song-carla.md) (giai đoạn 1 và 1b).
 
 ## Bối cảnh
 
@@ -22,6 +22,12 @@ chờ kiểm CARLA thật theo [exec plan chạy song song CARLA](../exec-plans/
    cắt (mục 4) ghi `frames_tail.csv`, chỉ `make_video.py` đọc. `result.json` được ghi khi lõi chốt, trước đoạn đuôi.
 3. **Camera theo mục đích lượt chạy.** `OPTIMIZATION` và `REGRESSION` không ghi camera (không render, PNG, video, đoạn đuôi); `BASELINE`, `EVALUATION`,
    `ROBUSTNESS` giữ camera.
+
+   > **Cập nhật 12/12/2026 — regression ghi camera trở lại.** Chỉ `OPTIMIZATION` (trial MOBO) bỏ camera. Reviewer cần xem video cảnh candidate phanh trước
+   > khi Accept / Reject, và một lần kiểm thử hồi quy có ít lượt hơn nhiều so với một đợt tối ưu, nên cái giá chậm hơn khoảng 30% mỗi lượt và thêm ổ đĩa
+   > (PNG + video) chấp nhận được. Regression và baseline nay cùng có camera, nên bỏ được rủi ro "so lượt không camera với baseline có camera" ở mục Hệ quả.
+   > Không đổi kết quả AEB (mục 4), không đổi định danh simulator, không cần chạy lại baseline. Lượt regression chạy trước thay đổi này vẫn không có video;
+   > web chỉ còn báo `camera_skipped` cho lượt tối ưu.
 4. **(Cập nhật 05/12/2026 tối) Mọi lượt va chạm cho cùng đầu ra, có camera hay không.** Khi lõi chốt `COLLISION`, controller luôn ghi `evaluation_end.json`
    (khung chốt) và giữ kịch bản tới khung chốt + 3 (lượt không camera dừng ngay sau đó, ~0,04 s mô phỏng). Recorder cắt `frames.csv`, `ground_truth.csv`,
    `collisions.json` ở khung chốt + 3 — cùng mốc `frames.csv` cũ; `ground_truth.csv` nay đủ tới mốc đó và sự kiện tiếp xúc báo trễ vẫn có. Lượt kết thúc
@@ -35,8 +41,8 @@ Không đổi `.xosc`, lõi Java, luật chấm hay định danh simulator (`car
 
 - Lượt baseline nhanh hơn (đo giai đoạn 1: 39,0 → 29,6 s); lượt có va chạm thêm 2 s mô phỏng; lượt tối ưu/hồi quy bỏ hết chi phí camera.
 - Regression so lượt không camera với baseline có camera: chỉ hợp lệ khi kiểm CARLA thật cho thấy camera không đổi kết quả AEB (rủi ro tải máy, exec plan).
-  Chưa kiểm thì không chuyển ADR sang Accepted.
-- Video lượt tối ưu/hồi quy không còn; web báo lý do (`camera_skipped`). Cảnh văng của người đi bộ là vật lý CARLA sau khi đã chấm, không phải bằng chứng an toàn.
+  Chưa kiểm thì không chuyển ADR sang Accepted. (Từ 12/12/2026 regression ghi camera như baseline, xem cập nhật ở mục 3.)
+- Video lượt tối ưu không còn; web báo lý do (`camera_skipped`). Lượt regression có video từ 12/12/2026. Cảnh văng của người đi bộ là vật lý CARLA sau khi đã chấm, không phải bằng chứng an toàn.
 - So với run trước 05/12/2026, lượt va chạm có thêm 2 khung ground truth sau tiếp xúc và đủ sự kiện tiếp xúc; `frames.csv` và số đo của lõi không đổi.
   Số `d_*` của run cũ (`/1`) và run mới (`/2`) khác nhau ở ca va chạm: so cùng phiên bản (`derived.version`).
 

@@ -62,7 +62,7 @@ class RunDatasetTest {
         Map<String, Object> noTail = RunDataset.derived(result, g, new GroundTruth(ego, List.of()), 0.30);
         assertThat((Double) cut.get("d_gt_peak_decel_0p1s_mps2")).isCloseTo(5.0, within(1e-3));
         assertThat((Double) cut.get("d_gt_mean_decel_onset_to_end_mps2")).isCloseTo(5.0, within(1e-3));
-        // cùng số dù recorder ghi thêm khung sau tiếp xúc hay không (lượt có camera / lượt tối ưu, hồi quy không camera)
+        // cùng số dù recorder ghi thêm khung sau tiếp xúc hay không (lượt có camera / lượt tối ưu không camera)
         assertThat(cut.get("d_gt_peak_decel_0p1s_mps2")).isEqualTo(noTail.get("d_gt_peak_decel_0p1s_mps2"));
         assertThat(cut.get("d_gt_mean_decel_onset_to_end_mps2")).isEqualTo(noTail.get("d_gt_mean_decel_onset_to_end_mps2"));
         // không biết tiếp xúc (không có collisions.json) thì giữ cách tính cũ trên cả chuỗi

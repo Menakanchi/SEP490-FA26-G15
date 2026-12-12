@@ -15,7 +15,7 @@
 >   `-RenderOffScreen` và thêm `--no-follow` — mất màn hình theo dõi trực tiếp, chỉ áp khi script tự bật server.
 > - **Giai đoạn 1b ([ADR-085](../adr/ADR-085-video-carla-doan-duoi-va-camera-theo-muc-dich.md), Proposed):** lượt có camera mà va chạm thì quay thêm 2 s
 >   (`--video-tail`), người đi bộ bật vật lý để CARLA tự tính; `result.json` ghi lúc lõi chốt, phần sau mốc cắt ở `sensors/frames_tail.csv` chỉ để vẽ video.
->   Lượt `OPTIMIZATION`/`REGRESSION` không ghi camera. Mọi lượt va chạm (có camera hay không) giữ kịch bản tới khung chốt + 3 và cắt `frames.csv`,
+>   Lượt `OPTIMIZATION` không ghi camera; lượt `REGRESSION` ghi camera trở lại từ 12/12/2026 để Reviewer xem video. Mọi lượt va chạm (có camera hay không) giữ kịch bản tới khung chốt + 3 và cắt `frames.csv`,
 >   `ground_truth.csv`, `collisions.json` ở đó theo `evaluation_end.json`, nên hai kiểu lượt cho cùng đầu ra; số tham khảo F12/F13/F14 chỉ dùng ground truth
 >   trước tiếp xúc (`run-dataset-derived/2`).
 
