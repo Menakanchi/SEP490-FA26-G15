@@ -4,7 +4,9 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { VehicSimPage } from "@/components/VehicSimPage";
-import { Card, CardTitle, EmptyState, ErrorNote, Pagination, PillButton, StatCard, TableScroll, Tag, fmt, initials } from "@/components/VehicSimUi";
+import {
+  Card, CardTitle, DataRow, DataTable, DataTableHead, EmptyState, ErrorNote, Pagination, PillButton, RowActions, RowMenu, StatCard, Tag, Td, Th, fmt, initials,
+} from "@/components/VehicSimUi";
 import { UserAvatar } from "@/components/UserAvatar";
 import { WORKSPACE_ROLES, WORKSPACE_MANAGER_ROLES } from "@/components/workspaceAccess";
 import { useAuth } from "@/context/AuthContext";
@@ -433,73 +435,83 @@ export default function WorkspaceDetailPage() {
               </div>
             )}
             <div className="overflow-hidden rounded-[14px] border border-solid border-vehicsim-line">
-              <TableScroll label="Bảng thành viên workspace" minWidth={997}>
-                <div className="flex h-11 items-center border-b border-solid border-slate-700 bg-slate-800 px-4 text-[12.5px] font-black uppercase tracking-wider text-white">
-                  <span className="w-[45px] shrink-0 pr-2 text-center font-bold">STT</span>
-                  <span className="w-[220px] shrink-0 pr-4">Người dùng</span>
-                  <span className="w-[130px] shrink-0">Vai trò</span>
-                  <span className="w-[100px] shrink-0">Project</span>
-                  <span className="w-[90px] shrink-0">Task mở</span>
-                  <span className="w-[180px] shrink-0 pr-3">Thêm bởi</span>
-                  <span className="w-[110px] shrink-0">Ngày vào</span>
-                  <span className="w-[90px] shrink-0 text-right" />
-                </div>
-                {members && members.length === 0 && (
-                  <EmptyState title="Workspace chưa có thành viên">Bấm “+ Thêm thành viên” để tìm tài khoản hoặc gửi yêu cầu cấp vai trò.</EmptyState>
-                )}
-                {pagedMembers.map((m, idx) => {
-                  const owner = m.owned_project_count > 0;
-                  const isSelf = String(m.user_id) === String(user?.id);
-                  return (
-                    <div key={m.user_id} className="flex min-h-[58px] items-center border-b border-solid border-vehicsim-line px-4 py-2 last:border-b-0">
-                      <span className="w-[45px] shrink-0 pr-2 text-center text-[12px] font-bold text-vehicsim-faint tabular-nums">
-                        {(memberPage - 1) * MEMBER_PAGE_SIZE + idx + 1}
-                      </span>
-                      <span className="flex w-[220px] shrink-0 items-center gap-2.5 pr-4">
-                        <UserAvatar
-                          userId={m.user_id}
-                          src={isSelf ? user?.avatar_url : undefined}
-                          className="size-8 shrink-0 rounded-full object-cover ring-1 ring-vehicsim-line"
-                          fallback={<span className="grid size-8 shrink-0 place-items-center rounded-full bg-vehicsim-primary-bg text-[11px] font-bold text-vehicsim-primary">{initials(m.full_name)}</span>}
-                        />
-                        <span className="flex min-w-0 flex-1 flex-col gap-[2px]">
-                          <span className="flex items-center gap-2 truncate text-[13px] font-bold text-vehicsim-ink">
-                            {isManagerOrAdmin ? <Link href={`/workspace/${workspaceId}/members/${m.user_id}`} className="truncate text-vehicsim-decision underline-offset-2 hover:underline" title="Xem hồ sơ thành viên">{m.full_name}</Link> : m.full_name}
-                            {isSelf && <span className="rounded bg-vehicsim-primary-bg px-1.5 py-0.5 text-[10px] font-bold text-vehicsim-primary">Bạn</span>}
-                            {!m.is_active && <Tag tone="danger">Đã khoá</Tag>}
-                          </span>
-                          <span className="truncate text-[12px] text-vehicsim-faint">{m.email}</span>
-                        </span>
-                      </span>
-                      <span className="w-[130px] shrink-0">
-                        <RoleTag role={m.role} />
-                      </span>
-                      <span className="w-[100px] shrink-0 text-[13px] text-vehicsim-ink">
-                        {m.project_count}
-                        {owner && <span className="text-vehicsim-faint"> · chủ {m.owned_project_count}</span>}
-                      </span>
-                      <span className="w-[90px] shrink-0 text-[13px] text-vehicsim-ink">{m.open_task_count}</span>
-                      <span className="w-[180px] shrink-0 truncate pr-3 text-[13px] text-vehicsim-muted">{m.added_by?.full_name ?? "—"}</span>
-                      <span className="w-[110px] shrink-0 text-[13px] text-vehicsim-faint">{fmt.date(m.joined_at)}</span>
-                      <span className="flex w-[90px] shrink-0 justify-end">
-                        {isManagerOrAdmin ? (
-                          <button
-                            type="button"
-                            disabled={!active || owner || busy !== null}
-                            title={owner ? "Đang là chủ project trong workspace, chưa bớt được" : !active ? "Workspace đã lưu trữ" : undefined}
-                            onClick={() => remove(m)}
-                            className="rounded-full border border-vehicsim-danger/40 bg-vehicsim-surface px-3 py-[6px] text-[12px] font-semibold text-vehicsim-danger hover:bg-vehicsim-danger-bg disabled:cursor-not-allowed disabled:opacity-40"
-                          >
-                            {busy === m.user_id ? "…" : "Bớt"}
-                          </button>
-                        ) : (
-                          <span className="text-[12px] text-vehicsim-faint">Thành viên</span>
-                        )}
-                      </span>
-                    </div>
-                  );
-                })}
-              </TableScroll>
+              {members && members.length === 0 ? (
+                <EmptyState title="Workspace chưa có thành viên">Bấm “+ Thêm thành viên” để tìm tài khoản hoặc gửi yêu cầu cấp vai trò.</EmptyState>
+              ) : (
+                <DataTable label="Bảng thành viên workspace">
+                  <DataTableHead>
+                    <Th kind="index">STT</Th>
+                    <Th kind="main" minWidth={240}>Người dùng</Th>
+                    <Th>Vai trò</Th>
+                    <Th>Project</Th>
+                    <Th>Task mở</Th>
+                    <Th>Thêm bởi</Th>
+                    <Th>Ngày vào</Th>
+                    {isManagerOrAdmin && <Th kind="actions">Thao tác</Th>}
+                  </DataTableHead>
+                  <tbody>
+                    {pagedMembers.map((m, idx) => {
+                      const owner = m.owned_project_count > 0;
+                      const isSelf = String(m.user_id) === String(user?.id);
+                      return (
+                        <DataRow key={m.user_id} className="h-[58px]">
+                          <Td kind="index" className="text-[12px] font-bold text-vehicsim-faint">
+                            {(memberPage - 1) * MEMBER_PAGE_SIZE + idx + 1}
+                          </Td>
+                          <Td kind="main">
+                            <span className="flex items-center gap-2.5">
+                              <UserAvatar
+                                userId={m.user_id}
+                                src={isSelf ? user?.avatar_url : undefined}
+                                className="size-8 shrink-0 rounded-full object-cover ring-1 ring-vehicsim-line"
+                                fallback={<span className="grid size-8 shrink-0 place-items-center rounded-full bg-vehicsim-primary-bg text-[11px] font-bold text-vehicsim-primary">{initials(m.full_name)}</span>}
+                              />
+                              <span className="flex min-w-0 flex-1 flex-col gap-[2px]">
+                                <span className="flex min-w-0 items-center gap-2 text-[13px] font-bold text-vehicsim-ink">
+                                  {isManagerOrAdmin ? (
+                                    <Link href={`/workspace/${workspaceId}/members/${m.user_id}`} className="truncate text-vehicsim-decision underline-offset-2 hover:underline" title={`Xem hồ sơ ${m.full_name}`}>
+                                      {m.full_name}
+                                    </Link>
+                                  ) : (
+                                    <span className="truncate" title={m.full_name}>{m.full_name}</span>
+                                  )}
+                                  {isSelf && <span className="shrink-0 rounded bg-vehicsim-primary-bg px-1.5 py-0.5 text-[10px] font-bold text-vehicsim-primary">Bạn</span>}
+                                  {!m.is_active && <Tag tone="danger" className="shrink-0">Đã khoá</Tag>}
+                                </span>
+                                <span className="truncate text-[12px] text-vehicsim-faint" title={m.email}>{m.email}</span>
+                              </span>
+                            </span>
+                          </Td>
+                          <Td><RoleTag role={m.role} /></Td>
+                          <Td className="tabular-nums">
+                            {m.project_count}
+                            {owner && <span className="text-vehicsim-faint"> · chủ {m.owned_project_count}</span>}
+                          </Td>
+                          <Td className="tabular-nums">{m.open_task_count}</Td>
+                          <Td className="text-vehicsim-muted">
+                            <span className="block max-w-[180px] truncate" title={m.added_by?.full_name}>{m.added_by?.full_name ?? "—"}</span>
+                          </Td>
+                          <Td className="text-vehicsim-faint">{fmt.date(m.joined_at)}</Td>
+                          {isManagerOrAdmin && (
+                            <Td kind="actions">
+                              <button
+                                type="button"
+                                disabled={!active || owner || busy !== null}
+                                title={owner ? "Đang là chủ project trong workspace, chưa bớt được" : !active ? "Workspace đã lưu trữ" : undefined}
+                                aria-label={`Bớt ${m.full_name} khỏi workspace`}
+                                onClick={() => remove(m)}
+                                className="rounded-full border border-vehicsim-danger/40 bg-vehicsim-surface px-3 py-[6px] text-[12px] font-semibold text-vehicsim-danger hover:bg-vehicsim-danger-bg disabled:cursor-not-allowed disabled:opacity-40"
+                              >
+                                {busy === m.user_id ? "…" : "Bớt"}
+                              </button>
+                            </Td>
+                          )}
+                        </DataRow>
+                      );
+                    })}
+                  </tbody>
+                </DataTable>
+              )}
               {memberPages > 1 && (
                 <div className="flex flex-wrap items-center justify-between gap-3 border-t border-solid border-vehicsim-line px-4 py-3">
                   <span className="text-[12px] font-medium text-vehicsim-muted">
@@ -582,43 +594,55 @@ export default function WorkspaceDetailPage() {
                 onChanged={(message) => { setNotice(message); setManagedProject(null); void load(); }} />
             )}
             <div className="overflow-hidden rounded-[14px] border border-solid border-vehicsim-line">
-              <TableScroll label="Bảng project trong workspace" minWidth={canCreateProject ? 1040 : 800}>
-                <div className="flex h-11 items-center border-b border-solid border-slate-700 bg-slate-800 px-4 text-[12.5px] font-black uppercase tracking-wider text-white">
-                  <span className="w-[45px] shrink-0 pr-2 text-center font-bold">STT</span>
-                  <span className="w-[200px] shrink-0 pr-4">Project</span>
-                  <span className="w-[160px] shrink-0 pr-3">Chủ project</span>
-                  <span className="w-[110px] shrink-0">Thành viên</span>
-                  <span className="w-[120px] shrink-0">Trạng thái</span>
-                  <span className="w-[100px] shrink-0">Ngày tạo</span>
-                  {canCreateProject && <span className="w-[250px] shrink-0">Thao tác</span>}
-                </div>
-                {detail && detail.projects.length === 0 && (
-                  <EmptyState title="Chưa có project">Quản lý tạo project cho workspace.</EmptyState>
-                )}
-                {pagedProjects.map((p, idx) => (
-                  <div key={p.id} className="flex min-h-[52px] items-center border-b border-solid border-vehicsim-line px-4 py-2 last:border-b-0">
-                    <span className="w-[45px] shrink-0 pr-2 text-center text-[12px] font-bold text-vehicsim-faint tabular-nums">
-                      {(projectPage - 1) * PROJECT_PAGE_SIZE + idx + 1}
-                    </span>
-                    <span className="w-[200px] shrink-0 truncate pr-4 text-[13px] font-bold text-vehicsim-ink">
-                      <Link className="text-vehicsim-decision underline-offset-2 hover:underline" href={`/workspace/${id}/projects/${p.id}`}>{p.name}</Link>
-                    </span>
-                    <span className="w-[160px] shrink-0 truncate pr-3 text-[13px] text-vehicsim-muted">{p.owner.full_name}</span>
-                    <span className="w-[110px] shrink-0 text-[13px] text-vehicsim-ink">{p.member_count}</span>
-                    <span className="w-[120px] shrink-0">
-                      <Tag tone={p.status === "ACTIVE" ? "ok" : "neutral"}>{p.status === "ACTIVE" ? "Hoạt động" : "Đã lưu trữ"}</Tag>
-                    </span>
-                    <span className="w-[100px] shrink-0 text-[13px] text-vehicsim-faint">{fmt.date(p.created_date)}</span>
-                    {canCreateProject && (
-                      <span className="flex w-[250px] shrink-0 items-center gap-2">
-                        <PillButton href={`/workspace/${id}/projects/${p.id}`} className="min-h-9 whitespace-nowrap px-3 py-1.5" icon={null} aria-label={`Xem chi tiết project ${p.name}`}>Chi tiết</PillButton>
-                        <PillButton className="min-h-9 whitespace-nowrap px-3 py-1.5" icon={null} aria-label={`Sửa project ${p.name}`} onClick={() => setManagedProject({ id: p.id, deleting: false })}>Sửa</PillButton>
-                        <PillButton className="min-h-9 whitespace-nowrap px-3 py-1.5" icon={null} aria-label={`Xóa project ${p.name}`} onClick={() => setManagedProject({ id: p.id, deleting: true })}>Xóa</PillButton>
-                      </span>
-                    )}
-                  </div>
-                ))}
-              </TableScroll>
+              {detail && detail.projects.length === 0 ? (
+                <EmptyState title="Chưa có project">Quản lý tạo project cho workspace.</EmptyState>
+              ) : (
+                <DataTable label="Bảng project trong workspace">
+                  <DataTableHead>
+                    <Th kind="index">STT</Th>
+                    <Th kind="main">Project</Th>
+                    <Th>Chủ project</Th>
+                    <Th>Thành viên</Th>
+                    <Th>Trạng thái</Th>
+                    <Th>Ngày tạo</Th>
+                    {canCreateProject && <Th kind="actions">Thao tác</Th>}
+                  </DataTableHead>
+                  <tbody>
+                    {pagedProjects.map((p, idx) => (
+                      <DataRow key={p.id}>
+                        <Td kind="index" className="text-[12px] font-bold text-vehicsim-faint">
+                          {(projectPage - 1) * PROJECT_PAGE_SIZE + idx + 1}
+                        </Td>
+                        <Td kind="main" className="font-bold">
+                          {/* Bấm tên để mở chi tiết project (thay cho nút "Chi tiết" riêng). */}
+                          <Link className="block truncate text-vehicsim-decision underline-offset-2 hover:underline" href={`/workspace/${id}/projects/${p.id}`} title={p.name}>
+                            {p.name}
+                          </Link>
+                        </Td>
+                        <Td className="text-vehicsim-muted">
+                          <span className="block max-w-[200px] truncate" title={p.owner.full_name}>{p.owner.full_name}</span>
+                        </Td>
+                        <Td className="tabular-nums">{p.member_count}</Td>
+                        <Td>
+                          <Tag tone={p.status === "ACTIVE" ? "ok" : "neutral"}>{p.status === "ACTIVE" ? "Hoạt động" : "Đã lưu trữ"}</Tag>
+                        </Td>
+                        <Td className="text-vehicsim-faint">{fmt.date(p.created_date)}</Td>
+                        {canCreateProject && (
+                          <Td kind="actions">
+                            <RowActions>
+                              <PillButton size="sm" aria-label={`Sửa project ${p.name}`} onClick={() => setManagedProject({ id: p.id, deleting: false })}>Sửa</PillButton>
+                              <RowMenu
+                                label={`Thao tác khác với project ${p.name}`}
+                                items={[{ label: "Xóa project", danger: true, onSelect: () => setManagedProject({ id: p.id, deleting: true }) }]}
+                              />
+                            </RowActions>
+                          </Td>
+                        )}
+                      </DataRow>
+                    ))}
+                  </tbody>
+                </DataTable>
+              )}
               {projectPages > 1 && (
                 <div className="flex flex-wrap items-center justify-between gap-3 border-t border-solid border-vehicsim-line px-4 py-3">
                   <span className="text-[12px] font-medium text-vehicsim-muted">

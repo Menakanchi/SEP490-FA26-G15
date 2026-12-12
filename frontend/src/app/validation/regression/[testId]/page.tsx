@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { VehicSimPage } from "@/components/VehicSimPage";
 import { useVehicSimContext } from "@/components/VehicSimContext";
-import { ErrorNote, OutcomeBadge, Pagination, PillButton, StatusBadge, Tag, cx, fmt, paramValue, TableScroll } from "@/components/VehicSimUi";
+import { DataRow, DataTable, DataTableHead, ErrorNote, OutcomeBadge, Pagination, PillButton, StatusBadge, Tag, Td, Th, cx, fmt, paramValue } from "@/components/VehicSimUi";
 import { vi, viSummary } from "@/components/vehicsimI18n";
 import { CandidateSourceTag, CarlaCaveat, PairObjectivesTable, pairRunHref } from "@/components/RegressionNotes";
 import { vehicsimApi } from "@/services/vehicsim";
@@ -298,22 +298,24 @@ export default function RegressionResultsPage() {
                 </div>
                 {visible.length === 0 && <p className="px-5 py-8 text-center text-[13px] text-vehicsim-muted">Không có kịch bản nào trong nhóm này.</p>}
                 {visible.length > 0 && (
-                  <TableScroll label="Bảng khác biệt theo kịch bản" minWidth={980}>
-                    <div className="flex h-11 items-center border-y border-solid border-slate-700 bg-slate-800 px-5 text-[12.5px] font-black uppercase tracking-wider text-white">
-                      <span className="w-[45px] shrink-0 pr-2 text-center font-bold">STT</span>
-                      <span className="w-[245px] shrink-0 pr-4">Kịch bản</span>
-                      {!isExperiencer && <span className="w-[150px] shrink-0 pr-3">Họ kịch bản</span>}
-                      <span className="w-[125px] shrink-0">{d.baseline.label}</span>
-                      <span className="w-6 shrink-0 text-center" />
-                      <span className="w-[125px] shrink-0">{d.candidate.label}</span>
-                      <span className="w-[105px] shrink-0">Δ TTC min</span>
-                      <span className="w-[105px] shrink-0">Va chạm ở</span>
-                      <span className="w-[110px] shrink-0 text-right" />
-                    </div>
-                    {pagedVisible.map((p, idx) => (
-                      <DiffRow key={p.variant_id} p={p} index={(diffPage - 1) * DIFF_PAGE_SIZE + idx + 1} testId={d.id} showFamily={!isExperiencer} />
-                    ))}
-                  </TableScroll>
+                  <DataTable label="Bảng khác biệt theo kịch bản">
+                    <DataTableHead>
+                      <Th kind="index">STT</Th>
+                      <Th kind="main" minWidth={220}>Kịch bản</Th>
+                      {!isExperiencer && <Th>Họ kịch bản</Th>}
+                      <Th>{d.baseline.label}</Th>
+                      <Th className="text-center"><span className="sr-only">thành</span></Th>
+                      <Th>{d.candidate.label}</Th>
+                      <Th>Δ TTC min</Th>
+                      <Th>Va chạm ở</Th>
+                      <Th kind="actions"><span className="sr-only">Phát lại so sánh</span></Th>
+                    </DataTableHead>
+                    <tbody>
+                      {pagedVisible.map((p, idx) => (
+                        <DiffRow key={p.variant_id} p={p} index={(diffPage - 1) * DIFF_PAGE_SIZE + idx + 1} testId={d.id} showFamily={!isExperiencer} />
+                      ))}
+                    </tbody>
+                  </DataTable>
                 )}
                 {diffPages > 1 && (
                   <div className="flex flex-wrap items-center justify-between gap-3 border-t border-solid border-vehicsim-line px-5 py-3.5">
@@ -495,42 +497,34 @@ function Transitions({
 function DiffRow({ p, index, testId, showFamily }: { p: Pair; index: number; testId: number; showFamily: boolean }) {
   const regressed = p.change === "regressed";
   return (
-    <div className={cx("flex min-h-[56px] items-center border-b border-solid border-vehicsim-line px-5 py-2", regressed && "bg-vehicsim-fail-card")}>
-      <span className="w-[45px] shrink-0 pr-2 text-center text-[12px] font-bold text-vehicsim-faint tabular-nums">
-        {index}
-      </span>
-      <Link href={pairRunHref(p.candidate_run_id, p.baseline_run_id, testId, "summary")} className="flex w-[245px] shrink-0 flex-col gap-[2px] pr-4 hover:underline">
-        <span className="text-[13px] font-bold text-vehicsim-ink">{p.label}</span>
-        <span className="truncate text-[12px] text-vehicsim-faint">{viSummary(p.summary)}</span>
-      </Link>
-      {showFamily && <span className="w-[150px] shrink-0 truncate pr-3 text-[13px] text-vehicsim-ink">{p.family}</span>}
-      <span className="w-[125px] shrink-0">
-        <PairOutcome outcome={p.baseline_outcome} falseActivation={p.baseline_false_activation} />
-      </span>
-      <span className="w-6 shrink-0 text-center text-[12px] text-vehicsim-faint">→</span>
-      <span className="w-[125px] shrink-0">
-        <PairOutcome outcome={p.candidate_outcome} falseActivation={p.candidate_false_activation} />
-      </span>
-      <span
-        className={cx(
-          "w-[105px] shrink-0 text-[13px] font-semibold",
-          p.min_ttc_delta_s === null ? "text-vehicsim-faint" : p.min_ttc_delta_s >= 0 ? "text-vehicsim-ok" : "text-vehicsim-danger",
-        )}
-      >
+    <DataRow className={cx("h-[56px]", regressed && "bg-vehicsim-fail-card")}>
+      <Td kind="index" className="text-[12px] font-bold text-vehicsim-faint">{index}</Td>
+      <Td kind="main">
+        <Link href={pairRunHref(p.candidate_run_id, p.baseline_run_id, testId, "summary")} className="block hover:underline">
+          <span className="block truncate font-bold text-vehicsim-ink" title={p.label}>{p.label}</span>
+          <span className="block truncate text-[12px] text-vehicsim-faint" title={viSummary(p.summary)}>{viSummary(p.summary)}</span>
+        </Link>
+      </Td>
+      {showFamily && <Td><span className="block max-w-[180px] truncate" title={p.family}>{p.family}</span></Td>}
+      <Td><PairOutcome outcome={p.baseline_outcome} falseActivation={p.baseline_false_activation} /></Td>
+      <Td className="text-center text-[12px] text-vehicsim-faint" aria-hidden>→</Td>
+      <Td><PairOutcome outcome={p.candidate_outcome} falseActivation={p.candidate_false_activation} /></Td>
+      <Td className={cx("font-semibold", p.min_ttc_delta_s === null ? "text-vehicsim-faint" : p.min_ttc_delta_s >= 0 ? "text-vehicsim-ok" : "text-vehicsim-danger")}>
         {fmt.signed(p.min_ttc_delta_s, 1, " s")}
-      </span>
-      <span className={cx("w-[105px] shrink-0 text-[13px]", p.candidate_impact_kmh ? "font-semibold text-vehicsim-danger" : "text-vehicsim-faint")}>
+      </Td>
+      <Td className={p.candidate_impact_kmh ? "font-semibold text-vehicsim-danger" : "text-vehicsim-faint"}>
         {p.candidate_impact_kmh ? fmt.kmh(p.candidate_impact_kmh) : "—"}
-      </span>
-      <span className="flex w-[110px] shrink-0 justify-end">
+      </Td>
+      <Td kind="actions">
         <Link
           href={pairRunHref(p.candidate_run_id, p.baseline_run_id, testId, "playback")}
+          aria-label={`Phát lại so sánh ${p.label}`}
           className="inline-flex min-h-8 items-center px-3 py-[6px] text-[12px] font-semibold text-vehicsim-decision underline-offset-2 hover:underline"
         >
           ▶ So sánh
         </Link>
-      </span>
-    </div>
+      </Td>
+    </DataRow>
   );
 }
 

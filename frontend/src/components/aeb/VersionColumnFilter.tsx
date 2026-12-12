@@ -105,7 +105,7 @@ export function VersionColumnFilter({ label, choices, filter, onChange }: {
           onChange(selected ? { values: selected } : query.trim() ? { query: query.trim() } : undefined);
           popup.current?.hidePopover();
         }}
-        className="fixed inset-auto m-0 max-h-[calc(100dvh-1rem)] w-64 max-w-[calc(100vw-1rem)] overflow-y-auto rounded-lg border border-vehicsim-line bg-vehicsim-surface p-3 text-left text-sm font-normal normal-case tracking-normal text-vehicsim-ink shadow-xl"
+        className="fixed inset-auto m-0 max-h-[calc(100dvh-1rem)] w-64 max-w-[calc(100vw-1rem)] overflow-y-auto rounded-lg border border-vehicsim-line bg-vehicsim-surface p-3 text-left text-sm font-normal normal-case tracking-normal whitespace-normal text-vehicsim-ink shadow-xl"
       >
         <p className="mb-2 font-bold">{label}</p>
         <input

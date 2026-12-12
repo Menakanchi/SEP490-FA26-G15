@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { VehicSimPage } from "@/components/VehicSimPage";
-import { Card, EmptyState, ErrorNote, Pagination, PillButton, StatCard, TableScroll, fmt } from "@/components/VehicSimUi";
+import { Card, DataRow, DataTable, DataTableHead, EmptyState, ErrorNote, Pagination, PillButton, StatCard, Td, Th, fmt } from "@/components/VehicSimUi";
 import { useAdminDialog } from "@/components/admin/useAdminDialog";
 import { apiDownload, apiRequest } from "@/services/api";
 
@@ -12,7 +12,10 @@ const pageSize = 10;
 const statusNames: Record<string, string> = { PENDING: "Chờ duyệt", APPROVED: "Đã duyệt", REJECTED: "Từ chối" };
 const emailNames: Record<string, string> = { PENDING: "Chờ gửi", SENT: "Đã gửi", FAILED: "Gửi thất bại" };
 const inputClass = "w-full rounded-md border border-solid border-vehicsim-line-strong bg-vehicsim-surface px-3 py-2 text-sm";
-const cellClass = "border-b border-vehicsim-line px-3 py-3 text-left align-top text-sm";
+/** Email trong bảng: một dòng, cắt "…" khi quá dài, rê chuột hiện đủ. */
+function EmailCell({ value }: { value: string | null }) {
+  return <span className="block max-w-[260px] truncate" title={value ?? undefined}>{value ?? "—"}</span>;
+}
 
 type Ticket = {
   id: number; title: string; description: string; file_name: string; status: string;
@@ -102,7 +105,15 @@ function CreateRequest({ onClose, onCreated }: { onClose: () => void; onCreated:
       </div>
       {checking && <p role="status">Đang kiểm tra file…</p>}
       {problem && <div role="alert" className="rounded-md bg-vehicsim-danger-bg p-3 text-sm text-vehicsim-danger"><p>{problem.message}</p>{problem.errors.length > 0 && <ul className="mt-2 list-disc pl-5">{problem.errors.map((e, i) => <li key={`${e.rowNumber}-${e.column}-${i}`}>{e.rowNumber ? `Dòng ${e.rowNumber}` : "Toàn file"} · {e.column}: {e.message}</li>)}</ul>}</div>}
-      {people && <><p className="text-sm font-semibold">{people.length} dòng hợp lệ</p><TableScroll label="Xem trước nhân sự" minWidth={600}><table className="w-full"><thead><tr>{["Dòng", "Họ tên", "Email cá nhân", "Vai trò"].map(x => <th className={cellClass} key={x}>{x}</th>)}</tr></thead><tbody>{people.map(p => <tr key={p.rowNumber}><td className={cellClass}>{p.rowNumber}</td><td className={cellClass}>{name(p.lastName, p.middleName, p.firstName)}</td><td className={cellClass}>{p.personalEmail}</td><td className={cellClass}>{roleLabel(p.requestedRole)}</td></tr>)}</tbody></table></TableScroll></>}
+      {people && <><p className="text-sm font-semibold">{people.length} dòng hợp lệ</p>
+        <div className="overflow-hidden rounded-lg border border-solid border-vehicsim-line">
+          <DataTable label="Xem trước nhân sự">
+            <DataTableHead><Th kind="index">Dòng</Th><Th kind="main">Họ tên</Th><Th>Email cá nhân</Th><Th>Vai trò</Th></DataTableHead>
+            <tbody>{people.map(p => { const fullName = name(p.lastName, p.middleName, p.firstName); return <DataRow key={p.rowNumber}>
+              <Td kind="index">{p.rowNumber}</Td><Td kind="main"><span className="block truncate" title={fullName}>{fullName}</span></Td><Td><EmailCell value={p.personalEmail} /></Td><Td>{roleLabel(p.requestedRole)}</Td>
+            </DataRow>; })}</tbody>
+          </DataTable>
+        </div></>}
       <div className="flex justify-end gap-2"><PillButton type="button" disabled={submitting} onClick={close}>Hủy</PillButton><PillButton type="submit" variant="dark" disabled={submitting || checking || !people || !file || !title.trim() || !description.trim()}>{submitting ? "Đang gửi…" : "Gửi yêu cầu"}</PillButton></div>
     </form>
   </Modal>;
@@ -125,9 +136,20 @@ function TicketDetails({ id, onClose }: { id: number; onClose: () => void }) {
       <dl className="grid gap-3 text-sm sm:grid-cols-2"><div><dt className="text-vehicsim-muted">Tiêu đề</dt><dd className="font-semibold">{detail.title}</dd></div><div><dt className="text-vehicsim-muted">Trạng thái</dt><dd>{statusNames[detail.status] ?? detail.status}</dd></div><div><dt className="text-vehicsim-muted">Ngày gửi</dt><dd>{fmt.date(detail.created_date)}</dd></div><div><dt className="text-vehicsim-muted">Admin xử lý</dt><dd>{detail.decided_by_user_id ? `#${detail.decided_by_user_id}` : "—"}</dd></div><div><dt className="text-vehicsim-muted">Ngày xử lý</dt><dd>{fmt.date(detail.decided_at)}</dd></div><div><dt className="text-vehicsim-muted">Đã tạo tài khoản</dt><dd>{detail.created_count}/{detail.items.length}</dd></div></dl>
       <div className="whitespace-pre-line text-sm"><strong>Mô tả: </strong>{detail.description}</div>
       {detail.rejection_reason && <div className="whitespace-pre-line text-sm"><strong>Lý do từ chối: </strong>{detail.rejection_reason}</div>}
-      <PillButton type="button" onClick={() => void apiDownload(`${base}/${id}/attachment`, detail.file_name).catch(e => setProblem(issue(e, "Không tải được file.").message))}>Tải file {detail.file_name}</PillButton>
+      <PillButton type="button" wrap onClick={() => void apiDownload(`${base}/${id}/attachment`, detail.file_name).catch(e => setProblem(issue(e, "Không tải được file.").message))}>Tải file {detail.file_name}</PillButton>
       {detail.status === "APPROVED" && <p className="text-sm">Email: đã gửi {detail.email_counts.sent}, thất bại {detail.email_counts.failed}, chờ gửi {detail.email_counts.pending}. Tài khoản đã được cấp. Quản lý có thể thêm thành viên vào workspace khi cần.</p>}
-      <TableScroll label="Danh sách nhân sự" minWidth={700}><table className="w-full"><thead><tr>{["Họ tên", "Email cá nhân", "Email công ty", "Vai trò", "Gửi email"].map(x => <th className={cellClass} key={x}>{x}</th>)}</tr></thead><tbody>{detail.items.map(p => <tr key={p.id ?? p.row_number}><td className={cellClass}>{name(p.last_name, p.middle_name, p.first_name)}</td><td className={cellClass}>{p.personal_email}</td><td className={cellClass}>{detail.status === "APPROVED" ? p.generated_email ?? "—" : "—"}</td><td className={cellClass}>{roleLabel(p.requested_role)}</td><td className={cellClass}>{detail.status === "APPROVED" ? emailNames[p.email_status] ?? p.email_status : "—"}</td></tr>)}</tbody></table></TableScroll>
+      <div className="overflow-hidden rounded-lg border border-solid border-vehicsim-line">
+        <DataTable label="Danh sách nhân sự">
+          <DataTableHead><Th kind="main">Họ tên</Th><Th>Email cá nhân</Th><Th>Email công ty</Th><Th>Vai trò</Th><Th>Gửi email</Th></DataTableHead>
+          <tbody>{detail.items.map(p => { const fullName = name(p.last_name, p.middle_name, p.first_name); return <DataRow key={p.id ?? p.row_number}>
+            <Td kind="main"><span className="block truncate" title={fullName}>{fullName}</span></Td>
+            <Td><EmailCell value={p.personal_email} /></Td>
+            <Td><EmailCell value={detail.status === "APPROVED" ? p.generated_email : null} /></Td>
+            <Td>{roleLabel(p.requested_role)}</Td>
+            <Td>{detail.status === "APPROVED" ? emailNames[p.email_status] ?? p.email_status : "—"}</Td>
+          </DataRow>; })}</tbody>
+        </DataTable>
+      </div>
       <div className="flex justify-end"><PillButton type="button" onClick={() => void load()}>Làm mới</PillButton></div>
     </>}
   </Modal>;
@@ -171,7 +193,22 @@ export function ManagerAccountRequests() {
     <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">{["Tổng yêu cầu", "Chờ duyệt", "Đã duyệt", "Từ chối"].map((label, i) => <StatCard key={label} label={label} value={stats?.[i] ?? "…"} />)}</div>
     <Card className="space-y-4 p-4"><form className="flex flex-wrap items-end gap-3" onSubmit={e => { e.preventDefault(); setPage(0); setQuery(search.trim()); }}><label className="text-sm font-semibold">Tìm kiếm<input className={`${inputClass} mt-1`} value={search} onChange={e => setSearch(e.target.value)} placeholder="Tiêu đề hoặc mô tả" /></label><label className="text-sm font-semibold">Trạng thái<select className={`${inputClass} mt-1`} value={status} onChange={e => { setPage(0); setStatus(e.target.value); }}><option value="">Tất cả</option><option value="PENDING">Chờ duyệt</option><option value="APPROVED">Đã duyệt</option><option value="REJECTED">Từ chối</option></select></label><PillButton type="submit">Tìm kiếm</PillButton></form>
       {!list && !error && <p role="status">Đang tải danh sách…</p>}{list?.items.length === 0 && <EmptyState title="Không có yêu cầu phù hợp" />}
-      {!!list?.items.length && <TableScroll label="Danh sách yêu cầu cấp tài khoản" minWidth={900}><table className="w-full"><thead><tr>{["Mã yêu cầu", "Tiêu đề", "Số tài khoản", "Đã tạo", "Tiến độ email", "Ngày gửi", "Trạng thái", ""].map((x, i) => <th className={cellClass} key={i}>{x}</th>)}</tr></thead><tbody>{list.items.map(row => { const d = details[row.id]; return <tr key={row.id}><td className={cellClass}>#{row.id}</td><td className={cellClass}>{row.title}</td><td className={cellClass}>{d?.items.length ?? "—"}</td><td className={cellClass}>{d?.created_count ?? "—"}</td><td className={cellClass}>{d && row.status === "APPROVED" ? `${d.email_counts.sent} đã gửi · ${d.email_counts.failed} lỗi · ${d.email_counts.pending} chờ` : "—"}</td><td className={cellClass}>{fmt.date(row.created_date)}</td><td className={cellClass}>{statusNames[row.status] ?? row.status}</td><td className={cellClass}><PillButton type="button" onClick={() => show(row.id)}>Xem chi tiết</PillButton></td></tr>; })}</tbody></table></TableScroll>}
+      {!!list?.items.length && <div className="overflow-hidden rounded-lg border border-solid border-vehicsim-line">
+        <DataTable label="Danh sách yêu cầu cấp tài khoản">
+          <DataTableHead><Th>Mã yêu cầu</Th><Th kind="main">Tiêu đề</Th><Th>Số tài khoản</Th><Th>Đã tạo</Th><Th>Tiến độ email</Th><Th>Ngày gửi</Th><Th>Trạng thái</Th></DataTableHead>
+          <tbody>{list.items.map(row => { const d = details[row.id]; return <DataRow key={row.id}>
+            <Td className="tabular-nums">#{row.id}</Td>
+            {/* Bấm tiêu đề để xem chi tiết (thay cho nút "Xem chi tiết" riêng). */}
+            <Td kind="main"><button type="button" onClick={() => show(row.id)} title={row.title} aria-label={`Xem chi tiết yêu cầu #${row.id}: ${row.title}`}
+              className="block max-w-full truncate text-left font-semibold text-vehicsim-decision underline-offset-2 hover:underline">{row.title}</button></Td>
+            <Td className="tabular-nums">{d?.items.length ?? "—"}</Td>
+            <Td className="tabular-nums">{d?.created_count ?? "—"}</Td>
+            <Td>{d && row.status === "APPROVED" ? `${d.email_counts.sent} đã gửi · ${d.email_counts.failed} lỗi · ${d.email_counts.pending} chờ` : "—"}</Td>
+            <Td>{fmt.date(row.created_date)}</Td>
+            <Td>{statusNames[row.status] ?? row.status}</Td>
+          </DataRow>; })}</tbody>
+        </DataTable>
+      </div>}
       {list && list.total > pageSize && <Pagination page={page + 1} pages={Math.ceil(list.total / pageSize)} onPage={p => setPage(p - 1)} />}
     </Card>
     {creating && <CreateRequest onClose={() => setCreating(false)} onCreated={() => { setCreating(false); setMessage("Đã gửi yêu cầu cấp tài khoản."); setPage(0); setRefresh(x => x + 1); }} />}

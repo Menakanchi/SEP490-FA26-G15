@@ -4,7 +4,9 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useParams } from "next/navigation";
 import { VehicSimPage } from "@/components/VehicSimPage";
 import { Modal } from "@/components/project/ProjectUi";
-import { EmptyState, ErrorNote, FilterSelect, Pagination, PillButton, StatCard, Tag, cx, TableScroll, fmt } from "@/components/VehicSimUi";
+import {
+  DataRow, DataTable, DataTableHead, EmptyState, ErrorNote, FilterSelect, Pagination, PillButton, RowMenu, StatCard, Tag, Td, Th, cx, fmt,
+} from "@/components/VehicSimUi";
 import { WORKSPACE_ROLES, WORKSPACE_MANAGER_ROLES } from "@/components/workspaceAccess";
 import { EMPTY_TASK as EMPTY, Field, PRIORITY, TaskForm, inputCls, taskToRequest as toRequest } from "@/components/workspace/TaskForm";
 import { useAuth } from "@/context/AuthContext";
@@ -330,123 +332,117 @@ export default function WorkspaceTasksPage() {
               </EmptyState>
             )}
             {visible.length > 0 && (
-              <TableScroll label="Bảng nhiệm vụ" minWidth={1355}>
-                <div className="flex h-11 items-center border-y border-solid border-slate-700 bg-slate-800 px-5 text-[12.5px] font-black uppercase tracking-wider text-white">
-                  <span className="w-[45px] shrink-0 pr-2 text-center font-bold">STT</span>
-                  <span className="w-[265px] shrink-0 pr-4">Task</span>
-                  <span className="w-[160px] shrink-0 pr-3">Người nhận</span>
-                  <span className="w-[95px] shrink-0">Ưu tiên</span>
-                  <span className="w-[145px] shrink-0 pr-3">Trạng thái</span>
-                  <span className="w-[125px] shrink-0 pr-3">Tiến độ</span>
-                  <span className="w-[95px] shrink-0">Bắt đầu</span>
-                  <span className="w-[95px] shrink-0">Hạn</span>
-                  <span className="w-[180px] shrink-0 text-right">Thao tác</span>
-                </div>
-                {pagedTasks.map((t, idx) => (
-                  <div
-                    key={t.id}
-                    className={cx(
-                      "flex min-h-[64px] items-center border-b border-solid border-vehicsim-line px-5 py-2 last:border-b-0",
-                      editing === t.id && "bg-vehicsim-row",
-                    )}
-                  >
-                    <span className="w-[45px] shrink-0 pr-2 text-center text-[12px] font-bold text-vehicsim-faint tabular-nums">
-                      {(page - 1) * PAGE_SIZE + idx + 1}
-                    </span>
-                    <span className="flex w-[265px] shrink-0 flex-col gap-[2px] pr-4">
-                      <button type="button" onClick={() => setViewTask(t)} aria-label={`Xem chi tiết task ${t.title}`} className={cx("truncate text-left text-[13px] font-bold underline-offset-4 hover:underline", t.status === "DONE" ? "text-vehicsim-faint" : "text-vehicsim-decision")}>
-                        {t.title}
-                      </button>
-                      <span className="truncate text-[12px] text-vehicsim-faint">
-                        {t.project ? `${t.project.name} · ` : ""}
-                        {t.description || "Không có mô tả"}
-                        {t.report_count ? ` · ${t.report_count} báo cáo` : ""}
-                      </span>
-                    </span>
-                    <span className="w-[160px] shrink-0 truncate pr-3 text-[13px] text-vehicsim-muted">
-                      {t.assignee?.full_name ?? <span className="italic text-vehicsim-faint">Chưa giao</span>}
-                    </span>
-                    <span className="w-[95px] shrink-0">
-                      <Tag tone={PRIORITY[t.priority].tone}>{PRIORITY[t.priority].label}</Tag>
-                    </span>
-                    <span className="w-[145px] shrink-0 pr-3">
-                      {active && t.status !== "DONE" ? (
-                        <select
-                          aria-label={`Trạng thái của ${t.title}`}
-                          value={t.status}
-                          disabled={busy}
-                          onClick={(e) => e.stopPropagation()}
-                          onKeyDown={(e) => e.stopPropagation()}
-                          onChange={(e) => quickStatus(t, e.target.value as TaskStatus)}
-                          className="w-full cursor-pointer rounded-full border border-solid border-vehicsim-line bg-vehicsim-surface px-3 py-[5px] text-[12px] font-semibold text-vehicsim-ink disabled:opacity-50"
-                        >
-                          {(isManagerOrAdmin ? STATUSES : MEMBER_STATUSES).map((s) => (
-                            <option key={s} value={s}>
-                              {STATUS[s].label}
-                            </option>
-                          ))}
-                        </select>
-                      ) : (
-                        <Tag tone={STATUS[t.status].tone}>{STATUS[t.status].label}</Tag>
-                      )}
-                    </span>
-                    <span className="flex w-[125px] shrink-0 items-center gap-2 pr-3">
-                      <span className="h-[6px] flex-1 overflow-hidden rounded-full bg-vehicsim-line">
-                        <span
-                          className={cx("block h-full rounded-full", t.status === "DONE" ? "bg-vehicsim-ok" : "bg-vehicsim-primary")}
-                          style={{ width: `${t.progress_pct}%` }}
-                        />
-                      </span>
-                      <span className="w-[34px] text-right text-[12px] font-semibold text-vehicsim-ink">{t.progress_pct}%</span>
-                    </span>
-                    <span className="w-[95px] shrink-0 text-[13px] text-vehicsim-faint" title={t.started_at ? undefined : "Chưa có người phụ trách"}>
-                      {t.started_at ? fmt.date(t.started_at) : "—"}
-                    </span>
-                    <span className={cx("w-[95px] shrink-0 text-[13px]", t.overdue ? "font-semibold text-vehicsim-danger" : "text-vehicsim-faint")}>
-                      {dateLabel(t.due_date)}
-                      {t.overdue && <span className="block text-[11px]">quá hạn</span>}
-                    </span>
-                    <span className="flex w-[180px] shrink-0 justify-end gap-1">
-                      <button type="button" onClick={() => setViewTask(t)} aria-label={`Chi tiết task ${t.title}`}
-                        className="rounded-full border border-vehicsim-line-strong bg-vehicsim-surface px-3 py-[6px] text-[12px] font-semibold text-vehicsim-ink hover:bg-vehicsim-soft">
-                        Chi tiết
-                      </button>
-                      {active && (
-                        isManagerOrAdmin ? (
-                          <>
-                            <button
-                              type="button"
-                              disabled={busy || t.status === "DONE"}
-                              onClick={() => startEdit(t)}
-                              className="rounded-full border border-vehicsim-line-strong bg-vehicsim-surface px-3 py-[6px] text-[12px] font-semibold text-vehicsim-ink hover:bg-vehicsim-soft disabled:opacity-40"
-                            >
-                              Sửa
-                            </button>
-                            <button
-                              type="button"
-                              disabled={busy || t.report_count > 0}
-                              title={t.report_count > 0 ? "Task đã có báo cáo, không xoá được" : undefined}
-                              onClick={() => remove(t)}
-                              className="rounded-full border border-vehicsim-danger/40 bg-vehicsim-surface px-3 py-[6px] text-[12px] font-semibold text-vehicsim-danger hover:bg-vehicsim-danger-bg disabled:cursor-not-allowed disabled:opacity-40"
-                            >
-                              Xoá
-                            </button>
-                          </>
-                        ) : t.assignee != null && userId != null && String(t.assignee.id) === String(userId) ? (
+              <DataTable label="Bảng nhiệm vụ">
+                <DataTableHead>
+                  <Th kind="index">STT</Th>
+                  <Th kind="main" minWidth={180}>Task</Th>
+                  <Th>Người nhận</Th>
+                  <Th>Ưu tiên</Th>
+                  <Th>Trạng thái</Th>
+                  <Th>Tiến độ</Th>
+                  <Th>Bắt đầu</Th>
+                  <Th>Hạn</Th>
+                  {active && <Th kind="actions">Thao tác</Th>}
+                </DataTableHead>
+                <tbody>
+                  {pagedTasks.map((t, idx) => {
+                    const context = `${t.project ? `${t.project.name} · ` : ""}${t.description || "Không có mô tả"}${t.report_count ? ` · ${t.report_count} báo cáo` : ""}`;
+                    const mine = t.assignee != null && userId != null && String(t.assignee.id) === String(userId);
+                    return (
+                      <DataRow key={t.id} className={cx("h-[64px]", editing === t.id && "bg-vehicsim-row")}>
+                        <Td kind="index" className="text-[12px] font-bold text-vehicsim-faint">{(page - 1) * PAGE_SIZE + idx + 1}</Td>
+                        <Td kind="main">
+                          {/* Bấm tên task để xem chi tiết (thay cho nút "Chi tiết" riêng). */}
                           <button
                             type="button"
-                            disabled={busy || t.status === "DONE"}
-                            onClick={() => handleOpenStatusModal(t)}
-                            className="rounded-full border border-vehicsim-line-strong bg-vehicsim-surface px-3 py-[6px] text-[12px] font-semibold text-vehicsim-ink hover:bg-vehicsim-soft disabled:opacity-40"
+                            onClick={() => setViewTask(t)}
+                            title={t.title}
+                            aria-label={`Xem chi tiết task ${t.title}`}
+                            className={cx("block max-w-full truncate text-left font-bold underline-offset-4 hover:underline", t.status === "DONE" ? "text-vehicsim-faint" : "text-vehicsim-decision")}
                           >
-                            Tiến độ
+                            {t.title}
                           </button>
-                        ) : null
-                      )}
-                    </span>
-                  </div>
-                ))}
-              </TableScroll>
+                          <span className="block truncate text-[12px] text-vehicsim-faint" title={context}>{context}</span>
+                        </Td>
+                        <Td className="text-vehicsim-muted">
+                          <span className="block max-w-[160px] truncate" title={t.assignee?.full_name}>
+                            {t.assignee?.full_name ?? <span className="italic text-vehicsim-faint">Chưa giao</span>}
+                          </span>
+                        </Td>
+                        <Td><Tag tone={PRIORITY[t.priority].tone}>{PRIORITY[t.priority].label}</Tag></Td>
+                        <Td>
+                          {active && t.status !== "DONE" ? (
+                            <select
+                              aria-label={`Trạng thái của ${t.title}`}
+                              value={t.status}
+                              disabled={busy}
+                              onClick={(e) => e.stopPropagation()}
+                              onKeyDown={(e) => e.stopPropagation()}
+                              onChange={(e) => quickStatus(t, e.target.value as TaskStatus)}
+                              className="w-[132px] cursor-pointer rounded-full border border-solid border-vehicsim-line bg-vehicsim-surface px-3 py-[5px] text-[12px] font-semibold text-vehicsim-ink disabled:opacity-50"
+                            >
+                              {(isManagerOrAdmin ? STATUSES : MEMBER_STATUSES).map((s) => (
+                                <option key={s} value={s}>
+                                  {STATUS[s].label}
+                                </option>
+                              ))}
+                            </select>
+                          ) : (
+                            <Tag tone={STATUS[t.status].tone}>{STATUS[t.status].label}</Tag>
+                          )}
+                        </Td>
+                        <Td>
+                          <span className="flex w-[100px] items-center gap-2">
+                            <span className="h-[6px] flex-1 overflow-hidden rounded-full bg-vehicsim-line">
+                              <span
+                                className={cx("block h-full rounded-full", t.status === "DONE" ? "bg-vehicsim-ok" : "bg-vehicsim-primary")}
+                                style={{ width: `${t.progress_pct}%` }}
+                              />
+                            </span>
+                            <span className="w-[34px] text-right text-[12px] font-semibold text-vehicsim-ink">{t.progress_pct}%</span>
+                          </span>
+                        </Td>
+                        <Td className="text-vehicsim-faint" title={t.started_at ? undefined : "Chưa có người phụ trách"}>
+                          {t.started_at ? fmt.date(t.started_at) : "—"}
+                        </Td>
+                        <Td className={t.overdue ? "font-semibold text-vehicsim-danger" : "text-vehicsim-faint"}>
+                          {dateLabel(t.due_date)}
+                          {t.overdue && <span className="block text-[11px]">quá hạn</span>}
+                        </Td>
+                        {active && (
+                          <Td kind="actions">
+                            {isManagerOrAdmin ? (
+                              // Bảng 9 cột: "Sửa" cũng vào menu để bảng vừa màn 1440 px; hộp chi tiết (bấm tên task) vẫn có nút Sửa / Xoá.
+                              <RowMenu
+                                label={`Thao tác với task ${t.title}`}
+                                items={[
+                                  {
+                                    label: "Sửa task",
+                                    disabled: busy || t.status === "DONE",
+                                    hint: t.status === "DONE" ? "Task đã hoàn thành" : undefined,
+                                    onSelect: () => startEdit(t),
+                                  },
+                                  {
+                                    label: "Xoá task",
+                                    danger: true,
+                                    disabled: busy || t.report_count > 0,
+                                    hint: t.report_count > 0 ? "Task đã có báo cáo, không xoá được" : undefined,
+                                    onSelect: () => void remove(t),
+                                  },
+                                ]}
+                              />
+                            ) : mine ? (
+                              <PillButton size="sm" icon={null} disabled={busy || t.status === "DONE"} aria-label={`Cập nhật tiến độ task ${t.title}`} onClick={() => handleOpenStatusModal(t)}>
+                                Tiến độ
+                              </PillButton>
+                            ) : null}
+                          </Td>
+                        )}
+                      </DataRow>
+                    );
+                  })}
+                </tbody>
+              </DataTable>
             )}
             {totalPages > 1 && (
               <div className="flex flex-wrap items-center justify-between gap-3 border-t border-solid border-vehicsim-line px-5 py-3.5">

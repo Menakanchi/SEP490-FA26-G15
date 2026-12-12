@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { VehicSimPage } from "@/components/VehicSimPage";
 import { useVehicSimContext } from "@/components/VehicSimContext";
-import { ErrorNote, PillButton, RECOMMENDATION_STATUS, RecommendationBadge, TableScroll, Tag, cx, fmt, paramValue } from "@/components/VehicSimUi";
+import { DataRow, DataTable, DataTableHead, ErrorNote, PillButton, RECOMMENDATION_STATUS, RecommendationBadge, Tag, Td, Th, cx, fmt, paramValue } from "@/components/VehicSimUi";
 import { vi } from "@/components/vehicsimI18n";
 import { CandidateSourceTag, CarlaCaveat, PairObjectivesTable } from "@/components/RegressionNotes";
 import { vehicsimApi } from "@/services/vehicsim";
@@ -77,25 +77,28 @@ export default function RecommendationPage() {
           <section className="flex min-w-0 flex-1 flex-col gap-5 rounded-xl border border-solid border-vehicsim-line bg-vehicsim-surface p-4 sm:p-6">
             <h2 className="text-[17px] font-bold text-vehicsim-ink">Thay đổi được khuyến nghị</h2>
             <div className="overflow-hidden rounded-[14px] border border-solid border-vehicsim-line">
-              <TableScroll label="Bảng thay đổi tham số" minWidth={660}>
-                <div className="flex h-11 items-center bg-slate-800 px-5 text-[12.5px] font-black uppercase tracking-wider text-white">
-                  <span className="w-[260px] shrink-0 pr-4">Tham số</span>
-                  <span className="w-[130px] shrink-0">Hiện tại</span>
-                  <span className="w-[130px] shrink-0">Ứng viên</span>
-                  <span className="w-[110px] shrink-0 text-right">Thay đổi</span>
-                </div>
-                {r.changed_parameters.length === 0 && <p className="px-5 py-4 text-[13px] text-vehicsim-muted">Ứng viên không đổi tham số nào.</p>}
-                {r.changed_parameters.map((p) => (
-                  <div key={p.code} className="flex min-h-[48px] items-center border-t border-solid border-vehicsim-line px-5 py-2 text-[14px]">
-                    <span className="w-[260px] shrink-0 pr-4 font-semibold text-vehicsim-ink">{p.name}</span>
-                    <span className="w-[130px] shrink-0 text-vehicsim-ink">{paramValue(p.baseline, p.unit)}</span>
-                    <span className="w-[130px] shrink-0 font-bold text-vehicsim-decision">{paramValue(p.candidate, p.unit)}</span>
-                    <span className="w-[110px] shrink-0 text-right">
-                      <Tag tone="info">{delta(p)}</Tag>
-                    </span>
-                  </div>
-                ))}
-              </TableScroll>
+              {r.changed_parameters.length === 0 ? (
+                <p className="px-5 py-4 text-[13px] text-vehicsim-muted">Ứng viên không đổi tham số nào.</p>
+              ) : (
+                <DataTable label="Bảng thay đổi tham số">
+                  <DataTableHead>
+                    <Th kind="main" minWidth={180}>Tham số</Th>
+                    <Th>Hiện tại</Th>
+                    <Th>Ứng viên</Th>
+                    <Th className="text-right">Thay đổi</Th>
+                  </DataTableHead>
+                  <tbody>
+                    {r.changed_parameters.map((p) => (
+                      <DataRow key={p.code} className="h-[48px] text-[14px]">
+                        <Td kind="main" className="font-semibold"><span className="block truncate" title={p.name}>{p.name}</span></Td>
+                        <Td>{paramValue(p.baseline, p.unit)}</Td>
+                        <Td className="font-bold text-vehicsim-decision">{paramValue(p.candidate, p.unit)}</Td>
+                        <Td className="text-right"><Tag tone="info">{delta(p)}</Tag></Td>
+                      </DataRow>
+                    ))}
+                  </tbody>
+                </DataTable>
+              )}
             </div>
 
             <h2 className="text-[17px] font-bold text-vehicsim-ink">Tác động dự kiến</h2>

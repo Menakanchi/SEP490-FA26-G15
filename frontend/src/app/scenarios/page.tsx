@@ -8,7 +8,9 @@ import { VehicSimPage } from "@/components/VehicSimPage";
 import { useVehicSimContext } from "@/components/VehicSimContext";
 import { FamilyForm } from "@/components/FamilyForm";
 import { Modal } from "@/components/project/ProjectUi";
-import { EmptyState, ErrorNote, Pagination, PillButton, Tag, compactActionClass, cx, fmt, simulatorLabel, TableScroll } from "@/components/VehicSimUi";
+import {
+  DataRow, DataTable, DataTableHead, EmptyState, ErrorNote, Pagination, PillButton, RowActions, Tag, Td, Th, compactActionClass, cx, fmt, simulatorLabel,
+} from "@/components/VehicSimUi";
 import { vi, viSummary, viTime, viWeather } from "@/components/vehicsimI18n";
 import { vehicsimApi } from "@/services/vehicsim";
 import type { ActiveFamilyRun, FamilyItem, FamilyVariantList, FamilyVersion, RiskLabel, TimeOfDay, Weather } from "@/types/vehicsim";
@@ -350,17 +352,18 @@ export default function ScenarioFamiliesPage() {
           <p className="px-5 pb-3 text-[12px] text-vehicsim-muted xl:hidden">Vuốt ngang để xem thêm thông tin và thao tác →</p>
         )}
         {!!pagedItems?.length && (
-          <TableScroll label="Bảng họ kịch bản" minWidth={1035}>
-            <div className="flex h-11 items-center border-y border-solid border-slate-700 bg-slate-800 px-5 text-[12.5px] font-black uppercase tracking-wider text-white">
-              <span className="w-[45px] shrink-0 pr-2 text-center font-bold">STT</span>
-              <span className="w-[200px] shrink-0 pr-4">Họ kịch bản</span>
-              <span className="min-w-[190px] flex-1 pr-4">Không gian tham số</span>
-              <span className="w-[100px] shrink-0 pr-3">Biến thể</span>
-              <span className="w-[130px] shrink-0 pr-3">Lượt chạy</span>
-              <span className="w-[120px] shrink-0 pr-2">Lỗi baseline</span>
-              <span className="w-[85px] shrink-0">Ngày tạo</span>
-              <span className="w-[215px] shrink-0 text-center">Thao tác</span>
-            </div>
+          <DataTable label="Bảng họ kịch bản">
+            <DataTableHead>
+              <Th kind="index">STT</Th>
+              <Th kind="wrap" minWidth={180}>Họ kịch bản</Th>
+              <Th kind="wrap" minWidth={160}>Không gian tham số</Th>
+              <Th>Biến thể</Th>
+              <Th>Lượt chạy</Th>
+              <Th>Lỗi baseline</Th>
+              <Th>Ngày tạo</Th>
+              <Th kind="actions">Thao tác</Th>
+            </DataTableHead>
+            <tbody>
             {pagedItems?.map((f, idx) => {
               const pending = (f.runs.PENDING ?? f.runs.QUEUED ?? 0) + (f.runs.RUNNING ?? 0) + (f.runs.PAUSED ?? 0);
               // Đang xem bản cũ: cột tham số / biến thể / lượt chạy lấy của bản đó, chỉ xem.
@@ -368,20 +371,28 @@ export default function ScenarioFamiliesPage() {
               const shown = old ?? f;
               return (
                 <Fragment key={f.id}>
-                <div
+                <DataRow
                   id={`family-${f.id}`}
                   className={cx(
-                    "flex min-h-[76px] items-center border-b border-solid border-vehicsim-line px-5 py-3",
+                    "h-[76px]",
                     f.id === focusId && "bg-vehicsim-decision-bg/50 ring-2 ring-inset ring-vehicsim-decision/40",
                   )}
                 >
-                  <span className="w-[45px] shrink-0 pr-2 text-center text-[12px] font-bold text-vehicsim-faint tabular-nums">
+                  <Td kind="index" className="text-[12px] font-bold text-vehicsim-faint">
                     {(page - 1) * PAGE_SIZE + idx + 1}
-                  </span>
-                  <span className="flex w-[200px] shrink-0 flex-col gap-1 pr-3">
-                    <span className="text-[13.5px] font-bold text-vehicsim-ink">
+                  </Td>
+                  <Td kind="wrap">
+                  <span className="flex flex-col gap-1">
+                    {/* Bấm tên họ để xem chi tiết; sửa / xoá nằm trong chi tiết (thay cho nút "Chi tiết" riêng). */}
+                    <button
+                      type="button"
+                      onClick={() => setDetailFamily(f)}
+                      title="Xem chi tiết họ kịch bản; sửa / xóa nằm trong chi tiết"
+                      aria-label={`Xem chi tiết họ kịch bản ${f.code} · ${f.name}`}
+                      className="text-left text-[13.5px] font-bold text-vehicsim-decision underline-offset-2 hover:underline"
+                    >
                       {f.code} <span className="font-semibold">· {f.name}</span>
-                    </span>
+                    </button>
                     <span className="flex flex-wrap items-center gap-1">
                       {f.version_count > 1 ? (
                         <select
@@ -404,19 +415,27 @@ export default function ScenarioFamiliesPage() {
                     </span>
                     {f.description && <p className="text-[11.5px] leading-[1.4] text-vehicsim-muted line-clamp-2" title={f.description}>{f.description}</p>}
                   </span>
-                  <span className="flex min-w-[200px] flex-1 flex-wrap gap-1 pr-3">
+                  </Td>
+                  <Td kind="wrap">
+                  <span className="flex flex-wrap gap-1">
                     {Object.entries(shown.parameter_space).map(([axis, values]) => (
                       <Tag key={axis} className="px-2 py-[2px] text-[10.5px]">
                         {axisLabel(axis)}: {values.map((v) => axisValue(axis, v)).join(" / ")}
                       </Tag>
                     ))}
                   </span>
+                  </Td>
+                  <Td>
+                  {/* Nút duy nhất mở / đóng danh sách biến thể (đã bỏ nút "Biến thể" trùng ở cột Thao tác). */}
                   <button
                     type="button"
                     onClick={() => toggleVariants(f)}
                     aria-expanded={openVariants === f.id}
-                    title="Bấm để xem danh sách biến thể"
-                    className="group mr-3 flex w-[88px] shrink-0 cursor-pointer flex-col gap-[2px] rounded-md border border-solid border-vehicsim-line-strong bg-vehicsim-surface px-1.5 py-1 text-left hover:bg-vehicsim-soft"
+                    title={openVariants === f.id ? "Bấm để đóng danh sách biến thể" : "Bấm để xem danh sách biến thể"}
+                    className={cx(
+                      "group flex cursor-pointer flex-col gap-[2px] rounded-md border border-solid px-2 py-1 text-left",
+                      openVariants === f.id ? "border-vehicsim-primary bg-vehicsim-primary-bg" : "border-vehicsim-line-strong bg-vehicsim-surface hover:bg-vehicsim-soft",
+                    )}
                   >
                     <span className="text-[13px] font-bold text-vehicsim-ink group-hover:text-vehicsim-decision">
                       {shown.variants} biến thể
@@ -429,7 +448,9 @@ export default function ScenarioFamiliesPage() {
                       </span>
                     )}
                   </button>
-                  <span className="flex w-[130px] min-w-0 shrink-0 flex-col gap-1 pr-3 text-[12px] text-vehicsim-muted">
+                  </Td>
+                  <Td>
+                  <span className="flex flex-col gap-1 text-[12px] text-vehicsim-muted">
                     <span>
                       <b className="text-vehicsim-ink font-bold">{shown.runs.COMPLETED ?? 0}</b> đã xong
                     </span>
@@ -442,7 +463,7 @@ export default function ScenarioFamiliesPage() {
                         onClick={() => toggleRuns(f)}
                         aria-expanded={openRuns === f.id}
                         title="Bấm để xem và hủy từng lượt đang chờ / đang chạy"
-                        className={cx(compactActionClass, "w-full flex-col items-start gap-0.5 px-2 text-left text-[11px] leading-tight")}
+                        className={cx(compactActionClass, "flex-col items-start gap-0.5 px-2 text-left text-[11px] leading-tight")}
                       >
                         {waitingRunsLines(f.runs).map((line) => (
                           <span key={line} className="block">
@@ -465,7 +486,9 @@ export default function ScenarioFamiliesPage() {
                       ))}
                     {(shown.runs.STOPPED ?? 0) > 0 && <span className="text-[11px]">{shown.runs.STOPPED} đã hủy</span>}
                   </span>
-                  <span className="flex w-[120px] shrink-0 flex-col pr-2">
+                  </Td>
+                  <Td>
+                  <span className="flex flex-col">
                     {old ? (
                       <span className="text-[12px] text-vehicsim-faint" title="Lỗi trên bản cơ sở chỉ tính cho bản hiện hành">—</span>
                     ) : (
@@ -484,71 +507,62 @@ export default function ScenarioFamiliesPage() {
                       </>
                     )}
                   </span>
-                  <span className="w-[85px] shrink-0 text-[11.5px] text-vehicsim-faint">{fmt.date(old ? old.created_at : f.created_at)}</span>
-                  <div className="grid w-[215px] shrink-0 grid-cols-2 gap-1.5">
-                    {canWrite && <Link
-                      href={`/scenarios/run?scenario_id=${f.id}`}
-                      title="Chuyển sang màn Chạy CARLA với họ kịch bản này"
-                      className="inline-flex h-7 w-full items-center justify-center gap-1 rounded-md bg-vehicsim-primary px-1.5 text-[11.5px] font-bold text-white hover:bg-vehicsim-primary-hover transition shadow-xs"
-                    >
-                      <Play className="size-2.5 fill-current shrink-0" />
-                      <span>Chạy</span>
-                    </Link>}
-
-                    <Link
-                      href={`/analysis/failures?scenario_id=${f.id}`}
-                      title="Chuyển sang phân tích kết quả ca lỗi"
-                      className="inline-flex h-7 w-full items-center justify-center rounded-md border border-solid border-vehicsim-decision/40 bg-vehicsim-decision-bg px-1.5 text-[11.5px] font-bold text-vehicsim-decision hover:border-vehicsim-decision hover:bg-vehicsim-decision hover:text-white transition"
-                    >
-                      <span>Phân tích</span>
-                    </Link>
-
-                    <button
-                      type="button"
-                      onClick={() => toggleVariants(f)}
-                      aria-expanded={openVariants === f.id}
-                      className={cx(
-                        "inline-flex h-7 w-full items-center justify-center rounded-md border border-solid px-1.5 text-[11px] font-semibold transition",
-                        openVariants === f.id
-                          ? "border-vehicsim-primary bg-vehicsim-primary text-white"
-                          : "border-vehicsim-line-strong bg-vehicsim-soft text-vehicsim-ink hover:bg-vehicsim-line hover:border-vehicsim-line-strong",
+                  </Td>
+                  <Td className="text-[11.5px] text-vehicsim-faint">{fmt.date(old ? old.created_at : f.created_at)}</Td>
+                  <Td kind="actions">
+                    <RowActions>
+                      {canWrite && (
+                        <Link
+                          href={`/scenarios/run?scenario_id=${f.id}`}
+                          title="Chuyển sang màn Chạy CARLA với họ kịch bản này"
+                          aria-label={`Chạy họ kịch bản ${f.code}`}
+                          className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg bg-vehicsim-primary px-3 text-[12px] font-bold text-white shadow-xs transition hover:bg-vehicsim-primary-hover"
+                        >
+                          <Play aria-hidden className="size-3 shrink-0 fill-current" />
+                          Chạy
+                        </Link>
                       )}
-                    >
-                      <span>{openVariants === f.id ? "Đóng" : "Biến thể"}</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setDetailFamily(f)}
-                      title="Xem chi tiết họ kịch bản; sửa / xóa nằm trong chi tiết"
-                      aria-label={`Xem chi tiết họ kịch bản ${f.code} · ${f.name}`}
-                      className="col-span-2 inline-flex h-7 w-full items-center justify-center rounded-md border border-solid border-vehicsim-line-strong bg-vehicsim-surface px-1.5 text-[11px] font-semibold text-vehicsim-ink hover:bg-vehicsim-soft"
-                    >
-                      Chi tiết
-                    </button>
-                  </div>
-                </div>
+                      <Link
+                        href={`/analysis/failures?scenario_id=${f.id}`}
+                        title="Chuyển sang phân tích kết quả ca lỗi"
+                        aria-label={`Phân tích họ kịch bản ${f.code}`}
+                        className="inline-flex min-h-9 items-center justify-center rounded-lg border border-solid border-vehicsim-decision/40 bg-vehicsim-decision-bg px-3 text-[12px] font-bold text-vehicsim-decision transition hover:border-vehicsim-decision hover:bg-vehicsim-decision hover:text-white"
+                      >
+                        Phân tích
+                      </Link>
+                    </RowActions>
+                  </Td>
+                </DataRow>
                 {openRuns === f.id && !old && (
-                  <ActiveRuns
-                    runs={activeRuns}
-                    canWrite={canWrite}
-                    busy={runBusy}
-                    onCancel={(run, index) => cancelOneRun(f, run, index)}
-                    onClose={() => setOpenRuns(null)}
-                  />
+                  <tr>
+                    <td colSpan={8} className="p-0">
+                      <ActiveRuns
+                        runs={activeRuns}
+                        canWrite={canWrite}
+                        busy={runBusy}
+                        onCancel={(run, index) => cancelOneRun(f, run, index)}
+                        onClose={() => setOpenRuns(null)}
+                      />
+                    </td>
+                  </tr>
                 )}
                 {openVariants === f.id && (
-                  <VariantLabels
-                    list={variantList?.scenario_id === f.id ? variantList : null}
-                    canWrite={canWrite}
-                    busy={labelBusy}
-                    onChange={(variantId, label) => changeLabel(f, variantId, label)}
-                  />
+                  <tr>
+                    <td colSpan={8} className="p-0">
+                      <VariantLabels
+                        list={variantList?.scenario_id === f.id ? variantList : null}
+                        canWrite={canWrite}
+                        busy={labelBusy}
+                        onChange={(variantId, label) => changeLabel(f, variantId, label)}
+                      />
+                    </td>
+                  </tr>
                 )}
                 </Fragment>
               );
             })}
-          </TableScroll>
+            </tbody>
+          </DataTable>
         )}
         {totalPages > 1 && (
           <div className="flex items-center justify-between border-t border-solid border-vehicsim-line px-5 py-3">

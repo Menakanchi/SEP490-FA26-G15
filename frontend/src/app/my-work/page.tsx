@@ -4,7 +4,9 @@ import React, { Suspense, useCallback, useEffect, useMemo, useState } from "reac
 import { useRouter, useSearchParams } from "next/navigation";
 import { VehicSimPage } from "@/components/VehicSimPage";
 import { Modal } from "@/components/project/ProjectUi";
-import { Card, CardTitle, EmptyState, ErrorNote, Pagination, PillButton, StatCard, Tag, compactActionClass, cx, fmt, TableScroll } from "@/components/VehicSimUi";
+import {
+  Card, CardTitle, DataRow, DataTable, DataTableHead, EmptyState, ErrorNote, Pagination, PillButton, RowActions, StatCard, Tag, Td, Th, compactActionClass, cx, fmt,
+} from "@/components/VehicSimUi";
 import { MEMBER_ROLES } from "@/components/workspaceAccess";
 import { ReportFileDownload, ReportFileInput, REPORT_ATTACHMENT_MAX_BYTES } from "@/components/workspace/ReportAttachment";
 import { useAuth } from "@/context/AuthContext";
@@ -31,8 +33,10 @@ const REPORT_STATUS: Record<ReportStatus, { label: string; tone: "warn" | "ok" |
   REJECTED: { label: "Từ chối", tone: "danger" },
 };
 
-const inputCls =
-  "w-full rounded-[12px] border border-solid border-vehicsim-line bg-vehicsim-surface px-3 py-2 text-[13px] text-vehicsim-ink placeholder:text-vehicsim-faint focus:outline-none focus:ring-2 focus:ring-vehicsim-line-strong disabled:bg-vehicsim-soft";
+/** Khung ô nhập không kèm bề rộng: form dùng `inputCls` (rộng hết cột), bảng tự đặt bề rộng cố định. */
+const fieldCls =
+  "rounded-[12px] border border-solid border-vehicsim-line bg-vehicsim-surface px-3 py-2 text-[13px] text-vehicsim-ink placeholder:text-vehicsim-faint focus:outline-none focus:ring-2 focus:ring-vehicsim-line-strong disabled:bg-vehicsim-soft";
+const inputCls = `w-full ${fieldCls}`;
 
 /** "2026-10-30" → "30/10/2026" (cột DATE, không đổi múi giờ). */
 function dateLabel(iso: string | null): string {
@@ -333,99 +337,104 @@ function MyWorkContent() {
               </EmptyState>
             )}
             {shownTasks.length > 0 && (
-              <TableScroll label="Bảng nhiệm vụ được giao" minWidth={1040}>
-                <div className="flex h-11 items-center border-y border-solid border-slate-700 bg-slate-800 px-5 text-[12.5px] font-black uppercase tracking-wider text-white">
-                  <span className="w-[45px] shrink-0 pr-2 text-center font-bold">STT</span>
-                  <span className="w-[265px] shrink-0 pr-4">Nhiệm vụ & Workspace</span>
-                  <span className="w-[110px] shrink-0">Ưu tiên</span>
-                  <span className="w-[110px] shrink-0">Hạn</span>
-                  <span className="w-[160px] shrink-0">Trạng thái</span>
-                  <span className="w-[140px] shrink-0">Tiến độ</span>
-                  <span className="w-[170px] shrink-0 text-right pr-2">Thao tác</span>
-                </div>
-                {shownTasks.map((t, idx) => {
-                  const d = draftOf(t);
-                  const done = t.task.status === "DONE";
-                  const editable = !done && t.workspace.status === "ACTIVE" && (!t.task.project || work?.projects.some((p) => p.id === t.task.project?.id));
-                  const changed = editable && (d.status !== t.task.status || d.progress !== t.task.progress_pct);
-                  return (
-                    <div key={t.task.id} className="flex min-h-[64px] items-center border-b border-solid border-vehicsim-line px-5 py-2 hover:bg-vehicsim-row transition-colors last:border-b-0">
-                      <span className="w-[45px] shrink-0 pr-2 text-center text-[12px] font-bold text-vehicsim-faint tabular-nums">
-                        {taskOffset + idx + 1}
-                      </span>
-                      <span className="flex w-[265px] shrink-0 flex-col gap-[2px] pr-4">
-                        <span className={cx("truncate text-[13.5px] font-bold", done ? "text-vehicsim-faint line-through" : "text-vehicsim-ink")}>
-                          {t.task.title}
-                        </span>
-                        <span className="truncate text-[12px] text-vehicsim-faint">
-                          {t.workspace.name}
-                          {t.task.project ? ` · ${t.task.project.name}` : " · chưa gắn project"}
-                          {t.task.description ? ` · ${t.task.description}` : ""}
-                        </span>
-                      </span>
-                      <span className="w-[110px] shrink-0">
-                        <Tag tone={PRIORITY[t.task.priority].tone}>{PRIORITY[t.task.priority].label}</Tag>
-                      </span>
-                      <span className={cx("w-[110px] shrink-0 text-[13px]", t.task.overdue ? "font-semibold text-vehicsim-danger" : "text-vehicsim-muted")}>
-                        {dateLabel(t.task.due_date)}
-                      </span>
-                      <span className="w-[160px] shrink-0 pr-3">
-                        {editable ? (
-                          <select
-                            aria-label={`Trạng thái của ${t.task.title}`}
-                            className={inputCls}
-                            value={d.status}
-                            onChange={(e) => setTaskDraft(t, { status: e.target.value as MemberTaskStatus })}
+              <DataTable label="Bảng nhiệm vụ được giao">
+                <DataTableHead>
+                  <Th kind="index">STT</Th>
+                  <Th kind="main" minWidth={220}>Nhiệm vụ & Workspace</Th>
+                  <Th>Ưu tiên</Th>
+                  <Th>Hạn</Th>
+                  <Th>Trạng thái</Th>
+                  <Th>Tiến độ</Th>
+                  <Th kind="actions">Thao tác</Th>
+                </DataTableHead>
+                <tbody>
+                  {shownTasks.map((t, idx) => {
+                    const d = draftOf(t);
+                    const done = t.task.status === "DONE";
+                    const editable = !done && t.workspace.status === "ACTIVE" && (!t.task.project || work?.projects.some((p) => p.id === t.task.project?.id));
+                    const changed = editable && (d.status !== t.task.status || d.progress !== t.task.progress_pct);
+                    const context = `${t.workspace.name}${t.task.project ? ` · ${t.task.project.name}` : " · chưa gắn project"}${t.task.description ? ` · ${t.task.description}` : ""}`;
+                    return (
+                      <DataRow key={t.task.id} className="h-[64px]">
+                        <Td kind="index" className="text-[12px] font-bold text-vehicsim-faint">{taskOffset + idx + 1}</Td>
+                        <Td kind="main">
+                          {/* Bấm tên task để xem chi tiết (thay cho nút "Chi tiết" riêng). */}
+                          <button
+                            type="button"
+                            onClick={() => setViewTask(t)}
+                            title={t.task.title}
+                            aria-label={`Xem chi tiết task ${t.task.title}`}
+                            className={cx(
+                              "block max-w-full truncate text-left text-[13.5px] font-bold underline-offset-4 hover:underline",
+                              done ? "text-vehicsim-faint line-through" : "text-vehicsim-decision",
+                            )}
                           >
-                            {MEMBER_STATUSES.map((s) => (
-                              <option key={s} value={s}>
-                                {STATUS[s].label}
-                              </option>
-                            ))}
-                          </select>
-                        ) : (
-                          <Tag tone={STATUS[t.task.status].tone}>{STATUS[t.task.status].label}</Tag>
-                        )}
-                      </span>
-                      <span className="flex w-[140px] shrink-0 items-center gap-2 pr-3">
-                        {editable ? (
-                          <input
-                            type="number"
-                            min={0}
-                            max={100}
-                            step={5}
-                            aria-label={`Tiến độ của ${t.task.title}`}
-                            className={cx(inputCls, "w-[72px]")}
-                            value={d.progress}
-                            onChange={(e) => setTaskDraft(t, { progress: Math.max(0, Math.min(100, Number(e.target.value) || 0)) })}
-                          />
-                        ) : (
-                          <span className="text-[13px] font-semibold text-vehicsim-ink">{t.task.progress_pct}</span>
-                        )}
-                        <span className="text-[12px] text-vehicsim-faint">%</span>
-                      </span>
-                      <span className="flex w-[170px] shrink-0 justify-end gap-2 pr-2">
-                        <PillButton className="px-4 py-2 text-[12px]" aria-label={`Chi tiết task ${t.task.title}`} onClick={() => setViewTask(t)}>
-                          Chi tiết
-                        </PillButton>
-                        {changed && (
-                          <PillButton variant="dark" className="px-4 py-2 text-[12px]" disabled={savingTask !== null} onClick={() => saveTask(t)}>
-                            {savingTask === t.task.id ? "Đang lưu…" : "Lưu"}
-                          </PillButton>
-                        )}
-                        <PillButton
-                          className="px-4 py-2 text-[12px]"
-                          disabled={done || !work?.projects.some((p) => p.id === t.task.project?.id)}
-                          title={done ? "Task đã hoàn thành, không nộp thêm báo cáo" : !t.task.project ? "Task chưa gắn project; nộp báo cáo theo project ở nút Nộp báo cáo" : undefined}
-                          onClick={() => openReportFor(t)}
-                        >
-                          Báo cáo
-                        </PillButton>
-                      </span>
-                    </div>
-                  );
-                })}
-              </TableScroll>
+                            {t.task.title}
+                          </button>
+                          <span className="block truncate text-[12px] text-vehicsim-faint" title={context}>{context}</span>
+                        </Td>
+                        <Td><Tag tone={PRIORITY[t.task.priority].tone}>{PRIORITY[t.task.priority].label}</Tag></Td>
+                        <Td className={t.task.overdue ? "font-semibold text-vehicsim-danger" : "text-vehicsim-muted"}>{dateLabel(t.task.due_date)}</Td>
+                        <Td>
+                          {editable ? (
+                            <select
+                              aria-label={`Trạng thái của ${t.task.title}`}
+                              className={cx(fieldCls, "w-[150px]")}
+                              value={d.status}
+                              onChange={(e) => setTaskDraft(t, { status: e.target.value as MemberTaskStatus })}
+                            >
+                              {MEMBER_STATUSES.map((s) => (
+                                <option key={s} value={s}>
+                                  {STATUS[s].label}
+                                </option>
+                              ))}
+                            </select>
+                          ) : (
+                            <Tag tone={STATUS[t.task.status].tone}>{STATUS[t.task.status].label}</Tag>
+                          )}
+                        </Td>
+                        <Td>
+                          <span className="inline-flex items-center gap-2">
+                            {editable ? (
+                              <input
+                                type="number"
+                                min={0}
+                                max={100}
+                                step={5}
+                                aria-label={`Tiến độ của ${t.task.title}`}
+                                className={cx(fieldCls, "w-[80px]")}
+                                value={d.progress}
+                                onChange={(e) => setTaskDraft(t, { progress: Math.max(0, Math.min(100, Number(e.target.value) || 0)) })}
+                              />
+                            ) : (
+                              <span className="font-semibold text-vehicsim-ink">{t.task.progress_pct}</span>
+                            )}
+                            <span className="text-[12px] text-vehicsim-faint">%</span>
+                          </span>
+                        </Td>
+                        <Td kind="actions">
+                          <RowActions>
+                            {changed && (
+                              <PillButton size="sm" variant="dark" disabled={savingTask !== null} onClick={() => saveTask(t)}>
+                                {savingTask === t.task.id ? "Đang lưu…" : "Lưu"}
+                              </PillButton>
+                            )}
+                            <PillButton
+                              size="sm"
+                              disabled={done || !work?.projects.some((p) => p.id === t.task.project?.id)}
+                              title={done ? "Task đã hoàn thành, không nộp thêm báo cáo" : !t.task.project ? "Task chưa gắn project; nộp báo cáo theo project ở nút Nộp báo cáo" : undefined}
+                              aria-label={`Nộp báo cáo cho task ${t.task.title}`}
+                              onClick={() => openReportFor(t)}
+                            >
+                              Báo cáo
+                            </PillButton>
+                          </RowActions>
+                        </Td>
+                      </DataRow>
+                    );
+                  })}
+                </tbody>
+              </DataTable>
             )}
             {taskTotal > 0 && (
               <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 border-t border-solid border-vehicsim-line">

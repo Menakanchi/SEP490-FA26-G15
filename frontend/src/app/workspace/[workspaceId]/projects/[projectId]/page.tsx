@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { VehicSimPage } from "@/components/VehicSimPage";
 import { Modal } from "@/components/project/ProjectUi";
-import { Card, CardTitle, EmptyState, ErrorNote, PillButton, StatCard, TableScroll, Tag, fmt } from "@/components/VehicSimUi";
+import { Card, CardTitle, DataRow, DataTable, DataTableHead, EmptyState, ErrorNote, PillButton, StatCard, Tag, Td, Th, fmt } from "@/components/VehicSimUi";
 import { MEMBER_ROLE_LABEL, TASK_PRIORITY_LABEL, TASK_STATUS_LABEL, dueDateLabel } from "@/components/workspace/memberLabels";
 import { EMPTY_TASK, TaskForm } from "@/components/workspace/TaskForm";
 import { WorkspaceProjectManagement } from "@/components/workspace/WorkspaceProjectManagement";
@@ -284,41 +284,50 @@ export default function WorkspaceProjectDetailPage() {
                 )}
 
                 <div className="overflow-hidden rounded-[14px] border border-solid border-vehicsim-line">
-                  <TableScroll label="Bảng thành viên project" minWidth={isManager ? 860 : 740}>
-                    <div className="flex h-11 items-center border-b border-solid border-slate-700 bg-slate-800 px-4 text-[12.5px] font-black uppercase tracking-wider text-white">
-                      <span className="w-[45px] shrink-0 pr-2 text-center font-bold">STT</span>
-                      <span className="w-[200px] shrink-0 pr-3">Họ tên</span>
-                      <span className="w-[230px] shrink-0 pr-3">Email</span>
-                      <span className="w-[110px] shrink-0">Vai trò</span>
-                      <span className="w-[100px] shrink-0">Ngày thêm</span>
-                      {isManager && <span className="w-[100px] shrink-0">Thao tác</span>}
-                    </div>
-                    {roster && members.length === 0 && (
-                      <EmptyState title="Chưa có thành viên nào trong project">{isManager ? "Bấm “Thêm thành viên” để chọn từ thành viên của workspace." : "Quản lý của workspace chưa phân công ai vào project này."}</EmptyState>
-                    )}
-                    {members.map((m, idx) => {
-                      const role = MEMBER_ROLE_LABEL[m.role] ?? { label: m.role, tone: "neutral" as const };
-                      return (
-                        <div key={m.user_id} className="flex min-h-[52px] items-center border-b border-solid border-vehicsim-line px-4 py-2 last:border-b-0">
-                          <span className="w-[45px] shrink-0 pr-2 text-center text-[12px] font-bold text-vehicsim-faint tabular-nums">{idx + 1}</span>
-                          <span className="w-[200px] shrink-0 truncate pr-3 text-[13px] font-bold text-vehicsim-ink">
-                            {isManager
-                              ? <Link className="text-vehicsim-decision underline-offset-2 hover:underline" href={`/workspace/${workspaceId}/members/${m.user_id}`}>{m.full_name}</Link>
-                              : m.full_name}
-                          </span>
-                          <span className="w-[230px] shrink-0 truncate pr-3 text-[13px] text-vehicsim-muted">{m.email}</span>
-                          <span className="w-[110px] shrink-0"><Tag tone={role.tone}>{role.label}</Tag></span>
-                          <span className="w-[100px] shrink-0 text-[13px] text-vehicsim-faint">{fmt.date(m.joined_at)}</span>
-                          {isManager && (
-                            <span className="w-[100px] shrink-0">
-                              <PillButton className="min-h-9 px-3 py-1.5" disabled={archived || removing !== null} aria-label={`Gỡ ${m.full_name} khỏi project`}
-                                onClick={() => void removeMember(m.user_id, m.full_name)}>Gỡ</PillButton>
-                            </span>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </TableScroll>
+                  {roster && members.length === 0 ? (
+                    <EmptyState title="Chưa có thành viên nào trong project">{isManager ? "Bấm “Thêm thành viên” để chọn từ thành viên của workspace." : "Quản lý của workspace chưa phân công ai vào project này."}</EmptyState>
+                  ) : (
+                    <DataTable label="Bảng thành viên project">
+                      <DataTableHead>
+                        <Th kind="index">STT</Th>
+                        <Th kind="main">Họ tên</Th>
+                        <Th>Email</Th>
+                        <Th>Vai trò</Th>
+                        <Th>Ngày thêm</Th>
+                        {isManager && <Th kind="actions">Thao tác</Th>}
+                      </DataTableHead>
+                      <tbody>
+                        {members.map((m, idx) => {
+                          const role = MEMBER_ROLE_LABEL[m.role] ?? { label: m.role, tone: "neutral" as const };
+                          return (
+                            <DataRow key={m.user_id}>
+                              <Td kind="index" className="text-[12px] font-bold text-vehicsim-faint">{idx + 1}</Td>
+                              <Td kind="main" className="font-bold">
+                                {isManager ? (
+                                  <Link className="block truncate text-vehicsim-decision underline-offset-2 hover:underline" href={`/workspace/${workspaceId}/members/${m.user_id}`} title={m.full_name}>
+                                    {m.full_name}
+                                  </Link>
+                                ) : (
+                                  <span className="block truncate" title={m.full_name}>{m.full_name}</span>
+                                )}
+                              </Td>
+                              <Td className="text-vehicsim-muted">
+                                <span className="block max-w-[260px] truncate" title={m.email}>{m.email}</span>
+                              </Td>
+                              <Td><Tag tone={role.tone}>{role.label}</Tag></Td>
+                              <Td className="text-vehicsim-faint">{fmt.date(m.joined_at)}</Td>
+                              {isManager && (
+                                <Td kind="actions">
+                                  <PillButton size="sm" disabled={archived || removing !== null} aria-label={`Gỡ ${m.full_name} khỏi project`}
+                                    onClick={() => void removeMember(m.user_id, m.full_name)}>Gỡ</PillButton>
+                                </Td>
+                              )}
+                            </DataRow>
+                          );
+                        })}
+                      </tbody>
+                    </DataTable>
+                  )}
                 </div>
               </Card>
 
@@ -351,37 +360,44 @@ export default function WorkspaceProjectDetailPage() {
                   />
                 )}
                 <div className="overflow-hidden rounded-[14px] border border-solid border-vehicsim-line">
-                  <TableScroll label="Bảng task của project" minWidth={isManager ? 1000 : 860}>
-                    <div className="flex h-11 items-center border-b border-solid border-slate-700 bg-slate-800 px-4 text-[12.5px] font-black uppercase tracking-wider text-white">
-                      <span className="w-[45px] shrink-0 pr-2 text-center font-bold">STT</span>
-                      <span className="w-[260px] shrink-0 pr-3">Task</span>
-                      {isManager && <span className="w-[170px] shrink-0 pr-3">Người nhận</span>}
-                      <span className="w-[110px] shrink-0">Ưu tiên</span>
-                      <span className="w-[130px] shrink-0">Trạng thái</span>
-                      <span className="w-[80px] shrink-0">Tiến độ</span>
-                      <span className="w-[100px] shrink-0">Bắt đầu</span>
-                      <span className="w-[100px] shrink-0">Hạn</span>
-                    </div>
-                    {tasks && tasks.length === 0 && (
-                      <EmptyState title="Chưa có task nào trong project">{isManager ? "Bấm “Giao task” để giao việc ngay trong project." : "Chưa có task nào được giao cho bạn trong project này."}</EmptyState>
-                    )}
-                    {(tasks ?? []).map((t, idx) => (
-                      <div key={t.id} className="flex min-h-[52px] items-center border-b border-solid border-vehicsim-line px-4 py-2 last:border-b-0">
-                        <span className="w-[45px] shrink-0 pr-2 text-center text-[12px] font-bold text-vehicsim-faint tabular-nums">{idx + 1}</span>
-                        <span className="w-[260px] shrink-0 truncate pr-3 text-[13px] font-bold text-vehicsim-ink" title={t.title}>{t.title}</span>
-                        {isManager && <span className="w-[170px] shrink-0 truncate pr-3 text-[13px] text-vehicsim-muted">{t.assignee?.full_name ?? "Chưa giao"}</span>}
-                        <span className="w-[110px] shrink-0"><Tag tone={TASK_PRIORITY_LABEL[t.priority].tone}>{TASK_PRIORITY_LABEL[t.priority].label}</Tag></span>
-                        <span className="w-[130px] shrink-0"><Tag tone={TASK_STATUS_LABEL[t.status].tone}>{TASK_STATUS_LABEL[t.status].label}</Tag></span>
-                        <span className="w-[80px] shrink-0 text-[13px] text-vehicsim-ink tabular-nums">{t.progress_pct}%</span>
-                        <span className="w-[100px] shrink-0 text-[12px] text-vehicsim-faint" title={t.started_at ? undefined : "Chưa có người phụ trách"}>
-                          {t.started_at ? fmt.date(t.started_at) : "—"}
-                        </span>
-                        <span className={t.overdue ? "w-[100px] shrink-0 text-[12px] font-semibold text-vehicsim-danger" : "w-[100px] shrink-0 text-[12px] text-vehicsim-faint"}>
-                          {t.due_date ? dueDateLabel(t.due_date) : "—"}
-                        </span>
-                      </div>
-                    ))}
-                  </TableScroll>
+                  {tasks && tasks.length === 0 ? (
+                    <EmptyState title="Chưa có task nào trong project">{isManager ? "Bấm “Giao task” để giao việc ngay trong project." : "Chưa có task nào được giao cho bạn trong project này."}</EmptyState>
+                  ) : (
+                    <DataTable label="Bảng task của project">
+                      <DataTableHead>
+                        <Th kind="index">STT</Th>
+                        <Th kind="main">Task</Th>
+                        {isManager && <Th>Người nhận</Th>}
+                        <Th>Ưu tiên</Th>
+                        <Th>Trạng thái</Th>
+                        <Th>Tiến độ</Th>
+                        <Th>Bắt đầu</Th>
+                        <Th>Hạn</Th>
+                      </DataTableHead>
+                      <tbody>
+                        {(tasks ?? []).map((t, idx) => (
+                          <DataRow key={t.id}>
+                            <Td kind="index" className="text-[12px] font-bold text-vehicsim-faint">{idx + 1}</Td>
+                            <Td kind="main" className="font-bold"><span className="block truncate" title={t.title}>{t.title}</span></Td>
+                            {isManager && (
+                              <Td className="text-vehicsim-muted">
+                                <span className="block max-w-[180px] truncate" title={t.assignee?.full_name}>{t.assignee?.full_name ?? "Chưa giao"}</span>
+                              </Td>
+                            )}
+                            <Td><Tag tone={TASK_PRIORITY_LABEL[t.priority].tone}>{TASK_PRIORITY_LABEL[t.priority].label}</Tag></Td>
+                            <Td><Tag tone={TASK_STATUS_LABEL[t.status].tone}>{TASK_STATUS_LABEL[t.status].label}</Tag></Td>
+                            <Td className="tabular-nums">{t.progress_pct}%</Td>
+                            <Td className="text-[12px] text-vehicsim-faint" title={t.started_at ? undefined : "Chưa có người phụ trách"}>
+                              {t.started_at ? fmt.date(t.started_at) : "—"}
+                            </Td>
+                            <Td className={t.overdue ? "text-[12px] font-semibold text-vehicsim-danger" : "text-[12px] text-vehicsim-faint"}>
+                              {t.due_date ? dueDateLabel(t.due_date) : "—"}
+                            </Td>
+                          </DataRow>
+                        ))}
+                      </tbody>
+                    </DataTable>
+                  )}
                 </div>
                 <div>
                   <PillButton href={`/workspace/${workspaceId}/tasks`}>Mở màn Task của workspace</PillButton>

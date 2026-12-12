@@ -2,8 +2,11 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { VehicSimPage } from "@/components/VehicSimPage";
-import { Card, CardTitle, EmptyState, ErrorNote, FilterSelect, Pagination, PillButton, RecommendationBadge, StatCard, TableScroll, fmt } from "@/components/VehicSimUi";
+import {
+  Card, CardTitle, DataRow, DataTable, DataTableHead, EmptyState, ErrorNote, FilterSelect, Pagination, PillButton, RecommendationBadge, StatCard, Td, Th, fmt,
+} from "@/components/VehicSimUi";
 import { BaselineEntry } from "@/components/RegressionNotes";
 import { vehicsimApi } from "@/services/vehicsim";
 import type { DecisionHistory, ReviewDecision } from "@/types/vehicsim";
@@ -17,6 +20,7 @@ const DECISIONS: { value: Decided; label: string }[] = [
 ];
 
 export default function DecisionHistoryPage() {
+  const router = useRouter();
   const [history, setHistory] = useState<DecisionHistory | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [decision, setDecision] = useState<Decided | "">("");
@@ -92,47 +96,49 @@ export default function DecisionHistoryPage() {
           </EmptyState>
         )}
         {shown.length > 0 && (
-        <TableScroll label="Bảng lịch sử quyết định" minWidth={960}>
-          <div className="flex h-11 items-center border-y border-solid border-slate-700 bg-slate-800 px-5 text-[12.5px] font-black uppercase tracking-wider text-white">
-            <span className="w-[45px] shrink-0 pr-2 text-center font-bold">STT</span>
-            <span className="w-[115px] shrink-0 pr-3">Khuyến nghị</span>
-            <span className="w-[145px] shrink-0 pr-3">Phiên bản</span>
-            <span className="w-[155px] shrink-0 pr-3">Quyết định</span>
-            <span className="min-w-[190px] flex-1 pr-4">Lý do</span>
-            <span className="w-[135px] shrink-0 pr-3">Người duyệt</span>
-            <span className="w-[80px] shrink-0">Ngày</span>
-            <span className="w-[85px] shrink-0 text-right">Thao tác</span>
-          </div>
-          {shown.map((d, idx) => (
-            <Link
-              key={d.id}
-              href={`/validation/recommendations/${d.test_id}`}
-              className="flex min-h-[58px] items-center border-b border-solid border-vehicsim-line px-5 py-2.5 no-underline last:border-b-0 hover:bg-vehicsim-row"
-            >
-              <span className="w-[45px] shrink-0 pr-2 text-center text-[12px] font-bold text-vehicsim-faint tabular-nums">
-                {offset + idx + 1}
-              </span>
-              <span className="flex w-[115px] shrink-0 flex-col gap-[2px] pr-3">
-                <span className="text-[13px] font-bold text-vehicsim-ink">{d.recommendation_code}</span>
-                <span className="text-[11.5px] text-vehicsim-faint">{d.regression_code}</span>
-              </span>
-              <span className="w-[150px] shrink-0 truncate pr-3 text-[12.5px] font-semibold text-vehicsim-ink">
-                {d.baseline} → {d.candidate}
-              </span>
-              <span className="w-[160px] shrink-0 pr-3">
-                <RecommendationBadge status={d.decision} />
-              </span>
-              <span className="flex min-w-[200px] flex-1 flex-col gap-[2px] pr-4">
-                <span className="line-clamp-2 text-[12.5px] text-vehicsim-ink">{d.reason ?? "—"}</span>
-                {d.source === "LEGACY_SNAPSHOT" && <span className="text-[11px] text-vehicsim-faint">Quyết định gần nhất từ dữ liệu cũ</span>}
-                {d.conditions && <span className="truncate text-[11.5px] text-vehicsim-faint">Điều kiện: {d.conditions}</span>}
-              </span>
-              <span className="w-[140px] shrink-0 truncate pr-3 text-[12.5px] text-vehicsim-muted">{d.reviewed_by ?? "—"}</span>
-              <span className="w-[85px] shrink-0 text-[12px] text-vehicsim-faint">{fmt.date(d.reviewed_at)}</span>
-              <span className="w-[90px] shrink-0 text-right text-[12px] font-bold text-vehicsim-decision">Chi tiết <span aria-hidden="true">→</span></span>
-            </Link>
-          ))}
-        </TableScroll>
+        <DataTable label="Bảng lịch sử quyết định">
+          <DataTableHead>
+            <Th kind="index">STT</Th>
+            <Th>Khuyến nghị</Th>
+            <Th>Phiên bản</Th>
+            <Th>Quyết định</Th>
+            <Th kind="wrap" minWidth={240}>Lý do</Th>
+            <Th>Người duyệt</Th>
+            <Th>Ngày</Th>
+          </DataTableHead>
+          <tbody>
+          {shown.map((d, idx) => {
+            const href = `/validation/recommendations/${d.test_id}`;
+            return (
+              // Cả hàng bấm được như trước; mã khuyến nghị là link thật cho bàn phím và trình đọc màn hình.
+              <DataRow
+                key={d.id}
+                className="h-[58px] cursor-pointer text-[12.5px]"
+                onClick={(e) => { if (!(e.target as HTMLElement).closest("a")) router.push(href); }}
+              >
+                <Td kind="index" className="text-[12px] font-bold text-vehicsim-faint">{offset + idx + 1}</Td>
+                <Td>
+                  <Link href={href} className="block text-[13px] font-bold text-vehicsim-decision underline-offset-2 hover:underline">{d.recommendation_code}</Link>
+                  <span className="block text-[11.5px] text-vehicsim-faint">{d.regression_code}</span>
+                </Td>
+                <Td className="font-semibold">
+                  <span className="block max-w-[200px] truncate" title={`${d.baseline} → ${d.candidate}`}>{d.baseline} → {d.candidate}</span>
+                </Td>
+                <Td><RecommendationBadge status={d.decision} /></Td>
+                <Td kind="wrap">
+                  <span className="line-clamp-2" title={d.reason ?? undefined}>{d.reason ?? "—"}</span>
+                  {d.source === "LEGACY_SNAPSHOT" && <span className="block text-[11px] text-vehicsim-faint">Quyết định gần nhất từ dữ liệu cũ</span>}
+                  {d.conditions && <span className="line-clamp-1 text-[11.5px] text-vehicsim-faint" title={d.conditions}>Điều kiện: {d.conditions}</span>}
+                </Td>
+                <Td className="text-vehicsim-muted">
+                  <span className="block max-w-[160px] truncate" title={d.reviewed_by ?? undefined}>{d.reviewed_by ?? "—"}</span>
+                </Td>
+                <Td className="text-[12px] text-vehicsim-faint">{fmt.date(d.reviewed_at)}</Td>
+              </DataRow>
+            );
+          })}
+          </tbody>
+        </DataTable>
         )}
         {visible.length > 0 && (
           <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">

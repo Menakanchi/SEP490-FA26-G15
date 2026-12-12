@@ -3,7 +3,9 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { VehicSimPage } from "@/components/VehicSimPage";
-import { EmptyState, ErrorNote, FilterSelect, Pagination, PillButton, RECOMMENDATION_STATUS, RecommendationBadge, StatCard, cx, fmt, TableScroll } from "@/components/VehicSimUi";
+import {
+  DataRow, DataTable, DataTableHead, EmptyState, ErrorNote, FilterSelect, Pagination, PillButton, RECOMMENDATION_STATUS, RecommendationBadge, StatCard, Td, Th, cx, fmt,
+} from "@/components/VehicSimUi";
 import { BaselineEntry } from "@/components/RegressionNotes";
 import { vehicsimApi } from "@/services/vehicsim";
 import type { DecisionHistory, RecommendationItem, RecommendationStatus } from "@/types/vehicsim";
@@ -71,47 +73,41 @@ export default function RecommendationsPage() {
           </EmptyState>
         )}
         {shown.length > 0 && (
-          <TableScroll label="Bảng khuyến nghị" minWidth={960}>
-            <div className="flex h-11 items-center border-y border-solid border-slate-700 bg-slate-800 px-5 text-[12.5px] font-black uppercase tracking-wider text-white">
-              <span className="w-[45px] shrink-0 pr-2 text-center font-bold">STT</span>
-              <span className="w-[200px] shrink-0 pr-3">Khuyến nghị</span>
-              <span className="w-[135px] shrink-0">Phiên bản</span>
-              <span className="w-[155px] shrink-0">Trạng thái</span>
-              <span className="w-[155px] shrink-0">Tỉ lệ va chạm</span>
-              <span className="w-[105px] shrink-0">Sửa / Xấu đi</span>
-              <span className="w-[80px] shrink-0">Ngày</span>
-              <span className="w-[95px] shrink-0 text-right pr-2">Thao tác</span>
-            </div>
+          <DataTable label="Bảng khuyến nghị">
+            <DataTableHead>
+              <Th kind="index">STT</Th>
+              <Th kind="main">Khuyến nghị</Th>
+              <Th>Phiên bản</Th>
+              <Th>Trạng thái</Th>
+              <Th>Tỉ lệ va chạm</Th>
+              <Th>Sửa / Xấu đi</Th>
+              <Th>Ngày</Th>
+            </DataTableHead>
+            <tbody>
             {shown.map((i, idx) => {
               const rates = "collision_baseline_pct" in i.rates ? i.rates : null;
               const counts = "fixed" in i.counts ? i.counts : null;
               return (
-                <div
-                  key={i.id}
-                  className="flex h-[60px] items-center border-b border-solid border-vehicsim-line px-5"
-                >
-                  <span className="w-[45px] shrink-0 pr-2 text-center text-[12px] font-bold text-vehicsim-faint tabular-nums">
-                    {offset + idx + 1}
-                  </span>
-                  <span className="flex w-[200px] shrink-0 flex-col gap-[2px] pr-3">
-                    <Link href={`/validation/recommendations/${i.id}`} className="text-[13px] font-bold text-vehicsim-decision underline-offset-2 hover:underline">{i.code}</Link>
-                    <span className="truncate text-[11.5px] text-vehicsim-faint">từ kiểm thử {i.regression_code}</span>
-                  </span>
-                  <span className="w-[140px] shrink-0 text-[12.5px] font-semibold text-vehicsim-ink">
-                    {i.baseline} → {i.candidate}
-                  </span>
-                  <span className="w-[160px] shrink-0">
-                    <RecommendationBadge status={i.status} />
-                  </span>
-                  <span
+                <DataRow key={i.id} className="h-[60px] text-[12.5px]">
+                  <Td kind="index" className="text-[12px] font-bold text-vehicsim-faint">{offset + idx + 1}</Td>
+                  <Td kind="main">
+                    {/* Bấm mã khuyến nghị để xem chi tiết (thay cho link "Chi tiết" riêng). */}
+                    <Link href={`/validation/recommendations/${i.id}`} className="block w-fit max-w-full truncate text-[13px] font-bold text-vehicsim-decision underline-offset-2 hover:underline">{i.code}</Link>
+                    <span className="block truncate text-[11.5px] text-vehicsim-faint">từ kiểm thử {i.regression_code}</span>
+                  </Td>
+                  <Td className="font-semibold">
+                    <span className="block max-w-[240px] truncate" title={`${i.baseline} → ${i.candidate}`}>{i.baseline} → {i.candidate}</span>
+                  </Td>
+                  <Td><RecommendationBadge status={i.status} /></Td>
+                  <Td
                     className={cx(
-                      "w-[160px] shrink-0 text-[12.5px] font-semibold",
+                      "font-semibold",
                       !rates ? "text-vehicsim-faint" : rates.collision_candidate_pct <= rates.collision_baseline_pct ? "text-vehicsim-ok" : "text-vehicsim-danger",
                     )}
                   >
                     {rates ? `${fmt.pct(rates.collision_baseline_pct)} → ${fmt.pct(rates.collision_candidate_pct)}` : "—"}
-                  </span>
-                  <span className="w-[110px] shrink-0 text-[12.5px] font-semibold">
+                  </Td>
+                  <Td className="font-semibold">
                     {counts ? (
                       <>
                         <span className="text-vehicsim-ok">+{counts.fixed}</span>
@@ -121,20 +117,13 @@ export default function RecommendationsPage() {
                     ) : (
                       "—"
                     )}
-                  </span>
-                  <span className="w-[85px] shrink-0 text-[12px] text-vehicsim-faint">{fmt.date(i.created_at)}</span>
-                  <span className="flex w-[100px] shrink-0 justify-end pr-2">
-                    <Link
-                      href={`/validation/recommendations/${i.id}`}
-                      className="inline-flex min-h-7 items-center justify-center px-2.5 text-[11.5px] font-bold text-vehicsim-decision underline-offset-2 hover:underline"
-                    >
-                      Chi tiết
-                    </Link>
-                  </span>
-                </div>
+                  </Td>
+                  <Td className="text-[12px] text-vehicsim-faint">{fmt.date(i.created_at)}</Td>
+                </DataRow>
               );
             })}
-          </TableScroll>
+            </tbody>
+          </DataTable>
         )}
         {visible.length > 0 && (
           <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">

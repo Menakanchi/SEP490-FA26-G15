@@ -1,6 +1,6 @@
 import React from "react";
 import Link from "next/link";
-import { Pagination, TableScroll, Tag, cx, fmt } from "@/components/VehicSimUi";
+import { DataRow, DataTable, DataTableHead, Pagination, Tag, Td, Th, cx, fmt } from "@/components/VehicSimUi";
 import type { CandidateSource, DecisionHistory, Pair, SimulatorCaveat } from "@/types/vehicsim";
 
 export const CARLA_CAVEAT_TEXT =
@@ -63,13 +63,13 @@ function ObjectiveCell({ p, objective }: { p: Pair; objective: (typeof OBJECTIVE
   const tone = bn == null || cn == null || bn === cn ? "text-vehicsim-muted" : cn < bn ? "text-vehicsim-ok" : "text-vehicsim-danger";
   const show = (v: number | null | undefined) => (v == null ? <span className="text-vehicsim-faint">{objective.none}</span> : fmt.num(v, 2));
   return (
-    <span className={cx("w-[170px] text-[12px] font-semibold", tone)}>
+    <Td className={cx("text-[12px] font-semibold", tone)}>
       {b == null && c == null ? show(b) : (
         <>
           {show(b)} → {show(c)}
         </>
       )}
-    </span>
+    </Td>
   );
 }
 
@@ -104,33 +104,36 @@ export function PairObjectivesTable({
           ước lượng{simple ? "." : ". Chưa có số trung bình theo tập."}
         </p>
       </div>
-      <TableScroll label="Bảng mục tiêu theo cặp" minWidth={840}>
-        <div className="flex h-11 items-center border-y border-solid border-slate-700 bg-slate-800 px-5 text-[12.5px] font-black uppercase tracking-wider text-white">
-          <span className="w-[45px] shrink-0 pr-2 text-center font-bold">STT</span>
-          <span className="w-[260px] shrink-0 pr-4">Kịch bản</span>
+      <DataTable label="Bảng mục tiêu theo cặp">
+        <DataTableHead>
+          <Th kind="index">STT</Th>
+          <Th kind="main" minWidth={220}>Kịch bản</Th>
           {OBJECTIVES.map((o) => (
-            <span key={o.key} className="w-[180px] shrink-0">
+            <Th key={o.key}>
               {o.label} ({o.unit})
-            </span>
+            </Th>
           ))}
-        </div>
-        {pagedPairs.map((p, idx) => (
-          <div key={p.variant_id} className="flex min-h-[44px] items-center border-b border-solid border-vehicsim-line px-5 py-2">
-            <span className="w-[45px] shrink-0 pr-2 text-center text-[12px] font-bold text-vehicsim-faint tabular-nums">
-              {(page - 1) * PAGE_SIZE + idx + 1}
-            </span>
-            <Link
-              href={pairRunHref(p.candidate_run_id, p.baseline_run_id, testId, "summary")}
-              className="w-[260px] shrink-0 truncate pr-4 text-[13px] font-bold text-vehicsim-ink hover:underline"
-            >
-              {p.label}
-            </Link>
-            {OBJECTIVES.map((o) => (
-              <ObjectiveCell key={o.key} p={p} objective={o} />
-            ))}
-          </div>
-        ))}
-      </TableScroll>
+        </DataTableHead>
+        <tbody>
+          {pagedPairs.map((p, idx) => (
+            <DataRow key={p.variant_id} className="h-[44px]">
+              <Td kind="index" className="text-[12px] font-bold text-vehicsim-faint">{(page - 1) * PAGE_SIZE + idx + 1}</Td>
+              <Td kind="main">
+                <Link
+                  href={pairRunHref(p.candidate_run_id, p.baseline_run_id, testId, "summary")}
+                  title={p.label}
+                  className="block truncate font-bold text-vehicsim-ink hover:underline"
+                >
+                  {p.label}
+                </Link>
+              </Td>
+              {OBJECTIVES.map((o) => (
+                <ObjectiveCell key={o.key} p={p} objective={o} />
+              ))}
+            </DataRow>
+          ))}
+        </tbody>
+      </DataTable>
       {pages > 1 && (
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-solid border-vehicsim-line px-5 py-3.5">
           <span className="text-[12px] font-medium text-vehicsim-muted">

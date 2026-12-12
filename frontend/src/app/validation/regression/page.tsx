@@ -4,7 +4,9 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { VehicSimPage } from "@/components/VehicSimPage";
 import { useVehicSimContext } from "@/components/VehicSimContext";
-import { EmptyState, ErrorNote, FilterSelect, Pagination, PillButton, REGRESSION_STATUS, StatCard, StatusBadge, cx, fmt, TableScroll } from "@/components/VehicSimUi";
+import {
+  DataRow, DataTable, DataTableHead, EmptyState, ErrorNote, FilterSelect, Pagination, PillButton, REGRESSION_STATUS, StatCard, StatusBadge, Td, Th, cx, fmt,
+} from "@/components/VehicSimUi";
 import { vehicsimApi } from "@/services/vehicsim";
 import { vi } from "@/components/vehicsimI18n";
 import type { RegressionList, RegressionStatus } from "@/types/vehicsim";
@@ -153,46 +155,39 @@ export default function RegressionListPage() {
               <div className="flex flex-wrap gap-2"><PillButton href={`/validation/regression/${i.id}`}>Chi tiết</PillButton>{(i.status === "PASSED" || i.status === "FAILED") && <PillButton variant="dark" href={conclusion(i.id)}>{isExperiencer ? "Kết luận" : "Khuyến nghị"}</PillButton>}</div>
             </article>)}
           </div>
-          <div className="hidden sm:block"><TableScroll label="Bảng kiểm thử hồi quy" minWidth={1060}>
-            <div className="flex h-11 items-center border-y border-solid border-slate-700 bg-slate-800 px-5 text-[12.5px] font-black uppercase tracking-wider text-white">
-              <span className="w-[45px] shrink-0 pr-2 text-center font-bold">STT</span>
-              <span className="w-[180px] shrink-0 pr-3">Kiểm thử</span>
-              <span className="min-w-[140px] flex-1 pr-3">Phiên bản</span>
-              <span className="w-[90px] shrink-0">Kịch bản</span>
-              <span className="w-[105px] shrink-0">Trạng thái</span>
-              <span className="w-[100px] shrink-0">Sửa / Xấu đi</span>
-              {!isExperiencer && <span className="w-[100px] shrink-0">Người tạo</span>}
-              <span className="w-[80px] shrink-0">Ngày</span>
-              <span className="w-[180px] shrink-0 text-right pr-2">Thao tác</span>
-            </div>
+          <div className="hidden sm:block"><DataTable label="Bảng kiểm thử hồi quy">
+            <DataTableHead>
+              <Th kind="index">STT</Th>
+              <Th kind="main">Kiểm thử</Th>
+              <Th>Phiên bản</Th>
+              <Th>Kịch bản</Th>
+              <Th>Trạng thái</Th>
+              <Th>Sửa / Xấu đi</Th>
+              {!isExperiencer && <Th>Người tạo</Th>}
+              <Th>Ngày</Th>
+              <Th kind="actions">Thao tác</Th>
+            </DataTableHead>
+            <tbody>
             {shown.map((i, idx) => {
               const running = i.status === "RUNNING" || i.status === "PENDING";
               return (
-                <div
-                  key={i.id}
-                  className={cx("flex h-[60px] items-center border-b border-solid border-vehicsim-line px-5", running && "bg-vehicsim-row")}
-                >
-                  <span className="w-[45px] shrink-0 pr-2 text-center text-[12px] font-bold text-vehicsim-faint tabular-nums">
-                    {offset + idx + 1}
-                  </span>
-                  <span className="flex w-[180px] shrink-0 flex-col gap-[2px] pr-3">
-                    <Link href={`/validation/regression/${i.id}`} className="text-[13px] font-bold text-vehicsim-decision underline-offset-2 hover:underline">{i.code}</Link>
-                    <span className="truncate text-[11.5px] text-vehicsim-faint">{vi(i.name)}</span>
-                  </span>
-                  <span className="min-w-[140px] flex-1 truncate pr-3 text-[12.5px] font-semibold text-vehicsim-ink" title={`${i.baseline} → ${i.candidate}`}>
-                    {i.baseline} → {i.candidate}
-                  </span>
-                  <span className="w-[90px] shrink-0 text-[12.5px] text-vehicsim-ink">
-                    {running ? `${i.progress.done}/${i.progress.total}` : i.scenarios ?? i.progress.total}
-                  </span>
-                  <span className="w-[105px] shrink-0">
-                    <StatusBadge status={i.status} />
-                  </span>
-                  <span className="flex w-[100px] shrink-0 items-center gap-[6px]">
+                <DataRow key={i.id} className={cx("h-[60px] text-[12.5px]", running && "bg-vehicsim-row")}>
+                  <Td kind="index" className="text-[12px] font-bold text-vehicsim-faint">{offset + idx + 1}</Td>
+                  <Td kind="main">
+                    {/* Bấm mã kiểm thử để xem chi tiết (thay cho link "Chi tiết" riêng). */}
+                    <Link href={`/validation/regression/${i.id}`} className="block w-fit max-w-full truncate text-[13px] font-bold text-vehicsim-decision underline-offset-2 hover:underline">{i.code}</Link>
+                    <span className="block truncate text-[11.5px] text-vehicsim-faint" title={vi(i.name)}>{vi(i.name)}</span>
+                  </Td>
+                  <Td className="font-semibold">
+                    <span className="block max-w-[240px] truncate" title={`${i.baseline} → ${i.candidate}`}>{i.baseline} → {i.candidate}</span>
+                  </Td>
+                  <Td className="tabular-nums">{running ? `${i.progress.done}/${i.progress.total}` : i.scenarios ?? i.progress.total}</Td>
+                  <Td><StatusBadge status={i.status} /></Td>
+                  <Td>
                     {i.fixed === null ? (
-                      <span className="text-[12.5px] text-vehicsim-faint">—</span>
+                      <span className="text-vehicsim-faint">—</span>
                     ) : (
-                      <>
+                      <span className="inline-flex items-center gap-[6px]">
                         <span className="rounded-full bg-vehicsim-ok-bg px-2 py-[2px] text-[10.5px] font-semibold text-vehicsim-ok">+{i.fixed}</span>
                         <span
                           className={cx(
@@ -202,32 +197,26 @@ export default function RegressionListPage() {
                         >
                           {i.regressed ? `−${i.regressed}` : "0"}
                         </span>
-                      </>
+                      </span>
                     )}
-                  </span>
-                  {!isExperiencer && <span className="w-[100px] shrink-0 truncate text-[12.5px] text-vehicsim-ink">{i.created_by ?? "—"}</span>}
-                  <span className="w-[80px] shrink-0 text-[12px] text-vehicsim-faint">{fmt.date(i.created_at)}</span>
-                  <span className="flex w-[180px] shrink-0 items-center justify-end gap-2 pr-2">
-                    <Link
-                      href={`/validation/regression/${i.id}`}
-                      className="inline-flex min-h-7 items-center justify-center px-2.5 text-[11.5px] font-bold text-vehicsim-decision underline-offset-2 hover:underline whitespace-nowrap"
-                    >
-                      Chi tiết
-                    </Link>
+                  </Td>
+                  {!isExperiencer && <Td><span className="block max-w-[160px] truncate" title={i.created_by ?? undefined}>{i.created_by ?? "—"}</span></Td>}
+                  <Td className="text-[12px] text-vehicsim-faint">{fmt.date(i.created_at)}</Td>
+                  <Td kind="actions">
                     {(i.status === "PASSED" || i.status === "FAILED") && (
                       <Link
                         href={conclusion(i.id)}
-                        className="inline-flex min-h-7 items-center justify-center px-2.5 text-[11.5px] font-bold text-vehicsim-decision underline-offset-2 hover:underline whitespace-nowrap"
+                        className="inline-flex min-h-7 items-center justify-center px-2.5 text-[11.5px] font-bold text-vehicsim-decision underline-offset-2 hover:underline"
                       >
                         {isExperiencer ? "Kết luận" : "Khuyến nghị"}
                       </Link>
                     )}
-                  </span>
-                </div>
+                  </Td>
+                </DataRow>
               );
             })}
-
-          </TableScroll></div>
+            </tbody>
+          </DataTable></div>
           </>
         )}
         {data && <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">

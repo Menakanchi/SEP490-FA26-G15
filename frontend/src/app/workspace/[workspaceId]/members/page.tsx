@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { Search } from "lucide-react";
 import { VehicSimPage } from "@/components/VehicSimPage";
-import { Card, EmptyState, ErrorNote, PillButton, StatCard, TableScroll, Tag, fmt, initials } from "@/components/VehicSimUi";
+import { Card, DataRow, DataTable, DataTableHead, EmptyState, ErrorNote, PillButton, StatCard, Tag, Td, Th, fmt, initials } from "@/components/VehicSimUi";
 import { MEMBER_ROLE_LABEL } from "@/components/workspace/memberLabels";
 import { useAuth } from "@/context/AuthContext";
 import { vehicsimApi } from "@/services/vehicsim";
@@ -33,7 +33,6 @@ export default function WorkspaceMembersPage() {
     { key: "projects", label: "Project", value: (m: WorkspaceMember) => `${m.project_count}${m.owned_project_count > 0 ? ` · chủ ${m.owned_project_count}` : ""}` },
     { key: "tasks", label: "Task mở", value: (m: WorkspaceMember) => String(m.open_task_count) },
     { key: "date", label: "Ngày vào", value: (m: WorkspaceMember) => fmt.date(m.joined_at) },
-    { key: "action", label: "Thao tác", value: () => "Xem hồ sơ" },
   ];
 
   useEffect(() => {
@@ -102,60 +101,61 @@ export default function WorkspaceMembersPage() {
               </label>
             </div>
 
-            <TableScroll label="Bảng thành viên workspace" minWidth={860}>
-              <table className="w-full text-left text-[13px]">
-                <thead className="bg-slate-800 text-[12px] font-black uppercase tracking-wider text-white">
-                  <tr>
-                    {columns.map(column => <th key={column.key} scope="col" className="px-4 py-3"><span className="flex items-center gap-1.5">{column.label}<VersionColumnFilter
-                      label={column.label}
-                      choices={[...new Set(filtered.map(column.value))].sort((a, b) => a.localeCompare(b, "vi", { numeric: true }))}
-                      filter={columnFilters[column.key]}
-                      onChange={filter => setColumnFilters(previous => {
-                        const next = { ...previous };
-                        if (filter) next[column.key] = filter;
-                        else delete next[column.key];
-                        return next;
-                      })}
-                    /></span></th>)}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-vehicsim-line">
-                  {members === null && !error && <tr><td colSpan={7} className="p-5 text-vehicsim-muted" role="status">Đang tải thành viên…</td></tr>}
+            <div className="overflow-hidden rounded-[14px] border border-solid border-vehicsim-line">
+              <DataTable label="Bảng thành viên workspace">
+                <DataTableHead>
+                  {columns.map((column) => (
+                    <Th key={column.key} kind={column.key === "user" ? "main" : "short"} minWidth={column.key === "user" ? 240 : undefined}>
+                      <span className="flex items-center gap-1.5">
+                        {column.label}
+                        <VersionColumnFilter
+                          label={column.label}
+                          choices={[...new Set(filtered.map(column.value))].sort((a, b) => a.localeCompare(b, "vi", { numeric: true }))}
+                          filter={columnFilters[column.key]}
+                          onChange={(filter) => setColumnFilters((previous) => {
+                            const next = { ...previous };
+                            if (filter) next[column.key] = filter;
+                            else delete next[column.key];
+                            return next;
+                          })}
+                        />
+                      </span>
+                    </Th>
+                  ))}
+                </DataTableHead>
+                <tbody>
+                  {members === null && !error && <tr><td colSpan={columns.length} className="p-5 text-vehicsim-muted" role="status">Đang tải thành viên…</td></tr>}
                   {displayedMembers.map((m) => {
                     const href = `/workspace/${workspaceId}/members/${m.user_id}`;
                     const r = MEMBER_ROLE_LABEL[m.role] ?? { label: m.role, tone: "neutral" as const };
                     return (
-                      <tr key={m.user_id} className="transition-colors hover:bg-vehicsim-row">
-                        <td className="px-4 py-3">
+                      <DataRow key={m.user_id} className="h-[58px]">
+                        <Td kind="main">
                           <span className="flex items-center gap-2.5">
                             <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-full bg-vehicsim-primary-bg text-[11px] font-bold text-vehicsim-primary">{initials(m.full_name)}</span>
                             <span className="flex min-w-0 flex-col">
-                              <Link href={href} className="truncate font-bold text-vehicsim-decision underline-offset-2 hover:underline">{m.full_name}</Link>
-                              <span className="truncate text-[12px] text-vehicsim-faint">{m.email}</span>
+                              {/* Bấm tên để mở hồ sơ (thay cho cột "Xem hồ sơ" riêng). */}
+                              <Link href={href} className="truncate font-bold text-vehicsim-decision underline-offset-2 hover:underline" title={`Xem hồ sơ ${m.full_name}`}>{m.full_name}</Link>
+                              <span className="truncate text-[12px] text-vehicsim-faint" title={m.email}>{m.email}</span>
                             </span>
                           </span>
-                        </td>
-                        <td className="px-4 py-3"><Tag tone={r.tone}>{r.label}</Tag></td>
-                        <td className="px-4 py-3"><Tag withIcon tone={m.is_active ? "ok" : "danger"}>{m.is_active ? "Đang hoạt động" : "Đã khoá"}</Tag></td>
-                        <td className="px-4 py-3 tabular-nums">{m.project_count}{m.owned_project_count > 0 && <span className="text-vehicsim-faint"> · chủ {m.owned_project_count}</span>}</td>
-                        <td className="px-4 py-3 tabular-nums">{m.open_task_count}</td>
-                        <td className="px-4 py-3 text-vehicsim-faint">{fmt.date(m.joined_at)}</td>
-                        <td className="px-4 py-3 text-right">
-                          <Link href={href} className="inline-flex min-h-10 items-center gap-1 text-[12px] font-semibold text-vehicsim-primary underline-offset-2 hover:underline">
-                            Xem hồ sơ <span aria-hidden="true">→</span>
-                          </Link>
-                        </td>
-                      </tr>
+                        </Td>
+                        <Td><Tag tone={r.tone}>{r.label}</Tag></Td>
+                        <Td><Tag withIcon tone={m.is_active ? "ok" : "danger"}>{m.is_active ? "Đang hoạt động" : "Đã khoá"}</Tag></Td>
+                        <Td className="tabular-nums">{m.project_count}{m.owned_project_count > 0 && <span className="text-vehicsim-faint"> · chủ {m.owned_project_count}</span>}</Td>
+                        <Td className="tabular-nums">{m.open_task_count}</Td>
+                        <Td className="text-vehicsim-faint">{fmt.date(m.joined_at)}</Td>
+                      </DataRow>
                     );
                   })}
                 </tbody>
-              </table>
+              </DataTable>
               {members && displayedMembers.length === 0 && (
                 <EmptyState title={members.length === 0 ? "Workspace chưa có thành viên" : "Không có thành viên phù hợp"}>
                   {members.length === 0 ? "Thêm thành viên ở trang workspace." : "Thử bỏ bớt bộ lọc."}
                 </EmptyState>
               )}
-            </TableScroll>
+            </div>
           </Card>
         </>
       )}

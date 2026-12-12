@@ -8,7 +8,7 @@
 import React from "react";
 import Link from "next/link";
 import {
-  AlertCircle, AlertTriangle, ArrowLeft, BarChart3, CheckCircle2, Download, Eye, FileText, FlaskConical, Info, KeyRound,
+  AlertCircle, AlertTriangle, ArrowLeft, BarChart3, CheckCircle2, Download, Ellipsis, Eye, FileText, FlaskConical, Info, KeyRound,
   Lock, MinusCircle, Pencil, Play, Plus, Save, Search, Send, Settings, ShieldCheck, Trash2, Upload, Users, X,
   type LucideIcon,
 } from "lucide-react";
@@ -79,11 +79,207 @@ export function CardTitle({ children, aside, icon }: { children: React.ReactNode
   );
 }
 
-export function TableScroll({ label, minWidth, children }: { label: string; minWidth: number; children: React.ReactNode }) {
+// ---------------------------------------------------------------------------
+// Bảng dữ liệu
+// ---------------------------------------------------------------------------
+
+/**
+ * Kiểu cột của {@link DataTable}, quyết định bề rộng và cách xuống dòng:
+ * - `index`, `short`: STT, ngày, số, trạng thái — rộng vừa nội dung, không xuống dòng.
+ * - `main`: một cột chính mỗi bảng (tên project, tên task…) — nhận hết khoảng thừa; chữ dài đặt trong phần tử `block truncate` kèm `title`
+ *   để cắt "…" và hiện đủ khi rê chuột.
+ * - `wrap`: chữ dài được xuống dòng (lý do, danh sách nhãn) — chia khoảng thừa cùng cột chính.
+ * - `actions`: rộng đúng theo số nút, căn phải, không bóp nút; thao tác phụ đưa vào {@link RowMenu}.
+ */
+export type ColumnKind = "index" | "short" | "main" | "wrap" | "actions";
+
+const COLUMN_KIND: Record<ColumnKind, string> = {
+  index: "w-px whitespace-nowrap text-center tabular-nums",
+  short: "w-px whitespace-nowrap",
+  main: "max-w-0",
+  wrap: "break-words",
+  actions: "w-px whitespace-nowrap text-right",
+};
+const CELL_PAD = "px-2.5 first:pl-5 last:pr-5";
+/** Bề rộng tối thiểu mặc định của cột chính / cột xuống dòng; bảng hẹp hơn tổng tối thiểu thì cuộn ngang. */
+const FLEX_COLUMN_MIN = 200;
+
+/**
+ * Bảng `<table>` dùng chung: tiêu đề tối, viền hàng, hover và cuộn ngang ở một chỗ. Ghép bằng {@link DataTableHead}, {@link Th},
+ * `<tbody>`, {@link DataRow}, {@link Td}; trình duyệt tự chia cột theo nội dung nên tiêu đề và hàng luôn thẳng nhau.
+ * `minWidth` chỉ cần khi bảng không có cột `main` / `wrap` mà vẫn muốn cuộn ngang thay vì bóp cột ở màn hẹp.
+ */
+export function DataTable({ label, minWidth, className, children }: { label: string; minWidth?: number; className?: string; children: React.ReactNode }) {
   return (
-    <div role="region" aria-label={label} tabIndex={0} className="min-w-0 overflow-x-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-vehicsim-primary">
-      <div style={{ minWidth }}>{children}</div>
+    <div role="region" aria-label={label} tabIndex={0} className={cx("min-w-0 overflow-x-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-vehicsim-primary", className)}>
+      <table className="w-full border-collapse text-left text-[13px] text-vehicsim-ink" style={minWidth ? { minWidth } : undefined}>
+        {children}
+      </table>
     </div>
+  );
+}
+
+export function DataTableHead({ children }: { children: React.ReactNode }) {
+  return (
+    <thead>
+      <tr className="h-11 border-b border-solid border-slate-700 bg-slate-800 text-[12.5px] font-black uppercase tracking-wider text-white">{children}</tr>
+    </thead>
+  );
+}
+
+export function Th({
+  kind = "short",
+  minWidth,
+  className,
+  style,
+  children,
+  ...rest
+}: { kind?: ColumnKind; /** Ghi đè bề rộng tối thiểu của cột `main` / `wrap` (px). */ minWidth?: number } & React.ThHTMLAttributes<HTMLTableCellElement>) {
+  const min = minWidth ?? (kind === "main" || kind === "wrap" ? FLEX_COLUMN_MIN : undefined);
+  return (
+    <th scope="col" className={cx(CELL_PAD, "py-2 align-middle font-black", COLUMN_KIND[kind], className)} style={min ? { minWidth: min, ...style } : style} {...rest}>
+      {children}
+    </th>
+  );
+}
+
+export function DataRow({ className, children, ...rest }: React.HTMLAttributes<HTMLTableRowElement>) {
+  return (
+    <tr className={cx("h-[52px] border-b border-solid border-vehicsim-line transition-colors last:border-b-0 hover:bg-vehicsim-row", className)} {...rest}>
+      {children}
+    </tr>
+  );
+}
+
+export function Td({ kind = "short", className, children, ...rest }: { kind?: ColumnKind } & React.TdHTMLAttributes<HTMLTableCellElement>) {
+  return (
+    <td className={cx(CELL_PAD, "py-2.5 align-middle", COLUMN_KIND[kind], className)} {...rest}>
+      {children}
+    </td>
+  );
+}
+
+/** Nhóm nút trong cột `actions`: một hàng, căn phải, không bóp nút. */
+export function RowActions({ children }: { children: React.ReactNode }) {
+  return <span className="inline-flex items-center justify-end gap-2">{children}</span>;
+}
+
+export type RowMenuItem = {
+  label: string;
+  onSelect: () => void;
+  disabled?: boolean;
+  /** Lý do không chọn được (hiện dưới nhãn khi `disabled`). */
+  hint?: string;
+  danger?: boolean;
+};
+
+/**
+ * Nút "⋯" của một hàng bảng, gom thao tác phụ (xoá…) để cột thao tác không chật. Menu đặt `position: fixed` theo vị trí nút nên không bị khung
+ * cuộn của bảng cắt; cuộn trang hoặc đổi cỡ cửa sổ thì đóng. Esc đóng và trả focus về nút; mũi tên lên / xuống chuyển mục.
+ */
+export function RowMenu({ label, items }: { label: string; items: RowMenuItem[] }) {
+  const [pos, setPos] = React.useState<{ top?: number; bottom?: number; right: number } | null>(null);
+  const button = React.useRef<HTMLButtonElement>(null);
+  const menu = React.useRef<HTMLDivElement>(null);
+  const menuId = React.useId();
+  const close = React.useCallback((restoreFocus = false) => {
+    setPos(null);
+    if (restoreFocus) button.current?.focus();
+  }, []);
+  const open = () => {
+    const r = button.current?.getBoundingClientRect();
+    if (!r) return;
+    const right = Math.max(8, window.innerWidth - r.right);
+    // Đủ chỗ thì mở xuống dưới nút, không thì mở lên trên.
+    setPos(window.innerHeight - r.bottom >= 64 * items.length + 24 ? { top: r.bottom + 6, right } : { bottom: window.innerHeight - r.top + 6, right });
+  };
+
+  React.useEffect(() => {
+    if (!pos) return;
+    menu.current?.querySelector<HTMLButtonElement>("button:not([disabled])")?.focus();
+    const onDown = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (!menu.current?.contains(target) && !button.current?.contains(target)) close();
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") close(true);
+    };
+    const onMove = () => close();
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    window.addEventListener("scroll", onMove, true);
+    window.addEventListener("resize", onMove);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey);
+      window.removeEventListener("scroll", onMove, true);
+      window.removeEventListener("resize", onMove);
+    };
+  }, [pos, close]);
+
+  const onMenuKey = (e: React.KeyboardEvent) => {
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    e.preventDefault();
+    const list = Array.from(menu.current?.querySelectorAll<HTMLButtonElement>("button:not([disabled])") ?? []);
+    if (!list.length) return;
+    const i = list.indexOf(document.activeElement as HTMLButtonElement);
+    list[(i + (e.key === "ArrowDown" ? 1 : list.length - 1)) % list.length].focus();
+  };
+
+  return (
+    <>
+      <button
+        ref={button}
+        type="button"
+        aria-label={label}
+        aria-haspopup="menu"
+        aria-expanded={!!pos}
+        aria-controls={pos ? menuId : undefined}
+        onClick={() => (pos ? close() : open())}
+        className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg border border-solid border-vehicsim-line-strong bg-vehicsim-surface text-vehicsim-ink transition-colors hover:bg-vehicsim-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vehicsim-primary"
+      >
+        <Ellipsis aria-hidden className="size-4" />
+      </button>
+      {pos && (
+        <div
+          ref={menu}
+          id={menuId}
+          role="menu"
+          aria-label={label}
+          onKeyDown={onMenuKey}
+          onBlur={(e) => {
+            const next = e.relatedTarget as Node | null;
+            if (next && !menu.current?.contains(next) && !button.current?.contains(next)) close();
+          }}
+          style={{ position: "fixed", top: pos.top, bottom: pos.bottom, right: pos.right }}
+          className="z-50 flex w-max min-w-[180px] max-w-[280px] flex-col gap-[2px] whitespace-normal rounded-xl border border-solid border-vehicsim-line bg-vehicsim-surface p-1.5 text-left shadow-xl"
+        >
+          {items.map((item) => (
+            <button
+              key={item.label}
+              type="button"
+              role="menuitem"
+              disabled={item.disabled}
+              title={item.disabled ? item.hint : undefined}
+              onClick={() => {
+                close(true);
+                item.onSelect();
+              }}
+              className={cx(
+                "flex w-full flex-col items-start gap-0.5 rounded-lg px-3 py-2 text-left text-[13px] font-semibold disabled:cursor-not-allowed disabled:opacity-60",
+                item.danger ? "text-vehicsim-danger hover:bg-vehicsim-danger-bg" : "text-vehicsim-ink hover:bg-vehicsim-soft",
+              )}
+            >
+              <span className="inline-flex items-center gap-2">
+                {item.danger && <Trash2 aria-hidden className="size-4 shrink-0" />}
+                {item.label}
+              </span>
+              {item.disabled && item.hint && <span className="text-[11px] font-normal text-vehicsim-muted">{item.hint}</span>}
+            </button>
+          ))}
+        </div>
+      )}
+    </>
   );
 }
 
@@ -262,13 +458,22 @@ type ButtonProps = {
   className?: string;
   /** Icon đầu nút; bỏ trống thì suy theo nhãn, `null` để tắt. */
   icon?: LucideIcon | null;
+  /** `sm`: nút gọn trong hàng bảng. */
+  size?: "md" | "sm";
+  /**
+   * Chữ trong nút mặc định không xuống dòng: thiếu chỗ thì nút giữ nguyên bề rộng (bảng cuộn ngang) thay vì bị bóp thành "Chi / tiết".
+   * Chỉ bật cho nhãn dài khó đoán, ví dụ có tên file.
+   */
+  wrap?: boolean;
 } & React.ButtonHTMLAttributes<HTMLButtonElement>;
 
-export function PillButton({ variant = "light", href, children, className, icon, ...rest }: ButtonProps) {
+export function PillButton({ variant = "light", href, children, className, icon, size = "md", wrap = false, ...rest }: ButtonProps) {
   const Icon = icon === undefined ? iconForLabel(children) : icon;
   const content = Icon ? <><LabelIcon icon={Icon} />{children}</> : children;
   const cls = cx(
-    "inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-center text-[13px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vehicsim-primary disabled:cursor-not-allowed disabled:opacity-50",
+    "inline-flex items-center justify-center rounded-lg text-center font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vehicsim-primary disabled:cursor-not-allowed disabled:opacity-50",
+    size === "sm" ? "min-h-9 gap-1.5 px-3 py-1.5 text-[12px]" : "min-h-11 gap-2 px-4 py-2.5 text-[13px]",
+    wrap ? "whitespace-normal" : "whitespace-nowrap",
     variant === "dark"
       ? "bg-vehicsim-primary text-white hover:bg-vehicsim-primary-hover"
       : "border border-vehicsim-line-strong bg-vehicsim-surface text-vehicsim-ink hover:bg-vehicsim-soft",
@@ -276,7 +481,7 @@ export function PillButton({ variant = "light", href, children, className, icon,
   );
   if (href) {
     return (
-      <Link href={href} className={cls} aria-label={rest["aria-label"]}>
+      <Link href={href} className={cls} aria-label={rest["aria-label"]} title={rest.title}>
         {content}
       </Link>
     );
